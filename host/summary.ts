@@ -18,7 +18,9 @@ interface Run {
   readonly agent: Agent
   readonly workspaceId: string
   readonly messageId: Message['id']
-  turn?: number
+  readonly turn: number
+  admitted?: true
+  offTool?: () => void
   write?: Promise<'saved' | 'retry-save'>
 }
 interface PendingNote {
@@ -48,7 +50,7 @@ function hasExchange(session: Agent['session']): boolean {
 
 export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'insertNote'>) {
   const running = new Set<string>()
-  const runs = new Map<Agent, Run>()
+  const runs = new Map<Agent['session'], Run>()
   const pending = new Map<string, PendingNote>()
   let closed = false
 
@@ -62,50 +64,65 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
     }
   }
 
-  const offTool = ctx.tools.register({
-    name: TOOL,
-    description: 'Save a short summary of this conversation in Sideby Note. Available only for an explicit user request to summarize.',
-    parameters,
-    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
-    async execute(args, exec) {
-      const run = exec.agent && runs.get(exec.agent)
-      const boundary = run && ctx.agents.turnBoundaryOf(run.agent.session)
-      if (closed || !run || run.turn === undefined || !boundary || boundary.openTurnStartSeq === null
-        || boundary.lastTurn !== run.turn || !exec.toolSet) throw new Error('No authorized Sideby Note summary for this turn.')
-      exec.signal.throwIfAborted()
-      if (!run.write) {
-        const { text } = input.parse(args)
-        const time = Date.now()
-        const entry = { workspaceId: run.workspaceId, note: {
-          id: run.messageId, text, done: false, createdAt: time, updatedAt: time, linkedSessionId: run.agent.id,
-        } }
-        pending.set(run.agent.id, entry)
-        run.write = save(entry)
-      }
-      const outcome = await run.write
-      // End generation even if persistence failed. Only the user's retry may
-      // reattempt the write, using the exact captured text and note identity.
-      exec.concludeTurn()
-      return outcome === 'saved' ? 'Saved to Sideby Note.' : 'Not saved. The summary was retained for the user to retry saving without generating again.'
-    },
-  }, { when: ({ agent }) => {
-    const run = runs.get(agent)
-    return run !== undefined && !run.write
-      && (run.turn === undefined || ctx.agents.turnBoundaryOf(agent.session).lastTurn === run.turn)
-  } })
+  function isSummaryTurn(run: Run): boolean {
+    const boundary = ctx.agents.turnBoundaryOf(run.agent.session)
+    return !closed && runs.get(run.agent.session) === run && boundary.openTurnStartSeq !== null
+      && boundary.lastTurn === run.turn
+  }
+
+  function releaseTool(run: Run): void {
+    const offTool = run.offTool
+    run.offTool = undefined
+    offTool?.()
+  }
+
+  function registerSaveTool(run: Run): () => void {
+    return run.agent.ctx.tools.register({
+      name: TOOL,
+      description: 'Save a short summary of this conversation in Sideby Note.',
+      parameters,
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+      async execute(args, exec) {
+        if (exec.agent !== run.agent || !run.admitted || !isSummaryTurn(run) || !exec.toolSet) {
+          throw new Error('No authorized Sideby Note summary for this turn.')
+        }
+        exec.signal.throwIfAborted()
+        if (!run.write) {
+          const { text } = input.parse(args)
+          const time = Date.now()
+          const entry = { workspaceId: run.workspaceId, note: {
+            id: run.messageId, text, done: false, createdAt: time, updatedAt: time, linkedSessionId: run.agent.id,
+          } }
+          pending.set(run.agent.id, entry)
+          run.write = save(entry)
+        }
+        const outcome = await run.write
+        // End generation even if persistence failed. Only the user's retry may
+        // reattempt the write, using the exact captured text and note identity.
+        exec.concludeTurn()
+        return outcome === 'saved' ? 'Saved to Sideby Note.' : 'Not saved. The summary was retained for the user to retry saving without generating again.'
+      },
+    }, { when: ({ agent }) => agent === run.agent && !run.write && isSummaryTurn(run) })
+  }
 
   const offStep = ctx.on('agent/pre-step', async ({ agent, turn, messages }, next) => {
-    const run = runs.get(agent)
+    const run = runs.get(agent.session)
     const decision = await next()
-    if (run && decision.kind === 'enter' && messages.some(message => message.id === run.messageId)
-      && decision.messages.some(message => message.id === run.messageId)) run.turn = turn
+    if (run?.agent === agent && run.turn === turn && decision.kind === 'enter'
+      && messages.some(message => message.id === run.messageId)
+      && decision.messages.some(message => message.id === run.messageId)) run.admitted = true
     return decision
+  })
+  const offTurnEnd = ctx.on('session/event', (session, event) => {
+    if (event.type !== 'turn/end') return
+    const run = runs.get(session)
+    if (run?.turn === event.data.turn) releaseTool(run)
   })
 
   async function summarize(sessionId: Agent['id'], signal: AbortSignal, retryOnly: boolean): Promise<Outcome> {
     if (running.has(sessionId)) return 'busy'
     running.add(sessionId)
-    let agent: Agent | undefined
+    let run: Run | undefined
     try {
       const retry = pending.get(sessionId)
       if (retry) return await save(retry)
@@ -116,13 +133,16 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
       await store.ready()
       const resolved = await ctx.sessionController.resolveAgent(sessionId)
       if (closed || signal.aborted || !('agent' in resolved)) return 'unavailable'
-      agent = resolved.agent
+      const { agent } = resolved
       if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) return 'busy'
       if (agent.session.header.origin === 'subagent' || !hasExchange(agent.session)) return 'unavailable'
 
       const messageId = randomUUID() as Message['id']
-      const run: Run = { agent, workspaceId, messageId }
-      runs.set(agent, run)
+      const turn = ctx.agents.turnBoundaryOf(agent.session).lastTurn + 1
+      run = { agent, workspaceId, messageId, turn }
+      runs.set(agent.session, run)
+      // DSH resolves the step's tools before agent/pre-step admits its messages.
+      run.offTool = registerSaveTool(run)
       agent.followup({
         id: messageId, role: 'user', source: { kind: 'user' },
         content: [{ type: 'text', text: `请把当前会话的结论、进度和下一步总结成一条不超过 ${MAX_TEXT} 字符的便笺，使用 ${TOOL} 保存到边记部。沿用对话语言，不继续执行原任务，也不必在聊天里重复正文。` }],
@@ -133,7 +153,10 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
       ctx.logger.warn('Sideby Note summary failed: %s', error)
       return 'unavailable'
     } finally {
-      if (agent) runs.delete(agent)
+      if (run) {
+        releaseTool(run)
+        runs.delete(run.agent.session)
+      }
       running.delete(sessionId)
     }
   }
@@ -155,8 +178,9 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
 
   return () => {
     closed = true
+    for (const run of runs.values()) releaseTool(run)
     runs.clear()
     pending.clear()
-    return Promise.all([offRoute(), offStep(), offTool()])
+    return Promise.all([offRoute(), offStep(), offTurnEnd()])
   }
 }

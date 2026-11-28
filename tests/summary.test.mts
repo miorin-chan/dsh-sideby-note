@@ -18,7 +18,9 @@ function fixture() {
   let ends = 0
   let attempt = 0
   let fail = false
-  let tool: any, condition: any, preStep: any
+  let tool: any, condition: any, preStep: any, sessionEvent: any
+  let registered = false
+  let registrations = 0
   const connection = new HostConnectionService(new Context(), ['localhost'], {} as never)
   const gateway = connection.createSharedFetchHandler('/api')
   const store = createStore(fakeCtx(fakeDomain()))
@@ -33,15 +35,33 @@ function fixture() {
   }
   const agent = {
     id: 'session-1', session, status: 'idle', inbox: { nextTurn: [], nextStep: [] },
-    followup(message) { follows++; delivered = message; started.resolve() },
+    ctx: { tools: { register(value, { when }) {
+      assert.equal(registered, false)
+      registrations++
+      registered = true
+      tool = value
+      condition = when
+      return () => { assert.equal(registered, true); registered = false }
+    } } },
+    followup(message) {
+      assert.equal(registered, true, 'tools are resolved before the pre-step hook')
+      follows++
+      delivered = message
+      started.resolve()
+    },
     whenIdle: () => idle.promise,
   }
   const host = {
     connection,
     agents: { turnBoundaryOf: () => ({ lastTurn: turn, openTurnStartSeq: open ? 1 : null }) },
     sessionController: { resolveAgent: async () => ({ agent }) },
-    tools: { register(value, { when }) { tool = value; condition = when; return () => {} } },
-    on(event, handler) { assert.equal(event, 'agent/pre-step'); preStep = handler; return () => {} },
+    tools: { register() { assert.fail('summary tools must never be registered globally') } },
+    on(event, handler) {
+      if (event === 'agent/pre-step') preStep = handler
+      else if (event === 'session/event') sessionEvent = handler
+      else assert.fail(`Unexpected event ${event}`)
+      return () => {}
+    },
     get: () => ({ list: () => [{ id: workspace, sessionIds: [agent.id] }] }),
     logger: { warn: () => {} },
   }
@@ -62,10 +82,13 @@ function fixture() {
     agent: subject, toolSet: admitted ? {} : undefined, signal: new AbortController().signal, concludeTurn: () => { ends++ },
   })
   const enter = async (messages, admitted = messages) => preStep({ agent, turn, messages }, async () => ({ kind: 'enter', messages: admitted }))
-  return { agent, store, request, guest, invoke, enter, dispose, available: (subject = agent) => condition({ agent: subject }),
+  return { agent, store, request, guest, invoke, enter, dispose,
+    available: (subject = agent) => registered && condition({ agent: subject }),
+    registered: () => registered, registrations: () => registrations,
     started: () => started.promise, delivered: () => delivered,
     counts: () => ({ follows, ends, attempt }),
     open: (id: number) => { turn = id; open = true },
+    endTurn: () => { open = false; sessionEvent(session, { type: 'turn/end', data: { turn } }) },
     settle: () => { open = false; idle.resolve(); idle = Promise.withResolvers<void>(); started = Promise.withResolvers<void>() },
     workspace: value => { workspace = value }, fail: value => { fail = value }, failedHistory: () => { completed = false },
   }
@@ -76,15 +99,18 @@ test('only the exact admitted original agent and turn can save and conclude', as
   t.after(f.dispose)
   assert.equal((await f.guest()).status, 403)
   assert.deepEqual(await f.request(true), { outcome: 'unavailable' }, 'an expired retry can never generate anew')
+  assert.equal(f.registrations(), 0)
   assert.equal(f.available(), false)
-  await assert.rejects(f.invoke(), /No authorized/)
   const outcome = f.request()
   await f.started()
   assert.equal(f.delivered().role, 'user')
   assert.match(f.delivered().content[0].text, /save_sideby_summary/)
   assert.deepEqual(await f.request(), { outcome: 'busy' })
-  assert.equal(f.available(), true)
+  assert.equal(f.registrations(), 1)
+  assert.equal(f.available(), false, 'registration alone does not expose the schema')
   f.open(2)
+  assert.equal(f.available(), true, 'the first summary step resolves tools before admitting its messages')
+  assert.equal(f.available({ ...f.agent, id: 'session-2' }), false)
   await f.enter([{ id: 'not-the-request' }])
   await assert.rejects(f.invoke(), /No authorized/)
   await f.enter([f.delivered()], [])
@@ -101,7 +127,12 @@ test('only the exact admitted original agent and turn can save and conclude', as
   f.open(2)
   f.workspace('moved-after-click')
   assert.equal(await f.invoke(), 'Saved to Sideby Note.')
+  assert.equal(f.available(), false, 'subsequent steps do not receive the tool after a save attempt')
   assert.equal(await f.invoke(f.agent, 'a second result'), 'Saved to Sideby Note.')
+  f.endTurn()
+  assert.equal(f.registered(), false, 'unregister at turn end without waiting for the agent to go idle')
+  f.open(3)
+  assert.equal(f.available(), false)
   f.settle()
   assert.deepEqual(await outcome, { outcome: 'saved' })
   assert.equal(f.available(), false)
@@ -128,6 +159,8 @@ test('a failed save including a lost commit acknowledgment retries without gener
   f.workspace('not-the-target')
   f.fail(false)
   assert.deepEqual(await f.request(true), { outcome: 'saved' })
+  assert.equal(f.registrations(), 1, 'a persistence-only retry never registers a model tool')
+  assert.equal(f.registered(), false)
   assert.deepEqual(f.counts(), { follows: 1, ends: 1, attempt: 2 })
   const { data } = await f.store.snapshot()
   assert.deepEqual(Object.keys(data.workspaces), ['original'])
@@ -145,5 +178,20 @@ test('plain assistant output is not mistaken for a saved note, and failed histor
   assert.deepEqual(await request, { outcome: 'not-saved' })
   f.failedHistory()
   assert.deepEqual(await f.request(), { outcome: 'unavailable' })
+  assert.deepEqual(f.counts(), { follows: 1, ends: 0, attempt: 0 })
+})
+
+test('unloading the plugin revokes the active summary tool', async () => {
+  const f = fixture()
+  const request = f.request()
+  await f.started()
+  f.open(2)
+  await f.enter([f.delivered()])
+  assert.equal(f.available(), true)
+  await f.dispose()
+  assert.equal(f.registered(), false)
+  await assert.rejects(f.invoke(), /No authorized/)
+  f.settle()
+  assert.deepEqual(await request, { outcome: 'not-saved' })
   assert.deepEqual(f.counts(), { follows: 1, ends: 0, attempt: 0 })
 })
