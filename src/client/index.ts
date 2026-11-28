@@ -541,7 +541,7 @@ function apply(ctx: DshClientCtx) {
   )
 
   function ComposerNoteEntry(props: ComposerNoteSlotProps) {
-    return h(SendDraftToNotes, { ...props, getComposerInput, getLocaleId: localeId, say: tr, showToast: toastSeat.showText })
+    return h(SendDraftToNotes, { ...props, getComposerInput, say: tr, showToast: toastSeat.showText })
   }
 
   ctx.slots.inject('conversation.input.right', () =>

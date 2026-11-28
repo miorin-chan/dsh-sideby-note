@@ -13,7 +13,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import { registerAttachmentRoute } from './host/attachment-route.js'
 import { createStore } from './host/store.js'
 import { registerStoreRoutes } from './host/store-route.js'
-import { registerSummarizeRoute } from './host/summarize-route.js'
 
 export function apply(ctx: Context): void {
   // The store is lazy: `ctx.storageDomain` may never mount (custom profiles,
@@ -34,14 +33,5 @@ export function apply(ctx: Context): void {
         await store.close()
       }
     }, 'dsh-sideby-note: note store')
-  })
-
-  ctx.inject(['connection'], connectionCtx => {
-    connectionCtx.effect(() => {
-      const dispose = registerSummarizeRoute(connectionCtx)
-      return async () => {
-        if (typeof dispose === 'function') await dispose()
-      }
-    }, 'dsh-sideby-note: summarize')
   })
 }

@@ -14,20 +14,6 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ## next-released
 
-### Added
-- Reuse the composer toolbar action as **Summarize to Sideby Note** when an ordinary session has
-  at least one completed user and visible assistant exchange, is idle, and the input is completely empty (no draft text
-  or spaces, quotes, references, attachments, IME composition, queued turns, or history loading).
-  Summarization runs a read-only one-shot call with the session's selected or most recent model
-  without tools or session log writes, clamps the note to `MAX_TEXT`, freezes the target workspace
-  and linked session on click without touching any draft, prevents concurrent calls per session,
-  and retries note persistence with the same summary and ID after a save failure without calling the model again.
-- 当普通会话已有至少一轮真实用户与可见助手正文、空闲且输入框完全为空（无草稿含空白、无引用、无附件、
-  无输入法组合、无排队且未加载历史）时，复用输入框工具行同一按钮提供「总结至边记部」。
-  总结通过宿主 owner-only 端点沿用当前会话所选或最近模型执行 one-shot 只读调用，不传工具、不写会话日志，
-  按 280 字上限收敛正文并插入原工作区待续顶部且绑定原会话；点击即冻结工作区与会话、切会话不串写、不改动草稿，
-  同会话防并发调用，写入失败重试时复用同一总结与 ID 而不再调用模型。
-
 ### Changed
 - Unified the left width handle and bottom height handle into a single rounded resize handle at the bottom-left corner
   of the panel; drag diagonally to resize width and height together, or double-click / press `Home` to reset both.
