@@ -25,6 +25,10 @@
   提供 `shortcuts` 服务时，浏览器侧同时注册面板切换命令，由 DSH 管理键位和用户偏好。
   宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
   存储服务缺失时路由返回 503，客户端据此不切换。
+- 总结由 owner 专用的 Connection 路由启动当前 Agent 的 `followup`。
+  `agent/pre-step` 将请求身份绑定到实际回合，写便笺工具仅在该请求的步骤解析时可用，并在执行前再次检查该 Agent 与回合。
+  工具复用笔记存储，不拦截会话输出。
+  保存失败的摘要与原目标暂存在宿主内存，再次点击只重试保存。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
 - 顶部入口在常规会话通过官方 `conversation.session.header.utilities` 槽位以 React 组件声明式挂载；

@@ -119,6 +119,16 @@ class Store {
     return this.#serialize(() => this.#apply(op))
   }
 
+  /** Insert once even when a previous write committed before its caller saw success. */
+  insertNote(workspaceId: string, note: Note) {
+    return this.#serialize(async () => {
+      const domain = await this.#domain()
+      await this.#migrateRegisteredSessions(domain, workspaceId)
+      if (domain.table(TABLES.workspaces).get(workspaceId)?.items.some(item => item.id === note.id)) return
+      await this.#patchList(domain, { kind: 'workspace', listKey: workspaceId, upserts: [note], order: [note.id] })
+    })
+  }
+
   #serialize<T>(task: () => Promise<T>): Promise<T> {
     if (this.closed) throw new StoreError('STORE_UNAVAILABLE', 'the note store is closed', 503)
     const run = this.chain.then(task)

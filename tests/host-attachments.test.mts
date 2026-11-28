@@ -23,7 +23,7 @@ async function fixture(t, backend = 'json') {
   const routes = new Map()
   const effects = []
   const ctx = {
-    inject(_deps, mount) { mount(ctx) },
+    inject(deps, mount) { if (deps.every(name => name in ctx)) mount(ctx) },
     effect(factory) { effects.push(factory()) },
     webServer: {
       register(route) {

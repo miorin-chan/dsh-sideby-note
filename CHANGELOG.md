@@ -14,6 +14,10 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ## next-released
 
+### Added
+- Summarize an idle conversation into a linked Sideby Note using the same session's model and context.
+- 在有问答的空闲会话里，用「总结至边记部」让当前模型把结论和下一步写入同一工作区的「待续」。
+
 ### Changed
 - Unified the left width handle and bottom height handle into a single rounded resize handle at the bottom-left corner
   of the panel; drag diagonally to resize width and height together, or double-click / press `Home` to reset both.

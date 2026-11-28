@@ -13,6 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { registerAttachmentRoute } from './host/attachment-route.js'
 import { createStore } from './host/store.js'
 import { registerStoreRoutes } from './host/store-route.js'
+import { registerSummary } from './host/summary.js'
 
 export function apply(ctx: Context): void {
   // The store is lazy: `ctx.storageDomain` may never mount (custom profiles,
@@ -28,6 +29,9 @@ export function apply(ctx: Context): void {
     hostCtx.effect(() => {
       const store = createStore(hostCtx)
       const dispose = registerStoreRoutes(hostCtx.webServer, { ctx: hostCtx, store })
+      hostCtx.inject(['connection', 'agents', 'sessionController', 'tools'], summaryCtx => {
+        summaryCtx.effect(() => registerSummary(summaryCtx, store), 'dsh-sideby-note: summary')
+      })
       return async () => {
         if (typeof dispose === 'function') dispose()
         await store.close()

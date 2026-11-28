@@ -99,6 +99,7 @@ async function setup(options = {}) {
     const url = String(input)
     const method = init.method || 'GET'
     calls.push({ url, method })
+    if (url === '/api/dsh-sideby-note/summary') return options.summarize?.(JSON.parse(init.body)) ?? json(404, {})
     if (url === STORE_PATH) {
       if (options.storeDown) {
         return json(503, {
@@ -391,6 +392,59 @@ test('从主输入框移入文本草稿并保留未保存内容', async t => {
     assert.equal(snapshot.draft, draft)
     assert.match(toast(), /原草稿已保留/)
   }
+})
+
+test('空输入沿用原按钮发起原会话总结，不消费正在编辑的草稿', async t => {
+  const result = Promise.withResolvers()
+  const requests: { sessionId: string; retryOnly: boolean }[] = []
+  const ctx = await setup({ summarize: request => {
+    requests.push(request)
+    return requests.length === 1 ? result.promise : json(200, { outcome: 'saved' })
+  } })
+  const { window, act, React } = ctx
+  t.after(() => window.close())
+  let snapshot = { phase: 'plain', draft: '', draftRev: 0, occurrences: [], attachmentIds: [], queue: [] }
+  const listeners = new Set<() => void>()
+  const state = { getSnapshot: () => snapshot, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) } }
+  const sessionId = 'session-1'
+  ctx.composerScopes.set(sessionId, { get: name => name === 'conversation' ? { input: { for: () => ({ state }) } } : undefined })
+  const edit = async draft => act(async () => {
+    snapshot = { ...snapshot, draft, draftRev: snapshot.draftRev + 1 }
+    listeners.forEach(listener => listener())
+  })
+  const { reactRoot } = await ctx.openPanel({
+    sessionId,
+    useSession: select => select({ openState: 'open', pendingSubmissions: [] }),
+    useConversation: select => select({ views: new Map([['chat', {
+      navigation: { items: () => [{ turn: 1, prompt: '问题', response: '回答' }] },
+      timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
+    }]]) }),
+    useInput: select => React.useSyncExternalStore(state.subscribe, () => select(snapshot)),
+    inputActions: {
+      setDraft: () => assert.fail('summarization must not change the draft'),
+      persistDraft: () => assert.fail('summarization must not persist the draft'),
+      submit: () => assert.fail('the browser must not submit the editor draft'),
+    },
+  })
+  const button = window.document.querySelector<HTMLButtonElement>('.dsh-an-sendDraft')!
+  assert.equal(button.getAttribute('aria-label'), '总结至边记部')
+  await edit(' ')
+  assert.equal(button.getAttribute('aria-label'), '发至边记部')
+  assert.equal(button.disabled, true)
+  await edit('')
+  await act(async () => { button.click(); button.click() })
+  assert.deepEqual(requests, [{ sessionId, retryOnly: false }])
+  await edit('顺手写的新草稿')
+  await act(async () => button.click())
+  await act(async () => result.resolve(json(200, { outcome: 'retry-save' })))
+  assert.equal(snapshot.draft, '顺手写的新草稿')
+  assert.equal(button.getAttribute('aria-label'), '发至边记部')
+  await edit('')
+  assert.equal(button.getAttribute('aria-label'), '重试保存总结')
+  await act(async () => button.click())
+  assert.deepEqual(requests, [{ sessionId, retryOnly: false }, { sessionId, retryOnly: true }])
+  assert.equal(button.getAttribute('aria-label'), '总结至边记部')
+  await act(async () => reactRoot.unmount())
 })
 
 test('连续切换范围时旧保存响应不覆盖最新选择', async t => {

@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Context } from '@deepseek-ai/cordis'
+import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
+import { createStore } from '../host/store.js'
+import { registerSummary, SUMMARY_PATH } from '../host/summary.js'
+import { fakeCtx, fakeDomain } from './fake-store.mts'
+
+function fixture() {
+  let workspace = 'original'
+  let open = false
+  let turn = 1
+  let completed = true
+  let delivered: any
+  let idle = Promise.withResolvers<void>()
+  let started = Promise.withResolvers<void>()
+  let follows = 0
+  let ends = 0
+  let attempt = 0
+  let fail = false
+  let tool: any, condition: any, preStep: any
+  const connection = new HostConnectionService(new Context(), ['localhost'], {} as never)
+  const gateway = connection.createSharedFetchHandler('/api')
+  const store = createStore(fakeCtx(fakeDomain()))
+  const session = {
+    header: {},
+    snapshotEvents: () => [
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'question' }] } },
+      { type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: 'answer' }] } } },
+      { type: 'turn/end', data: { turn: 1, reason: { kind: completed ? 'completed' : 'error' } } },
+    ],
+  }
+  const agent = {
+    id: 'session-1', session, status: 'idle', inbox: { nextTurn: [], nextStep: [] },
+    followup(message) { follows++; delivered = message; started.resolve() },
+    whenIdle: () => idle.promise,
+  }
+  const host = {
+    connection,
+    agents: { turnBoundaryOf: () => ({ lastTurn: turn, openTurnStartSeq: open ? 1 : null }) },
+    sessionController: { resolveAgent: async () => ({ agent }) },
+    tools: { register(value, { when }) { tool = value; condition = when; return () => {} } },
+    on(event, handler) { assert.equal(event, 'agent/pre-step'); preStep = handler; return () => {} },
+    get: () => ({ list: () => [{ id: workspace, sessionIds: [agent.id] }] }),
+    logger: { warn: () => {} },
+  }
+  const dispose = registerSummary(host as never, {
+    ready: () => store.ready(),
+    async insertNote(key, note) {
+      attempt++
+      await store.insertNote(key, note)
+      if (fail) throw new Error('committed, but durability acknowledgment was lost')
+    },
+  })
+  const makeRequest = (retryOnly = false) => new Request(`http://localhost${SUMMARY_PATH}`, {
+    method: 'POST', body: JSON.stringify({ sessionId: agent.id, retryOnly }),
+  })
+  const request = async (retryOnly = false) => (await gateway.fetch(makeRequest(retryOnly), connection.browserPeer)).json()
+  const guest = () => gateway.fetch(makeRequest(), { principal: { kind: 'guest' } } as never)
+  const invoke = (subject = agent, text = '已确认需求，待做验收', admitted: boolean = true) => tool.execute({ text }, {
+    agent: subject, toolSet: admitted ? {} : undefined, signal: new AbortController().signal, concludeTurn: () => { ends++ },
+  })
+  const enter = async (messages, admitted = messages) => preStep({ agent, turn, messages }, async () => ({ kind: 'enter', messages: admitted }))
+  return { agent, store, request, guest, invoke, enter, dispose, available: (subject = agent) => condition({ agent: subject }),
+    started: () => started.promise, delivered: () => delivered,
+    counts: () => ({ follows, ends, attempt }),
+    open: (id: number) => { turn = id; open = true },
+    settle: () => { open = false; idle.resolve(); idle = Promise.withResolvers<void>(); started = Promise.withResolvers<void>() },
+    workspace: value => { workspace = value }, fail: value => { fail = value }, failedHistory: () => { completed = false },
+  }
+}
+
+test('only the exact admitted original agent and turn can save and conclude', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  assert.equal((await f.guest()).status, 403)
+  assert.deepEqual(await f.request(true), { outcome: 'unavailable' }, 'an expired retry can never generate anew')
+  assert.equal(f.available(), false)
+  await assert.rejects(f.invoke(), /No authorized/)
+  const outcome = f.request()
+  await f.started()
+  assert.equal(f.delivered().role, 'user')
+  assert.match(f.delivered().content[0].text, /save_sideby_summary/)
+  assert.deepEqual(await f.request(), { outcome: 'busy' })
+  assert.equal(f.available(), true)
+  f.open(2)
+  await f.enter([{ id: 'not-the-request' }])
+  await assert.rejects(f.invoke(), /No authorized/)
+  await f.enter([f.delivered()], [])
+  await assert.rejects(f.invoke(), /No authorized/)
+  await f.enter([f.delivered()])
+  const replacement = { ...f.agent }
+  assert.equal(f.available(replacement), false)
+  await assert.rejects(f.invoke(replacement), /No authorized/)
+  await assert.rejects(f.invoke(f.agent, 'valid', false), /No authorized/)
+  await assert.rejects(f.invoke(f.agent, '  '))
+  f.open(3)
+  assert.equal(f.available(), false)
+  await assert.rejects(f.invoke(), /No authorized/)
+  f.open(2)
+  f.workspace('moved-after-click')
+  assert.equal(await f.invoke(), 'Saved to Sideby Note.')
+  assert.equal(await f.invoke(f.agent, 'a second result'), 'Saved to Sideby Note.')
+  f.settle()
+  assert.deepEqual(await outcome, { outcome: 'saved' })
+  assert.equal(f.available(), false)
+  await assert.rejects(f.invoke(), /No authorized/)
+  const snapshot = await f.store.snapshot()
+  assert.deepEqual(Object.keys(snapshot.data.workspaces), ['original'])
+  assert.deepEqual(snapshot.data.workspaces.original.items.map(({ text, done, linkedSessionId }) => ({ text, done, linkedSessionId })),
+    [{ text: '已确认需求，待做验收', done: false, linkedSessionId: f.agent.id }])
+  assert.deepEqual(f.counts(), { follows: 1, ends: 2, attempt: 1 })
+})
+
+test('a failed save including a lost commit acknowledgment retries without generating', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  f.fail(true)
+  const request = f.request()
+  await f.started()
+  const id = f.delivered().id
+  f.open(2)
+  await f.enter([f.delivered()])
+  assert.match(await f.invoke(), /Not saved/)
+  f.settle()
+  assert.deepEqual(await request, { outcome: 'retry-save' })
+  f.workspace('not-the-target')
+  f.fail(false)
+  assert.deepEqual(await f.request(true), { outcome: 'saved' })
+  assert.deepEqual(f.counts(), { follows: 1, ends: 1, attempt: 2 })
+  const { data } = await f.store.snapshot()
+  assert.deepEqual(Object.keys(data.workspaces), ['original'])
+  assert.deepEqual(data.workspaces.original.items.map(note => [note.id, note.text]), [[id, '已确认需求，待做验收']])
+})
+
+test('plain assistant output is not mistaken for a saved note, and failed history cannot start', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  const request = f.request()
+  await f.started()
+  f.open(2)
+  await f.enter([f.delivered()])
+  f.settle()
+  assert.deepEqual(await request, { outcome: 'not-saved' })
+  f.failedHistory()
+  assert.deepEqual(await f.request(), { outcome: 'unavailable' })
+  assert.deepEqual(f.counts(), { follows: 1, ends: 0, attempt: 0 })
+})
