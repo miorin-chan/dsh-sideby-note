@@ -18,13 +18,14 @@
 - 样式是 `import css from './styles/panel.css?inline'`，
   由入口在 `apply()` 里插入**一张** `<style data-dsh-plugin="dsh-sideby-note">`，dispose 时移除。
   面板与输入框 dock 不在同一棵 React 树里，所以不能做面板级 `<style>`。
-- 浏览器侧用 `slots`（`conversation.composer.dock` 捕获当前会话、`conversation.hero.options` 捕获空白新会话、
-  `conversation.session.header.utilities` 渲染常规会话顶部入口、`conversation.input.right` 提供「发至边记部」、
-  `shell.overlay` 渲染空白新会话角落入口、面板与全局 Toast）与 `locale`（注册字典、
-  绑定 `t`，并订阅语言变化让已打开的面板就地换语言）。
+- 浏览器侧用 `slots`（`conversation.composer.dock` 捕获当前会话、
+  `conversation.hero.options` 捕获空白新会话、`conversation.session.header.utilities` 渲染常规会话顶部入口、
+  `conversation.input.right` 提供「发至边记部 / 总结至边记部」、`shell.overlay` 渲染空白新会话角落入口、
+  面板与全局 Toast）与 `locale`（注册字典、绑定 `t`，并订阅语言变化让已打开的面板就地换语言）。
   提供 `shortcuts` 服务时，浏览器侧同时注册面板切换命令，由 DSH 管理键位和用户偏好。
-  宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
-  存储服务缺失时路由返回 503，客户端据此不切换。
+  宿主侧使用 `webServer`（便笺存储与附件路由）、`connection`（校验 Web 请求，
+  并通过 `connection.fetch.register` 注册 owner-only 会话总结端点）、`storageDomain`（存储领域），
+  以及按需读取的 `sessionQuery` 与 `llm`（只读快照与 one-shot 总结）；存储服务缺失时存储路由返回 503，客户端据此不切换。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
 - 顶部入口在常规会话通过官方 `conversation.session.header.utilities` 槽位以 React 组件声明式挂载；
@@ -98,6 +99,9 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | 文案 | `i18n/` | `zh.ts` 定义键集合与 `MessageKey`；其余 7 种 DSH 官方语言用 `Record<MessageKey, string>`，缺键编译失败；运行时未知语言或缺键一律回退英文 |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
 | 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，并核对提交到草稿后的结果 |
+| 领域 | `domain/summarize.ts` | 判定会话输入框总结门控、提取已提交轮次签名，并按 `MAX_TEXT` 裁剪总结正文 |
+| 存储 | `storage/summarize-client.ts` | 单次请求宿主 owner-only `POST /api/dsh-sideby-note/summarize` 端点，不做隐式重呼模型 |
+| 宿主 | `host/summarize-route.ts` | 在 `ctx.connection.fetch` 注册 `/api/dsh-sideby-note/summarize`：用 `sessionQuery.inspectSession` 读取有效消息投影，按已成功结束的轮次提取有界摘录，再沿用会话模型只读总结 |
 | 存储 | `storage/draftUploads.ts` | 按草稿跟踪上传状态和顺序，逐个保存成功的原件引用 |
 | 存储 | `storage/workspace.ts` | 读写各工作区清单，供面板筛选和汇总。宿主写入使用 `list.patch` diff，本地写入先合并并发变更 |
 | 存储 | `storage/merge.ts` | 本地回落模式的按 id 合并：双方新增都保留，同一条目取较新的 `updatedAt`，本页相对上次读取删除的条目不再复活 |
@@ -237,6 +241,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | `tests/resilience.test.mts` | 浏览器存储故障和重试、跨标签页刷新、空白与独立会话、大清单及面板边界 |
 | `tests/forward.test.mts`、`tests/draft-uploads.test.mts` | 递入时的会话草稿交接、附件上传与失败恢复 |
 | `tests/host-store.test.mts`、`tests/host-attachments.test.mts` | 宿主迁移与原子合并、存储和附件路由、附件去重与原件读取 |
+| `tests/summarize-host.test.mts`、`tests/summarize-client.test.mts` | 会话总结的宿主 owner 权限与单次只读调用、按钮门控、手动草稿无回归、切会话/连点竞态及仅重试保存 |
 | `tests/host-bundle.test.mts` | 用假宿主端点验证切换、不可用、重连与附件流程 |
 | `tests/linked-session-bundle.test.mts`、`tests/linked-session-storage.test.mts` | 会话绑定的面板行为、递入隔离与存储兼容 |
 | `tests/locale-reload.test.mts`、`tests/resize-cleanup.test.mts` | 语言服务切换与尺寸交互清理 |

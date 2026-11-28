@@ -18,6 +18,8 @@ Node 在 `engines.node` 支持的版本上直接执行 `.mts` 测试源码。
 | `tests/host-store.test.mts` | 验证宿主存储格式、路由校验、迁移、原子合并、偏好与路径 |
 | `tests/host-bundle.test.mts` | 用假宿主端点驱动构建产物，验证切换、不可用和重连、存储详情及面板附件 |
 | `tests/host-attachments.test.mts` | 验证宿主附件的鉴权、按内容去重、原件读写、有效引用与清理 |
+| `tests/summarize-host.test.mts` | 验证会话总结的宿主 owner 权限、忙态与历史复核、有界摘录、模型选择、单次只读调用与并发防重 |
+| `tests/summarize-client.test.mts` | 验证会话总结按钮门控、手动草稿无回归、切会话冻结/连点竞态、模型失败与保存失败仅重试保存 |
 | `tests/linked-session-bundle.test.mts` | 验证面板绑定与解绑、退回后保留绑定、返回目标及只在目标会话填入 |
 | `tests/linked-session-storage.test.mts` | 验证会话绑定在浏览器与宿主模式下的读写和旧记录兼容 |
 | `tests/locale-reload.test.mts` | 验证语言服务更换后译文和语言标识随之更新 |

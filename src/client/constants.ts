@@ -35,6 +35,8 @@ export const PANEL_MIN_HEIGHT = 240
 export const MAX_TEXT = 280
 /** Same-origin host endpoint owned by this package (keep in sync with host/store-route.js). */
 export const HOST_STORE_PATH = '/dsh-sideby-note/store'
+/** Owner-only host endpoint for one-shot session summarization (keep in sync with host/summarize-route.js). */
+export const HOST_SUMMARIZE_PATH = '/api/dsh-sideby-note/summarize'
 /** Browser-side marker: written only after the one-way switch to host storage succeeded. */
 export const STORAGE_MODE_KEY = 'dsh.aside-note.storage-mode'
 /** Browser-side notice dedupe record: { code, at }. */
@@ -45,3 +47,5 @@ export const STORAGE_NOTICE_MS = 24 * 60 * 60 * 1000
 export const HOST_READ_TIMEOUT_MS = 4000
 /** A durable write includes fsync; allow a slow disk but never hang the panel. */
 export const HOST_WRITE_TIMEOUT_MS = 10000
+/** One-shot summarization waits for model output without hanging indefinitely. */
+export const HOST_SUMMARIZE_TIMEOUT_MS = 60000
