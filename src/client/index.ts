@@ -36,6 +36,7 @@ import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton } from './ui/headerEntry'
 import { MemoPopover, type NoteJump } from './ui/MemoPopover'
 import { SendDraftToNotes, type ComposerNoteSlotProps } from './ui/SendDraftToNotes'
+import { createVoiceRuntime } from './voice/runtime'
 
 const h = React.createElement
 const toggleCommandId = `${NS}.toggle` as ShortcutCommandId
@@ -99,6 +100,25 @@ function apply(ctx: DshClientCtx) {
   }
 
   const say = makeSay(ctx, localeId)
+
+  // The optional voice bundle owns recognition; this plugin only consumes the
+  // mounted `remote.speech` service. Without it the composer renders no mic.
+  const voiceRuntime = createVoiceRuntime()
+  ctx.inject?.(['remote.speech'], scope => {
+    const speech = scope.get('remote')?.speech ?? scope.remote?.speech
+    if (!speech) return
+    voiceRuntime.attach(speech)
+    scope.effect(() => () => voiceRuntime.detach(speech))
+  })
+  ctx.inject?.(['pluginNavigation'], scope => {
+    const navigation = scope.get('pluginNavigation') ?? scope.pluginNavigation
+    if (typeof navigation?.openBundle !== 'function') return
+    const open = () => { navigation.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') }
+    voiceRuntime.openSettings = open
+    scope.effect(() => () => {
+      if (voiceRuntime.openSettings === open) voiceRuntime.openSettings = undefined
+    })
+  })
 
   const tr = (key: string, vars?: Record<string, any>) => fill(say(key), vars)
   let panelSequence = 0
@@ -340,6 +360,7 @@ function apply(ctx: DshClientCtx) {
           ? sessions?.byId[id as Parameters<ISessions['scope']>[0]]?.displayTitle
           : undefined,
         onToast: toastSeat.show,
+        voiceRuntime,
       })), document.body, String(panel.id)),
     )
   }

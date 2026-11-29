@@ -21,6 +21,12 @@ Node 在 `engines.node` 支持的版本上直接执行 `.mts` 测试源码。
 | `tests/linked-session-bundle.test.mts` | 验证面板绑定与解绑、退回后保留绑定、返回目标及只在目标会话填入 |
 | `tests/linked-session-storage.test.mts` | 验证会话绑定在浏览器与宿主模式下的读写和旧记录兼容 |
 | `tests/locale-reload.test.mts` | 验证语言服务更换后译文和语言标识随之更新 |
+| `tests/voice-insert.test.mts` | 验证转写插入的选区、空格、标点、280 字溢出与截断决策 |
+| `tests/voice-audio.test.mts` | 验证 16 kHz 单声道 PCM16 WAV 头、长度、采样钳位与小端编码 |
+| `tests/voice-runtime.test.mts` | 验证 `remote.speech` 挂载/卸载、转发与未挂载时的 unavailable 结果 |
+| `tests/voice-bundle.test.mts` | 在构建产物中验证语音 Remote 缺失/挂载、麦克风与未就绪引导 |
+| `tests/voice-flow.test.mts` | 用假浏览器采集验证录音、停止、转写、插入草稿且不自动落库 |
+| `tests/voice-contract.test.mts` | 验证语音八语种、入口顺序、服务边界、Esc/退回保护与语义 token |
 | `tests/resize-cleanup.test.mts` | 验证拖拽取消、失焦与卸载时清理尺寸交互、页面样式和观察器 |
 | `tests/install.test.mts` | 在临时 profile 验证安装器的备份、旧包替换、幂等、预演与错误提示 |
 | `tests/screenshot-notes.test.mts` | 核对截图 SOP 与脚本使用的演示便笺及时间，并验证脚本可在独立环境执行 |

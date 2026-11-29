@@ -4,6 +4,8 @@ import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/clien
 import { MAX_TEXT } from '../constants'
 import { AttachmentList } from './AttachmentList'
 import { Glyph, SessionLinkGlyph, Tooltip, icon, withTooltip } from './primitives'
+import { VoiceStatus, VoiceTool } from './VoiceControls'
+import type { VoiceView } from './useVoiceDictation'
 
 const h = React.createElement
 
@@ -37,6 +39,7 @@ interface ComposerFormProps {
   onReadFailed: () => void
   onUnavailable: () => void
   onBusy: () => void
+  voice?: VoiceView
 }
 
 // @deepseek-ai/dsh-util-file-drag 0.2.2-rc.5, src/index.ts, FILE_DRAG_TOKEN_TYPE (MIT).
@@ -47,13 +50,15 @@ export function ComposerForm(props: ComposerFormProps) {
     say, draft, placeholder, destination, destinationPending, sessionBinding, attachments, attachmentItems, renderFactorySlot,
     readFileDrag, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, canUpload, storageInUse,
     inputRef, onDraftChange, onCompositionStart, onCompositionEnd, onKeyDown, onSubmit,
-    onFiles, onRemove, onRemoveUpload, onRetryUpload, onReadFailed, onUnavailable, onBusy,
+    onFiles, onRemove, onRemoveUpload, onRetryUpload, onReadFailed, onUnavailable, onBusy, voice,
   } = props
   const pickerRef = React.useRef<HTMLInputElement>(null)
   const attachRef = React.useRef<HTMLButtonElement>(null)
   const dragDepth = React.useRef(0)
   const [dropping, setDropping] = React.useState(false)
   const busy = isSubmitting || isRecalling
+  const voiceBusy = Boolean(voice?.blocksSubmit)
+  const voiceCapture = Boolean(voice?.available && (voice.phase === 'requesting' || voice.phase === 'recording' || voice.phase === 'transcribing'))
   const acceptsDrop = (transfer: DataTransfer) => transfer.types.includes('Files') || transfer.types.includes(FILE_DRAG_TOKEN_TYPE)
   const focusPickerFromCard = () => {
     if (document.activeElement?.closest('.dsh-an-attachment')) attachRef.current?.focus({ preventScroll: true })
@@ -75,7 +80,10 @@ export function ComposerForm(props: ComposerFormProps) {
     {
       className: 'dsh-an-add',
       'data-file-drag': dropping ? 'true' : undefined,
-      onSubmit,
+      onSubmit: event => {
+        if (voiceBusy) { event.preventDefault(); return }
+        onSubmit(event as React.FormEvent<HTMLFormElement>)
+      },
       onDragEnter: (event: React.DragEvent) => {
         if (!acceptsDrop(event.dataTransfer)) return
         event.preventDefault()
@@ -138,7 +146,10 @@ export function ComposerForm(props: ComposerFormProps) {
       onChange: onDraftChange,
       onCompositionStart,
       onCompositionEnd,
-      onKeyDown,
+      onKeyDown: event => {
+        if (voiceBusy && event.key === 'Enter') { event.preventDefault(); return }
+        onKeyDown(event)
+      },
       onPaste: (event: React.ClipboardEvent) => {
         const transfer = event.clipboardData
         const files = Array.from(transfer.files)
@@ -159,7 +170,8 @@ export function ComposerForm(props: ComposerFormProps) {
         if (files.length) takeFiles(files)
       },
     }),
-    h('div', { className: 'dsh-an-composerTools' },
+    voice?.available && h(VoiceStatus, { voice, say }),
+    voiceCapture ? h(VoiceTool, { voice, say }) : h('div', { className: 'dsh-an-composerTools' },
     withTooltip(attachLabel, h('button', {
       type: 'button',
       ref: attachRef,
@@ -181,13 +193,14 @@ export function ComposerForm(props: ComposerFormProps) {
       disabled: sessionBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
       onClick: sessionBinding.onToggle,
     }, h(SessionLinkGlyph, { size: 16, slashed: !sessionBinding.linked }))),
+    voice?.available && h(VoiceTool, { voice, say }),
     withTooltip(addLabel, h(
       'button',
       {
         type: 'submit',
         className: 'dsh-an-addBtn',
         'aria-label': addLabel,
-        disabled: destinationPending || storageInUse || busy || hasUnresolvedAttachments || (!draft.trim() && !attachments.length),
+        disabled: destinationPending || storageInUse || busy || voiceBusy || hasUnresolvedAttachments || (!draft.trim() && !attachments.length),
       },
       h('svg', {
         width: 16,

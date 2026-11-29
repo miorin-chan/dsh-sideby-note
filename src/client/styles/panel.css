@@ -77,6 +77,35 @@ html[data-platform="darwin"] .dsh-an-popover{-webkit-app-region:no-drag}
 .dsh-an-addBtn:active:not(:disabled){background:var(--an-active)}
 .dsh-an-addBtn:disabled{color:var(--dsw-alias-label-secondary);cursor:not-allowed}
 
+/* ── 4b 语音输入 · 麦克风与添加区同尺度，录音行和提示条保持 28 ──── */
+.dsh-an-voiceMic{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;transition:var(--an-transition)}
+.dsh-an-voiceMic:disabled{cursor:not-allowed;opacity:.55}
+.dsh-an-voiceRow{display:flex;align-items:center;gap:var(--an-space-2);min-height:28px}
+/* `.dsh-an-voiceCancel` rides the round base and adds no decoration of its own. */
+.dsh-an-voiceRound,.dsh-an-voiceCancel{display:grid;place-items:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:var(--an-radius-pill);corner-shape:round;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--an-fs-caption);line-height:16px;cursor:pointer;transition:var(--an-transition)}
+.dsh-an-voiceStop{background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-label-primary)}
+.dsh-an-voiceDot{flex:none;width:6px;height:6px;border-radius:var(--an-radius-pill);corner-shape:round;background:var(--dsw-alias-brand-primary);animation:dsh-an-voiceBreathe 1.2s ease-in-out infinite alternate}
+.dsh-an-voiceTime{flex:none;min-width:30px;color:var(--dsw-alias-label-primary);font-size:var(--an-fs-caption);line-height:16px;font-variant-numeric:tabular-nums}
+.dsh-an-voiceWave{flex:1 1 auto;height:20px;min-width:36px;color:var(--dsw-alias-brand-primary)}
+.dsh-an-voiceWave svg{display:block;width:100%;height:100%}
+.dsh-an-voiceState{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-an-voiceSpacer{flex:1 1 auto}
+.dsh-an-voiceNotice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px;padding:4px 8px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-1);box-shadow:inset 0 0 0 0.5px var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:16px}
+.dsh-an-voiceNoticeText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-an-voiceActions{display:inline-flex;align-items:center;flex:none;gap:var(--an-space-2)}
+.dsh-an-voiceAction{padding:0;border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:var(--an-fs-caption);line-height:16px;font-weight:500;cursor:pointer}
+.dsh-an-voiceAction:disabled{color:var(--dsw-alias-label-secondary);cursor:not-allowed;opacity:.55}
+.dsh-an-voiceMic:focus-visible,.dsh-an-voiceRound:focus-visible,.dsh-an-voiceAction:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}
+@media (pointer:coarse){
+.dsh-an-voiceRound,.dsh-an-voiceCancel{width:32px;height:32px}
+.dsh-an-voiceRow{min-height:32px}
+}
+@keyframes dsh-an-voiceBreathe{from{opacity:.35}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+.dsh-an-voiceDot{animation:none}
+.dsh-an-voiceMic,.dsh-an-voiceRound,.dsh-an-voiceCancel,.dsh-an-voiceAction{transition-duration:1ms}
+}
+
 /* ── 5 分区与列表 · 9px 轨道内嵌 2px，底部羽化只盖内容不盖滚动条 ──── */
 /* The viewport grows into the popover padding so the 9px rail does not steal from the cards; the list pays the padding back minus the rail, so cards and the add field keep one content width at every panel size. */
 .dsh-an-listViewport{position:relative;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;margin-right:calc(var(--dsh-an-listGutter) * -1)}
@@ -207,6 +236,10 @@ html[data-platform="darwin"] .dsh-an-popover{-webkit-app-region:no-drag}
 .dsh-an-scope[role="group"]:hover{background-color:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 70%,var(--dsw-alias-interactive-bg-hover-solid))}
 .dsh-an-scopeBtn:hover{color:var(--dsw-alias-label-primary)}
 .dsh-an-addBtn:hover:not(:disabled,:active),.dsh-an-attachBtn:hover:not(:disabled){background:var(--an-hover)}
+.dsh-an-voiceMic:hover:not(:disabled){background:var(--an-hover)}
+.dsh-an-voiceRound:hover:not(:disabled){background:var(--an-hover);color:var(--dsw-alias-label-primary)}
+.dsh-an-voiceStop:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-label-primary)}
+.dsh-an-voiceAction:hover:not(:disabled){text-decoration:underline;text-underline-offset:2px}
 .dsh-an-mini:hover:not([disabled]){background:var(--an-hover)}
 .dsh-an-miniDanger:hover:not([disabled]){background:var(--dsw-alias-interactive-bg-hover-danger);color:var(--dsw-alias-state-error-primary)}
 .dsh-an-sectionSort{opacity:0;pointer-events:none}

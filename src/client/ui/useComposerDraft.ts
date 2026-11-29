@@ -4,6 +4,7 @@ import { MAX_TEXT } from '../constants'
 import { notifyDraftAttachments, readScopeDrafts, RESET_DRAFT_SESSION_LINK, saveAddDraft, subscribeDraftAttachments } from '../storage/drafts'
 import { uid } from '../domain/id'
 import { PRIMITIVES } from './primitives'
+import { insertTranscript, type DraftRange, type InsertResult } from '../voice/insertDraft'
 import {
   acceptDraftUploadText, addDraftUploads, attachedItems, hasDraftUploads, readDraftUploadView,
   removeDraftAttachment, removeDraftUpload, retryDraftUpload, sameAttachments,
@@ -253,9 +254,8 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
     return saved
   }
 
-  const onDraftChange = event => {
-    if (draftLocked) return
-    const value = event.target.value
+  /** Persist one draft value through the same path as typing and recall. */
+  const writeDraftText = (value: string) => {
     const saved = readScopeDrafts(key)
     const uploads = readDraftUploadView(key, saved)
     const keepOwner = value.trim() || saved.attachments.length
@@ -269,7 +269,43 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
     const written = saveAddDraft(key, value, undefined, storedOwner ?? null, linkedSessionId === undefined ? RESET_DRAFT_SESSION_LINK : linkedSessionId)
     if (written && uploads) acceptDraftUploadText(key, value, storedOwner)
     if (!written && linkedSessionId !== saved.linkedSessionId) showDraft({ ...next, linkedSessionId: saved.linkedSessionId })
+    return { written, saved, linkedSessionId }
+  }
+
+  const onDraftChange = event => {
+    if (draftLocked) return
+    writeDraftText(event.target.value)
     resizeAdd(event.target)
+  }
+
+  /**
+   * Insert a transcript at the recorded or current selection.
+   * The decision is pure; this function only persists the chosen text.
+   */
+  const insertDraftText = (
+    text: string,
+    options: { range?: DraftRange; truncate?: boolean } = {},
+  ): InsertResult | { kind: 'blocked' } => {
+    if (!key || draftLocked || actionsByDraft.has(key) || storageInUse) return { kind: 'blocked' }
+    const node = addRef.current
+    const range = options.range ?? {
+      start: typeof node?.selectionStart === 'number' ? node.selectionStart : draftRef.current.add.length,
+      end: typeof node?.selectionEnd === 'number' ? node.selectionEnd : draftRef.current.add.length,
+    }
+    const result = insertTranscript(draftRef.current.add, text, range, MAX_TEXT, { truncate: options.truncate })
+    if (result.kind !== 'inserted') return result
+    const written = writeDraftText(result.text)
+    if (!written.written) report('saveFailed')
+    window.requestAnimationFrame(() => {
+      const current = addRef.current
+      if (!current) return
+      if (document.activeElement === current || document.activeElement === document.body) {
+        current.focus({ preventScroll: true })
+      }
+      current.setSelectionRange(result.end, result.end)
+      resizeAdd(current)
+    })
+    return result
   }
 
   /**
@@ -295,6 +331,6 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
   return {
     draft, linkedSessionId, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
-    add, recall, addFiles, removeAttachment, retryUpload, removeUpload, toggleSessionBinding, onDraftChange, onDraftKeyDown,
+    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, toggleSessionBinding, onDraftChange, onDraftKeyDown,
   }
 }

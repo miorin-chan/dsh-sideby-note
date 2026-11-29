@@ -15,6 +15,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 ## next-released
 
 ### Added
+- Dictate into the note composer through DSH's Voice input bundle.
+  The transcript lands in the draft for review; a changed draft or the 280-character limit offers explicit insert,
+  truncate, copy or discard actions.
+- 通过 DSH 的「语音输入」Bundle 在录入区听写；转写先进入草稿。
+  草稿在录音期间变化或超过 280 字时，显式提供插入、截断、复制或丢弃，不静默丢字。
 - Summarize an idle conversation into a linked Sideby Note using the same session's model and context.
 - 在有问答的空闲会话里，用「总结至边记部」让当前模型把结论和下一步写入同一工作区的「待续」。
 

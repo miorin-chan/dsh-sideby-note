@@ -69,10 +69,15 @@ export async function bootBundle(t, options = {}) {
     register: () => {},
     getLocale: () => ({ active: options.locale ?? 'zh' }),
   }
+  const services = { locale, shortcuts: options.shortcuts, ...options.services }
+  const get = name => {
+    if (name in services) return services[name]
+    return name.split('.').reduce((value, key) => value?.[key], services)
+  }
   const ctx = {
-    get: name => ({ locale, shortcuts: options.shortcuts, ...options.services })[name],
+    get,
     inject: (deps, apply) => {
-      if (deps.every(name => ctx.get(name))) apply(ctx)
+      if (deps.every(name => get(name))) apply(ctx)
     },
     effect: fn => {
       const dispose = fn()

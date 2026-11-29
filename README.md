@@ -29,4 +29,6 @@ npx @miorin/dsh-sideby-note install
 点击会话顶部右侧的「边记部」图标（或按 `Mod+E`，macOS / Windows 浏览器为 `Mod+Alt+E`）打开面板，输入后按 `Enter` 保存。
 点 **填入** 将正文与附件追加到当前对话草稿并归档，点 **退回** 可重新编辑；便笺默认写入宿主文件 `~/.dsh/storages/aside_note.json`，草稿与面板尺寸留在当前浏览器。
 
+启用 DSH 的 **语音输入** Bundle 后，录入区会多一个麦克风：点击录音、再点停止，转写写入草稿，确认后按 `Enter` 保存；模型未就绪时只提示准备入口，不会自行下载或上传。
+
 [项目文档](docs/README.md) · [行为规则](docs/behavior.md) · [版本日志](CHANGELOG.md) · [MIT 许可证](LICENSE)

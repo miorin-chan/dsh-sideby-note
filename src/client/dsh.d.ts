@@ -47,6 +47,8 @@ interface DshSlotsService {
 
 interface DshClientCtx {
   get(service: string): any
+  remote?: { speech?: unknown }
+  pluginNavigation?: { openBundle?: (id: string) => void }
   effect(effect: () => (() => void) | void, label?: string): void
   inject?(dependencies: string[], apply: (ctx: DshClientCtx) => void): unknown
   slots: DshSlotsService

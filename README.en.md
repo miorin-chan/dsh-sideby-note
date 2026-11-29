@@ -32,4 +32,6 @@ Click the **Sideby Note** button at the top right of a conversation (or press `M
 Click **Insert** to append text and attachments to the chat input and archive the note, or **Rewind** to edit it again.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts and panel size stay in the current browser.
 
+Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
+
 [Project documentation](docs/README.md) · [Behavior spec](docs/behavior.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)

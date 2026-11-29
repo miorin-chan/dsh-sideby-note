@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = name => fs.readFileSync(path.join(root, name), 'utf8')
+const LOCALES = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
+const VOICE_KEYS = [
+  'voice.action', 'voice.start', 'voice.stop', 'voice.cancel', 'voice.requesting',
+  'voice.transcribing', 'voice.stillTranscribing', 'voice.inserted', 'voice.review',
+  'voice.insert', 'voice.truncateInsert', 'voice.copyFull', 'voice.overflow',
+  'voice.discard', 'voice.retry', 'voice.prepare', 'voice.notReady', 'voice.disconnected',
+  'voice.permission', 'voice.noDevice', 'voice.unsupported', 'voice.interrupted',
+  'voice.empty', 'voice.failed', 'voice.tooLarge', 'voice.copyFailed', 'voice.close',
+]
+
+test('voice copy is complete in all eight DSH languages', () => {
+  for (const locale of LOCALES) {
+    const source = read(`src/client/i18n/${locale}.ts`)
+    for (const key of VOICE_KEYS) assert.match(source, new RegExp(`"${key}":`), `${locale} is missing ${key}`)
+    for (const key of ['voice.inserted', 'voice.review', 'voice.overflow']) {
+      assert.match(source, new RegExp(`"${key}": "[^"]*\\{count\\}`), `${locale} lost {count} in ${key}`)
+    }
+  }
+})
+
+test('the mic sits after attachments and binding and before Add', () => {
+  const form = read('src/client/ui/ComposerForm.ts')
+  const tools = form.slice(form.indexOf("className: 'dsh-an-composerTools'"))
+  const attach = tools.indexOf("withTooltip(attachLabel")
+  const binding = tools.indexOf('sessionBinding && withTooltip')
+  const mic = tools.indexOf('voice?.available && h(VoiceTool')
+  const add = tools.indexOf('withTooltip(addLabel')
+  assert.ok(attach >= 0 && binding > attach && mic > binding && add > mic, 'voice must lead the Add action')
+  assert.match(form, /voice\?\.available && h\(VoiceStatus/)
+  assert.match(form, /voiceCapture \? h\(VoiceTool[^)]*\) : h\('div'/)
+})
+
+test('the client consumes the mounted speech Remote without importing DSH internals', () => {
+  const entry = read('src/client/index.ts')
+  assert.match(entry, /ctx\.inject\?\.\(\['remote\.speech'\]/)
+  assert.match(entry, /scope\.get\('remote'\)\?\.speech/)
+  const tree = ['src/client/index.ts', 'src/client/ui/useVoiceDictation.ts', 'src/client/voice/runtime.ts']
+    .map(read).join('\n')
+  assert.doesNotMatch(tree, /from ['"]@deepseek-ai\/dsh-experimental-/)
+  assert.doesNotMatch(tree, /from ['"]@deepseek-ai\/dsh-api-gateway/)
+  assert.doesNotMatch(tree, /dsh\.voice-input\.microphone/)
+})
+
+test('voice cancels before the panel Escape and blocks recall while it owns the draft', () => {
+  const popover = read('src/client/ui/MemoPopover.ts')
+  assert.match(popover, /usePanelEscape\(props\.onClose, \(\) => voiceActive\)/)
+  assert.match(popover, /if \(voice\.blocksRecall\) \{\s*report\('recallBlocked'\)/)
+  const voice = read('src/client/ui/useVoiceDictation.ts')
+  assert.match(voice, /visibilitychange/)
+  assert.match(voice, /window\.addEventListener\('blur'/)
+  assert.match(voice, /event\.key !== 'Escape'/)
+})
+
+test('voice text only reaches the draft through the existing persistence path', () => {
+  const draft = read('src/client/ui/useComposerDraft.ts')
+  assert.match(draft, /insertDraftText/)
+  assert.match(draft, /insertTranscript\(draftRef\.current\.add, text, range, MAX_TEXT/)
+  assert.match(draft, /writeDraftText\(result\.text\)/)
+  assert.match(draft, /saveAddDraft\(key, value/)
+  const form = read('src/client/ui/ComposerForm.ts')
+  assert.match(form, /voiceBusy && event\.key === 'Enter'/)
+  assert.match(form, /destinationPending \|\| storageInUse \|\| busy \|\| voiceBusy/)
+})
+
+test('the voice row uses shared icons, pill radii and semantic tokens', () => {
+  const controls = read('src/client/ui/VoiceControls.tsx')
+  assert.match(controls, /IconMicrophoneOutlineRegular/)
+  assert.match(controls, /IconStopFillRegular/)
+  assert.match(controls, /PRIMITIVES\.StateDot/)
+  const css = read('src/client/styles/panel.css')
+  const start = css.indexOf('── 4b 语音输入')
+  const end = css.indexOf('── 5 分区与列表')
+  const voice = css.slice(start, end)
+  assert.match(voice, /\.dsh-an-voiceMic\{/)
+  assert.match(voice, /\.dsh-an-voiceRound[^{]*\{[^}]*border-radius:var\(--an-radius-pill\)/)
+  assert.doesNotMatch(voice, /border-radius:\s*50%/)
+  assert.doesNotMatch(voice, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
+})

@@ -21,6 +21,8 @@ import { usePanelGeometry } from './usePanelGeometry'
 
 import { useSections } from './useSections'
 import { useComposerDraft } from './useComposerDraft'
+import { useVoiceDictation } from './useVoiceDictation'
+import type { VoiceRuntime } from '../voice/runtime'
 import { useNoteActions } from './useNoteActions'
 import { useRowReorder } from './useRowReorder'
 import { useClearConfirm } from './useClearConfirm'
@@ -62,20 +64,52 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   showSessionBinding: boolean
   canBindSession: boolean
   sessionTitle: (id: string) => string | undefined
+  voiceRuntime: VoiceRuntime
+  onVoiceActiveChange?: (active: boolean) => void
 }
 
-function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showSessionBinding, canBindSession, sessionTitle, ...options }: MemoComposerProps) {
+function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showSessionBinding, canBindSession, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
   const { workspaceId, canUpload, storageInUse, report } = options
   const {
     draft, linkedSessionId, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, toggleSessionBinding, onDraftChange, onDraftKeyDown,
+    insertDraftText,
   } = useComposerDraft(options)
-  React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
-    recall,
-    focus: () => addRef.current?.focus({ preventScroll: true }),
-  }))
   const destination = draft.workspaceId ?? workspaceId
+  const destinationPending = !destination
+  const draftText = draft.add
+  const voice = useVoiceDictation({
+    runtime: voiceRuntime,
+    say,
+    report,
+    getDraft: () => draftText,
+    getRange: () => {
+      const node = addRef.current
+      if (!node) return { start: draftText.length, end: draftText.length }
+      const active = typeof document !== 'undefined' && document.activeElement === node
+      const start = node.selectionStart
+      const end = node.selectionEnd
+      return !active && start === 0 && end === 0 && draftText.length > 0
+        ? { start: draftText.length, end: draftText.length }
+        : { start, end }
+    },
+    insertText: insertDraftText,
+    focusDraft: () => addRef.current?.focus({ preventScroll: true }),
+    onActiveChange: onVoiceActiveChange,
+    disabled: draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending,
+    sessionKey: String(options.draftKey),
+  })
+  React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
+    recall: (item, takeBack) => {
+      if (voice.blocksRecall) {
+        report('recallBlocked')
+        return Promise.resolve()
+      }
+      return recall(item, takeBack)
+    },
+    focus: () => addRef.current?.focus({ preventScroll: true }),
+  }), [recall, report, voice.blocksRecall])
   const workspaceTitle = destination ? workspaceById(destination)?.title : undefined
   const showDestination = !destination || destination !== workspaceId || destination === UNASSIGNED_WORKSPACE
   let destinationHint: string | undefined
@@ -90,7 +124,7 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
       ? say('add.workspacePlaceholder', { workspace: workspaceTitle })
       : say('add.placeholder'),
     destination: destinationHint ? { text: destinationHint, visible: showDestination } : undefined,
-    destinationPending: !destination,
+    destinationPending,
     sessionBinding: showSessionBinding || linkedSessionId ? {
       linked: Boolean(linkedSessionId),
       disabled: !linkedSessionId && !canBindSession,
@@ -122,9 +156,10 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
     onCompositionStart,
     onCompositionEnd,
     onKeyDown: onDraftKeyDown,
+    voice,
     onSubmit: event => {
       event.preventDefault()
-      if (!isComposing()) void add()
+      if (!isComposing() && !voice.blocksSubmit) void add()
     },
   })
 }
@@ -170,6 +205,7 @@ interface MemoPopoverProps {
   getActiveSessionId: () => string
   sessionTitle: (id: string) => string | undefined
   onToast?: (kind: string) => void
+  voiceRuntime: VoiceRuntime
 }
 
 export function MemoPopover(props: MemoPopoverProps) {
@@ -290,7 +326,8 @@ export function MemoPopover(props: MemoPopoverProps) {
       return move(item, index - first)
     },
   })
-  usePanelEscape(props.onClose)
+  const [voiceActive, setVoiceActive] = React.useState(false)
+  usePanelEscape(props.onClose, () => voiceActive)
 
   const [revealedNote, setRevealedNote] = React.useState<{ note: NoteJump; highlighted: boolean }>()
   const revealRowRef = React.useRef<HTMLLIElement>(null)
@@ -574,6 +611,8 @@ export function MemoPopover(props: MemoPopoverProps) {
     h(MemoComposer, {
       key: draftKey,
       composerRef,
+      voiceRuntime: props.voiceRuntime,
+      onVoiceActiveChange: setVoiceActive,
       nameOfWorkspace,
       say,
       draftKey,

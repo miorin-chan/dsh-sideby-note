@@ -61,6 +61,18 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 填入沿用可单独撤销的原生粘贴。`conversation.composer.dock` 提供会话绑定的读写接口。
 每个会话的 Lexical 编辑器支持一个可编辑根，复用完整录入区需要可绑定独立便笺草稿的宿主入口。
 
+### 语音输入接入
+
+语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务：
+`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载，
+`voice/runtime.ts` 收窄成 `catalog()` / `transcribe()` / `createRecording()`；未挂载时麦克风不渲染，不新增 Host 路由。
+`remote.speech` 属于实验命名空间，类型与形状按 `0.2.2-rc.5` 随包源码核对后局部声明；升级时先回看语音包类型，
+再改 `voice/types.ts`。
+
+原生 `VoiceInput` 组件挂在 `conversation.input.activity`，该槽位由会话插件独占，没有跨插件可用的工厂；
+因此录音条布局与 `Recording` 采集层由 `voice/` 补足，按钮、图标、`StateDot`、Tooltip 与色彩仍来自 DSH 原语。
+`useComposerDraft.insertDraftText` 是语音文本唯一的落盘入口，与键盘输入共用 `saveAddDraft`。
+
 ## 2. 目录
 
 ```text
@@ -71,6 +83,8 @@ src/client/
 ├─ dsh.d.ts              # 宿主 ctx / locale / slots 的最小 ambient 类型
 ├─ i18n/                 # zh.ts（键的唯一来源）、其余 7 种 DSH 官方语言、index.ts（fill / makeSay）
 ├─ domain/               # id、clipboard、forward（写入会话输入框）、items（归一化/排序/时间/手排移动）
+├─ voice/                # 浏览器语音薄层：types、insertDraft（纯函数）、capture（16 kHz WAV）、
+│                        # runtime（remote.speech 适配，未挂载时返回 unavailable）
 ├─ storage/              # 设备本地：codec（含损坏备份）、merge（本地回落时的并发合并）、drafts、设备级 prefs；
 │                        # 宿主：host-client（HTTP）、state（缓存/模式）、boot（探测/迁移）、
 │                        # ops（diff 写）、legacy（迁移来源与标记）；workspace/prefs 双介质分发
@@ -114,6 +128,8 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | UI 组件 | `ui/MemoPopover.ts` | 组合面板 hook 与组件，由 `shell.overlay` 中的 React portal 渲染 |
 | UI 组件 | `PanelHead` / `ScopeSwitch` / `ComposerForm` / `NoteList` / `ClearConfirm` / `TodoRow` / `EmptyState` | 纯展示，数据与回调由面板传入 |
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
+| UI 组件 | `ui/VoiceControls.tsx` | 待机麦克风、录音/转写条、一行提示；复用 `StateDot`、图标、Tooltip 与主题 token |
+| UI hooks | `ui/useVoiceDictation.ts` | 录音、转写、版本保护、280 字待确认、取消与资源释放 |
 | UI hooks | `useSessionMemoStore` / `usePanelGeometry` / `useSections` / `useComposerDraft` / `useNoteActions` / `useRowReorder` / `useClearConfirm` / `useListEdge` / `useOutsideDismiss` | 把状态与副作用从 JSX 里分离；每个 hook 只做一件事 |
 | UI 基础设施 | `primitives` / `position` / `toastSeat` / `headerEntry` | 共享图标与 Tooltip、浮层定位与吸顶、跨面板 Toast、宿主 header 入口（空白新会话回落到 header corner） |
 
