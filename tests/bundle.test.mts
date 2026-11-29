@@ -1387,6 +1387,12 @@ test('a blank new session opens a usable notes panel from the header corner', as
     assert.equal(composerBinding.disabled, true)
     assert.equal(composerBinding.getAttribute('aria-pressed'), 'false')
     assert.equal(rowBinding.disabled, true)
+    const composerTools = [...composerBinding.parentElement.children]
+    const attachButton = composerTools.find(node => node.classList.contains('dsh-an-attachBtn')
+      && !node.classList.contains('dsh-an-sessionBinding'))
+    assert.ok(attachButton, 'the composer keeps its attachment button')
+    assert.ok(composerTools.indexOf(composerBinding) < composerTools.indexOf(attachButton),
+      'the session link button precedes the attachment button')
     await act(async () => { composerBinding.click(); rowBinding.click() })
     assert.ok(browserWorkspaceItems(window, 'ws-new').every(item => item.linkedSessionId === undefined))
     scopeButtons = () => [...popover.querySelectorAll('.dsh-an-scopeBtn')]

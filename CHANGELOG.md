@@ -27,6 +27,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Unified the left width handle and bottom height handle into a single rounded resize handle at the bottom-left corner
   of the panel; drag diagonally to resize width and height together, or double-click / press `Home` to reset both.
 - 面板左侧宽度把手与底部高度把手合并为左下角圆角拖拽把手，可拖动同时调整宽高，双击或按 `Home` 一键复位。
+- Swapped the composer's attachment and session-link buttons, so the session link now comes first.
+- 录入区交换了「添加附件」与「链接」按钮的位置，现在「链接」在前、「添加附件」在后。
 
 ### Removed
 - Removed the footer **Storage** disclosure button and its storage location/copy/reveal details;

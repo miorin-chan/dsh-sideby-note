@@ -26,14 +26,14 @@ test('voice copy is complete in all eight DSH languages', () => {
   }
 })
 
-test('the mic sits after attachments and binding and before Add', () => {
+test('the mic sits after the binding and attachment buttons and before Add', () => {
   const form = read('src/client/ui/ComposerForm.ts')
   const tools = form.slice(form.indexOf("className: 'dsh-an-composerTools'"))
-  const attach = tools.indexOf("withTooltip(attachLabel")
   const binding = tools.indexOf('sessionBinding && withTooltip')
+  const attach = tools.indexOf('withTooltip(attachLabel')
   const mic = tools.indexOf('voice?.available && h(VoiceTool')
   const add = tools.indexOf('withTooltip(addLabel')
-  assert.ok(attach >= 0 && binding > attach && mic > binding && add > mic, 'voice must lead the Add action')
+  assert.ok(binding >= 0 && attach > binding && mic > attach && add > mic, 'voice must lead the Add action')
   assert.match(form, /voice\?\.available && h\(VoiceStatus/)
   assert.match(form, /voiceCapture \? h\(VoiceTool[^)]*\) : h\('div'/)
 })

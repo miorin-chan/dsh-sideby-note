@@ -172,16 +172,6 @@ export function ComposerForm(props: ComposerFormProps) {
     }),
     voice?.available && h(VoiceStatus, { voice, say }),
     voiceCapture ? h(VoiceTool, { voice, say }) : h('div', { className: 'dsh-an-composerTools' },
-    withTooltip(attachLabel, h('button', {
-      type: 'button',
-      ref: attachRef,
-      className: 'dsh-an-attachBtn',
-      'aria-label': attachLabel,
-      disabled: busy || destinationPending,
-      onClick: () => canUpload ? pickerRef.current?.click() : onUnavailable(),
-    }, icon('IconPaperclipOutlineRegular')
-      ? h(Glyph, { name: 'IconPaperclipOutlineRegular', size: 16 })
-      : h('span', { 'aria-hidden': true }, '+'))),
     sessionBinding && withTooltip(sessionHint, h('button', {
       type: 'button',
       className: 'dsh-an-attachBtn dsh-an-sessionBinding',
@@ -193,6 +183,16 @@ export function ComposerForm(props: ComposerFormProps) {
       disabled: sessionBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
       onClick: sessionBinding.onToggle,
     }, h(SessionLinkGlyph, { size: 16, slashed: !sessionBinding.linked }))),
+    withTooltip(attachLabel, h('button', {
+      type: 'button',
+      ref: attachRef,
+      className: 'dsh-an-attachBtn',
+      'aria-label': attachLabel,
+      disabled: busy || destinationPending,
+      onClick: () => canUpload ? pickerRef.current?.click() : onUnavailable(),
+    }, icon('IconPaperclipOutlineRegular')
+      ? h(Glyph, { name: 'IconPaperclipOutlineRegular', size: 16 })
+      : h('span', { 'aria-hidden': true }, '+'))),
     voice?.available && h(VoiceTool, { voice, say }),
     withTooltip(addLabel, h(
       'button',
