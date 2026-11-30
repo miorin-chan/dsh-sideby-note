@@ -74,24 +74,33 @@ export async function bootBundle(t, options = {}) {
     if (name in services) return services[name]
     return name.split('.').reduce((value, key) => value?.[key], services)
   }
-  const ctx = {
-    get,
-    inject: (deps, apply) => {
-      if (deps.every(name => get(name))) apply(ctx)
-    },
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
+  const slots = {
+    inject: (name, factory) => factory(),
+    register: (meta, component) => {
+      registered.push({ meta, component })
+      return () => {}
     },
   }
-  await act(async () => { exported.apply(ctx) })
+  if (options.cordisRoot) {
+    options.cordisRoot.provide('locale', locale)
+    options.cordisRoot.provide('slots', slots)
+    await act(async () => {
+      await options.cordisRoot.plugin(exported)
+    })
+  } else {
+    const ctx = {
+      get,
+      inject: (deps, apply) => {
+        if (deps.every(name => get(name))) apply(ctx)
+      },
+      effect: fn => {
+        const dispose = fn()
+        if (typeof dispose === 'function') disposers.push(dispose)
+      },
+      slots,
+    }
+    await act(async () => { exported.apply(ctx) })
+  }
 
   const capture = captureWithFrame(React, registered)
   const host = document.createElement('div')

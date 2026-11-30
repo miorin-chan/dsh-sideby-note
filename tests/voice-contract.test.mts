@@ -41,7 +41,8 @@ test('the mic sits after the binding and attachment buttons and before Add', () 
 test('the client consumes the mounted speech Remote without importing DSH internals', () => {
   const entry = read('src/client/index.ts')
   assert.match(entry, /ctx\.inject\?\.\(\['remote\.speech'\]/)
-  assert.match(entry, /scope\.get\('remote'\)\?\.speech/)
+  assert.match(entry, /scope\.get\('remote\.speech'\)/)
+  assert.doesNotMatch(entry, /\b(?:ctx|scope)\.remote\b/)
   const tree = ['src/client/index.ts', 'src/client/ui/useVoiceDictation.ts', 'src/client/voice/runtime.ts']
     .map(read).join('\n')
   assert.doesNotMatch(tree, /from ['"]@deepseek-ai\/dsh-experimental-/)

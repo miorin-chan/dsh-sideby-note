@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { bootBundle } from './testkit/bundle.mts'
 
 const CATALOG = {
@@ -48,4 +49,94 @@ test('the mounted speech Remote adds the mic and explains an unprepared provider
   await app.act(async () => { prepare.click() })
   assert.equal(opened, '@deepseek-ai/dsh-experimental-voice-input-bundle')
   assert.equal(app.document.querySelector('.dsh-an-voiceRow'), null, 'no capture starts before setup')
+})
+
+test('real Cordis Context mounts and withdraws remote.speech without uninjected remote property access', async t => {
+  const root = new Context()
+  let observedGuard = false
+  root.plugin({
+    name: 'guard-prober',
+    inject: ['slots'],
+    apply(ctx) {
+      ctx.inject(['remote.speech'], scope => {
+        assert.throws(
+          () => (scope as unknown as { remote?: unknown }).remote,
+          /cannot get property "remote" without inject/,
+        )
+        observedGuard = true
+      })
+    },
+  })
+
+  const app = await bootBundle(t, { cordisRoot: root })
+  await app.open()
+  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null, 'no mic before remote.speech mounts')
+
+  // 1. Standalone remote.speech without a parent `remote` service (where `scope.get("remote")` is undefined).
+  class StandaloneSpeechService extends Service {
+    constructor(ctx: Context) {
+      super(ctx, 'remote.speech')
+    }
+    catalog() {
+      return Promise.resolve({ ok: true as const, value: CATALOG })
+    }
+    transcribe() {
+      return Promise.resolve({ ok: false as const, error: { message: 'unused' } })
+    }
+  }
+
+  let standaloneFiber!: ReturnType<Context['plugin']>
+  await app.act(async () => {
+    standaloneFiber = root.plugin(StandaloneSpeechService)
+    await standaloneFiber
+  })
+  assert.equal(observedGuard, true)
+  assert.ok(app.document.querySelector('.dsh-an-voiceMic'), 'standalone remote.speech renders microphone')
+
+  await app.act(async () => {
+    await standaloneFiber.dispose()
+  })
+  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null, 'disposing remote.speech removes microphone')
+
+  // 2. Full DSH gateway shape (`remote` + `remote.speech` + `pluginNavigation`) on real Cordis Context.
+  let openedBundle = ''
+  class GatewayRemoteService extends Service {
+    constructor(ctx: Context) {
+      super(ctx, 'remote')
+    }
+  }
+  let gatewayFiber!: ReturnType<Context['plugin']>
+  let navFiber!: ReturnType<Context['plugin']>
+  await app.act(async () => {
+    gatewayFiber = root.plugin({
+      name: 'fake-api-gateway',
+      apply(ctx) {
+        new GatewayRemoteService(ctx)
+        ctx.plugin(StandaloneSpeechService)
+      },
+    })
+    navFiber = root.plugin({
+      name: 'fake-plugin-nav',
+      apply(ctx) {
+        ctx.provide('pluginNavigation', {
+          openBundle(pkg: string) { openedBundle = pkg },
+        })
+      },
+    })
+    await Promise.all([gatewayFiber, navFiber])
+  })
+
+  const mic = app.document.querySelector('.dsh-an-voiceMic') as HTMLButtonElement | null
+  assert.ok(mic, 'gateway remote.speech renders microphone')
+  await app.act(async () => { mic.click() })
+  await app.settle(30)
+  const prepare = app.document.querySelector('.dsh-an-voiceAction') as HTMLButtonElement | null
+  assert.ok(prepare)
+  await app.act(async () => { prepare.click() })
+  assert.equal(openedBundle, '@deepseek-ai/dsh-experimental-voice-input-bundle')
+
+  await app.act(async () => {
+    await Promise.all([gatewayFiber.dispose(), navFiber.dispose()])
+  })
+  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null)
 })

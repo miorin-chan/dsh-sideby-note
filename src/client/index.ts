@@ -102,16 +102,17 @@ function apply(ctx: DshClientCtx) {
   const say = makeSay(ctx, localeId)
 
   // The optional voice bundle owns recognition; this plugin only consumes the
-  // mounted `remote.speech` service. Without it the composer renders no mic.
+  // mounted `remote.speech` service via `scope.get('remote.speech')`, because
+  // top-level `inject` omits `remote` and direct property access throws in Cordis.
   const voiceRuntime = createVoiceRuntime()
   ctx.inject?.(['remote.speech'], scope => {
-    const speech = scope.get('remote')?.speech ?? scope.remote?.speech
+    const speech = scope.get('remote.speech') ?? scope.get('remote')?.speech
     if (!speech) return
     voiceRuntime.attach(speech)
     scope.effect(() => () => voiceRuntime.detach(speech))
   })
   ctx.inject?.(['pluginNavigation'], scope => {
-    const navigation = scope.get('pluginNavigation') ?? scope.pluginNavigation
+    const navigation = scope.get('pluginNavigation')
     if (typeof navigation?.openBundle !== 'function') return
     const open = () => { navigation.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') }
     voiceRuntime.openSettings = open

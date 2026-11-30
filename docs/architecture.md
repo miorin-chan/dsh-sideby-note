@@ -64,7 +64,8 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 ### 语音输入接入
 
 语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务：
-`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载，
+`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取命名空间服务（客户
+端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常），
 `voice/runtime.ts` 收窄成 `catalog()` / `transcribe()` / `createRecording()`；未挂载时麦克风不渲染，不新增 Host 路由。
 `remote.speech` 属于实验命名空间，类型与形状按 `0.2.2-rc.5` 随包源码核对后局部声明；升级时先回看语音包类型，
 再改 `voice/types.ts`。
