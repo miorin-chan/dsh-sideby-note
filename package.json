@@ -39,9 +39,6 @@
   "files": [
     "index.js",
     "host/*.js",
-    "host/attachment-metadata.ts",
-    "host/attachment-route.ts",
-    "host/workspace-migration.ts",
     "client/client.js",
     "scripts/install.mjs",
     "cordis.patch.yml",
