@@ -77,13 +77,13 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
   }
 
   function registerSaveTool(run: Run): () => void {
-    return run.agent.ctx.tools.register({
+    const definition: Parameters<Context['tools']['register']>[0] = {
       name: TOOL,
       description: 'Save a short summary of this conversation in Sideby Note.',
       parameters,
       output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
       async execute(args, exec) {
-        if (exec.agent !== run.agent || !run.admitted || !isSummaryTurn(run) || !exec.toolSet) {
+        if (exec.agent !== run.agent || !run.admitted || !isSummaryTurn(run) || !exec.toolStep) {
           throw new Error('No authorized Sideby Note summary for this turn.')
         }
         exec.signal.throwIfAborted()
@@ -102,7 +102,12 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
         exec.concludeTurn()
         return outcome === 'saved' ? 'Saved to Sideby Note.' : 'Not saved. The summary was retained for the user to retry saving without generating again.'
       },
-    }, { when: ({ agent }) => agent === run.agent && !run.write && isSummaryTurn(run) })
+    }
+    const activeFor = (scope: unknown): boolean => scope === run.agent && !run.write && isSummaryTurn(run)
+    return run.agent.ctx.tools.include({
+      get: (name, scope) => (name === TOOL && (scope === undefined || activeFor(scope)) ? definition : undefined),
+      getAll: scope => (scope === undefined || activeFor(scope) ? [definition] : []),
+    })
   }
 
   const offStep = ctx.on('agent/pre-step', async ({ agent, turn, messages }, next) => {

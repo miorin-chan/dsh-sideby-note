@@ -18,7 +18,7 @@ function fixture() {
   let ends = 0
   let attempt = 0
   let fail = false
-  let tool: any, condition: any, preStep: any, sessionEvent: any
+  let tool: any, source: any, preStep: any, sessionEvent: any
   let registered = false
   let registrations = 0
   const connection = new HostConnectionService(new Context(), ['localhost'], {} as never)
@@ -35,12 +35,13 @@ function fixture() {
   }
   const agent = {
     id: 'session-1', session, status: 'idle', inbox: { nextTurn: [], nextStep: [] },
-    ctx: { tools: { register(value, { when }) {
+    ctx: { tools: { include(registry: any) {
       assert.equal(registered, false)
       registrations++
       registered = true
-      tool = value
-      condition = when
+      source = registry
+      tool = registry.getAll()[0]
+      assert.ok(tool !== undefined)
       return () => { assert.equal(registered, true); registered = false }
     } } },
     followup(message) {
@@ -55,7 +56,10 @@ function fixture() {
     connection,
     agents: { turnBoundaryOf: () => ({ lastTurn: turn, openTurnStartSeq: open ? 1 : null }) },
     sessionController: { resolveAgent: async () => ({ agent }) },
-    tools: { register() { assert.fail('summary tools must never be registered globally') } },
+    tools: {
+      register() { assert.fail('summary tools must never be registered globally') },
+      include() { assert.fail('summary tools must never be included globally') },
+    },
     on(event, handler) {
       if (event === 'agent/pre-step') preStep = handler
       else if (event === 'session/event') sessionEvent = handler
@@ -79,11 +83,11 @@ function fixture() {
   const request = async (retryOnly = false) => (await gateway.fetch(makeRequest(retryOnly), connection.browserPeer)).json()
   const guest = () => gateway.fetch(makeRequest(), { principal: { kind: 'guest' } } as never)
   const invoke = (subject = agent, text = '已确认需求，待做验收', admitted: boolean = true) => tool.execute({ text }, {
-    agent: subject, toolSet: admitted ? {} : undefined, signal: new AbortController().signal, concludeTurn: () => { ends++ },
+    agent: subject, toolStep: admitted ? {} : undefined, signal: new AbortController().signal, concludeTurn: () => { ends++ },
   })
   const enter = async (messages, admitted = messages) => preStep({ agent, turn, messages }, async () => ({ kind: 'enter', messages: admitted }))
   return { agent, store, request, guest, invoke, enter, dispose,
-    available: (subject = agent) => registered && condition({ agent: subject }),
+    available: (subject = agent) => registered && source.get(tool.name, subject) === tool && source.getAll(subject).length === 1,
     registered: () => registered, registrations: () => registrations,
     started: () => started.promise, delivered: () => delivered,
     counts: () => ({ follows, ends, attempt }),
