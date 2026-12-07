@@ -40,10 +40,10 @@ export interface VoiceView {
   copy: () => void
   discard: () => void
   closeNotice: () => void
-  micRef: React.RefObject<HTMLButtonElement>
-  cancelRef: React.RefObject<HTMLButtonElement>
-  stopRef: React.RefObject<HTMLButtonElement>
-  insertRef: React.RefObject<HTMLButtonElement>
+  micRef: React.RefObject<HTMLButtonElement | null>
+  cancelRef: React.RefObject<HTMLButtonElement | null>
+  stopRef: React.RefObject<HTMLButtonElement | null>
+  insertRef: React.RefObject<HTMLButtonElement | null>
 }
 
 interface VoiceDictationOptions {
@@ -119,7 +119,7 @@ export function useVoiceDictation(options: VoiceDictationOptions): VoiceView {
 
   const phaseRef = React.useRef(phase)
   phaseRef.current = phase
-  const activeRef = React.useRef<ActiveCapture>()
+  const activeRef = React.useRef<ActiveCapture | undefined>(undefined)
   const generationRef = React.useRef(0)
   const sessionRef = React.useRef(sessionKey)
   const mountedRef = React.useRef(true)

@@ -31,7 +31,7 @@ interface ComposerFormProps {
   onCompositionStart: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionEnd: React.CompositionEventHandler<HTMLTextAreaElement>
   onKeyDown: React.KeyboardEventHandler<HTMLTextAreaElement>
-  onSubmit: React.FormEventHandler<HTMLFormElement>
+  onSubmit: (event: Pick<React.SyntheticEvent, 'preventDefault'>) => void
   onFiles: (files: File[]) => void
   onRemove: (index: number) => void
   onRemoveUpload: (id: string) => void
@@ -82,7 +82,7 @@ export function ComposerForm(props: ComposerFormProps) {
       'data-file-drag': dropping ? 'true' : undefined,
       onSubmit: event => {
         if (voiceBusy) { event.preventDefault(); return }
-        onSubmit(event as React.FormEvent<HTMLFormElement>)
+        onSubmit(event)
       },
       onDragEnter: (event: React.DragEvent) => {
         if (!acceptsDrop(event.dataTransfer)) return
