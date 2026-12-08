@@ -14,6 +14,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ## next-released
 
+## 0.1.2
+
 ### Added
 - Dictate into the note composer through DSH's Voice input bundle.
   The transcript lands in the draft for review; a changed draft or the 280-character limit offers explicit insert,
