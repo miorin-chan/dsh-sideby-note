@@ -64,14 +64,14 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 ### 语音输入接入
 
 语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务：
-`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取命名空间服务（客户
-端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常），
-`voice/runtime.ts` 收窄成 `catalog()` / `transcribe()` / `createRecording()`；未挂载时麦克风不渲染，不新增 Host 路由。
-`remote.speech` 属于实验命名空间，类型与形状按 `0.2.2-rc.5` 随包源码核对后局部声明；升级时先回看语音包类型，
-再改 `voice/types.ts`。
+`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取命名空间
+服务（客户端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常），浏览器录音采集、
+WAV 编码、`VoiceRuntime` 桥接与中英文空格草稿插入由构建期内联共享包 `@miorin/dsh-voice-dictation` 提供；
+未挂载时麦克风不渲染，不新增 Host 路由。
 
 原生 `VoiceInput` 组件挂在 `conversation.input.activity`，该槽位由会话插件独占，没有跨插件可用的工厂；
-因此录音条布局与 `Recording` 采集层由 `voice/` 补足，按钮、图标、`StateDot`、Tooltip 与色彩仍来自 DSH 原语。
+因此录音条布局由本插件 `ui/VoiceControls.tsx` 与 `ui/useVoiceDictation.ts` 补足，
+按钮、图标、`StateDot`、Tooltip 与色彩仍来自 DSH 原语。
 `useComposerDraft.insertDraftText` 是语音文本唯一的落盘入口，与键盘输入共用 `saveAddDraft`。
 
 ## 2. 目录
@@ -84,8 +84,6 @@ src/client/
 ├─ dsh.d.ts              # 宿主 ctx / locale / slots 的最小 ambient 类型
 ├─ i18n/                 # zh.ts（键的唯一来源）、其余 7 种 DSH 官方语言、index.ts（fill / makeSay）
 ├─ domain/               # id、clipboard、forward（写入会话输入框）、items（归一化/排序/时间/手排移动）
-├─ voice/                # 浏览器语音薄层：types、insertDraft（纯函数）、capture（16 kHz WAV）、
-│                        # runtime（remote.speech 适配，未挂载时返回 unavailable）
 ├─ storage/              # 设备本地：codec（含损坏备份）、merge（本地回落时的并发合并）、drafts、设备级 prefs；
 │                        # 宿主：host-client（HTTP）、state（缓存/模式）、boot（探测/迁移）、
 │                        # ops（diff 写）、legacy（迁移来源与标记）；workspace/prefs 双介质分发

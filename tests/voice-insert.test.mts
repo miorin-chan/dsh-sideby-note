@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { clampRange, insertTranscript } from '../src/client/voice/insertDraft.ts'
+import { clampRange, insertTranscript } from '@miorin/dsh-voice-dictation'
 
 test('empty transcript is reported as empty', () => {
   assert.deepEqual(insertTranscript('hello', '', { start: 0, end: 0 }, 100), { kind: 'empty' })

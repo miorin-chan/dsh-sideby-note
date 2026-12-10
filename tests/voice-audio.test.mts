@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { encodeWave } from '../src/client/voice/capture.ts'
+import { encodeWave } from '@miorin/dsh-voice-dictation'
 
 function ascii(bytes: Uint8Array, offset: number, length: number): string {
   let text = ''

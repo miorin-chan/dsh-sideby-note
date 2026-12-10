@@ -4,7 +4,7 @@ import { MAX_TEXT } from '../constants'
 import { notifyDraftAttachments, readScopeDrafts, RESET_DRAFT_SESSION_LINK, saveAddDraft, subscribeDraftAttachments } from '../storage/drafts'
 import { uid } from '../domain/id'
 import { PRIMITIVES } from './primitives'
-import { insertTranscript, type DraftRange, type InsertResult } from '../voice/insertDraft'
+import { insertTranscript, type DraftRange, type InsertResult } from '@miorin/dsh-voice-dictation'
 import {
   acceptDraftUploadText, addDraftUploads, attachedItems, hasDraftUploads, readDraftUploadView,
   removeDraftAttachment, removeDraftUpload, retryDraftUpload, sameAttachments,

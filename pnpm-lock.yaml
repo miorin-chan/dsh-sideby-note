@@ -66,6 +66,9 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: 0.2.3-alpha.4
         version: 0.2.3-alpha.4(28b5a00af9c558a3c43cd0034f882ffb)
+      '@miorin/dsh-voice-dictation':
+        specifier: link:../../packages/dsh-voice-dictation
+        version: link:../../packages/dsh-voice-dictation
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2

@@ -1,6 +1,6 @@
 /** The note composer's voice entry, capture row and one-line status. */
 import React from 'react'
-import type { Recording } from '../voice/capture'
+import type { VoiceRecordingHandle } from '@miorin/dsh-voice-dictation'
 import type { VoiceNotice, VoicePhase, VoiceView } from './useVoiceDictation'
 import { Glyph, PRIMITIVES, icon, withTooltip } from './primitives'
 
@@ -32,7 +32,7 @@ function OngoingDot() {
   return StateDot ? h(StateDot, { state: 'ongoing' }) : h('span', { className: 'dsh-an-voiceDot', 'aria-hidden': true })
 }
 
-function VoiceWaveform({ recording }: { recording?: Recording }) {
+function VoiceWaveform({ recording }: { recording?: VoiceRecordingHandle }) {
   const svgRef = React.useRef<SVGSVGElement>(null)
   React.useEffect(() => {
     const svg = svgRef.current

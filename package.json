@@ -98,6 +98,7 @@
     "@deepseek-ai/dsh-client-ui-file-drag": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.3-alpha.4",
+    "@miorin/dsh-voice-dictation": "link:../../packages/dsh-voice-dictation",
     "@deepseek-ai/dsh-client-ui-workspace": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-host-webserver": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-plugin-manager": "0.2.3-alpha.4",

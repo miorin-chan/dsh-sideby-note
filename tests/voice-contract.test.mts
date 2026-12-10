@@ -43,7 +43,7 @@ test('the client consumes the mounted speech Remote without importing DSH intern
   assert.match(entry, /ctx\.inject\?\.\(\['remote\.speech'\]/)
   assert.match(entry, /scope\.get\('remote\.speech'\)/)
   assert.doesNotMatch(entry, /\b(?:ctx|scope)\.remote\b/)
-  const tree = ['src/client/index.ts', 'src/client/ui/useVoiceDictation.ts', 'src/client/voice/runtime.ts']
+  const tree = ['src/client/index.ts', 'src/client/ui/useVoiceDictation.ts']
     .map(read).join('\n')
   assert.doesNotMatch(tree, /from ['"]@deepseek-ai\/dsh-experimental-/)
   assert.doesNotMatch(tree, /from ['"]@deepseek-ai\/dsh-api-gateway/)

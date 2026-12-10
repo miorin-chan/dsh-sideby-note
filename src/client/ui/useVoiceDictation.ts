@@ -1,10 +1,15 @@
 /** Voice dictation state machine for the note composer: capture, transcribe, review and insert. */
 import React from 'react'
 import { copyText } from '../domain/clipboard'
-import { Recording, RecordingError, type RecordingFailure } from '../voice/capture'
-import type { DraftRange, InsertResult } from '../voice/insertDraft'
-import type { SpeechSelection } from '../voice/types'
-import type { VoiceRuntime } from '../voice/runtime'
+import {
+  RecordingError,
+  type DraftRange,
+  type InsertResult,
+  type RecordingFailure,
+  type SpeechSelection,
+  type VoiceRecordingHandle,
+  type VoiceRuntime,
+} from '@miorin/dsh-voice-dictation'
 
 export type VoicePhase = 'idle' | 'requesting' | 'recording' | 'transcribing' | 'review' | 'notice'
 export type VoiceSay = (key: string, vars?: Record<string, string | number>) => string
@@ -28,7 +33,7 @@ export interface VoiceView {
   blocksRecall: boolean
   elapsed: string
   slow: boolean
-  recording?: Recording
+  recording?: VoiceRecordingHandle
   notice?: VoiceNotice
   say: VoiceSay
   start: () => void
@@ -60,7 +65,7 @@ interface VoiceDictationOptions {
 }
 
 interface ActiveCapture {
-  recording: Recording
+  recording: VoiceRecordingHandle
   abort: AbortController
   generation: number
   snapshot: string
@@ -110,11 +115,11 @@ export function useVoiceDictation(options: VoiceDictationOptions): VoiceView {
   const [phase, setPhase] = React.useState<VoicePhase>('idle')
   const [elapsedMs, setElapsedMs] = React.useState(0)
   const [slow, setSlow] = React.useState(false)
-  const [recording, setRecording] = React.useState<Recording>()
+  const [recording, setRecording] = React.useState<VoiceRecordingHandle>()
   const [pending, setPending] = React.useState<PendingTranscript>()
   const [notice, setNotice] = React.useState<VoiceNotice>()
   const subscribe = React.useCallback((listener: () => void) => runtime.subscribe(listener), [runtime])
-  const readAvailable = React.useCallback(() => runtime.getSnapshot(), [runtime])
+  const readAvailable = React.useCallback(() => runtime.getSnapshot().available, [runtime])
   const available = React.useSyncExternalStore(subscribe, readAvailable, readAvailable)
 
   const phaseRef = React.useRef(phase)
@@ -374,9 +379,9 @@ export function useVoiceDictation(options: VoiceDictationOptions): VoiceView {
     }
     const provider = catalog.value.providers.find(item => item.id === catalog.value.selection.providerId)
     if (!provider || !READY_PHASES.has(provider.preparation.phase)) {
-      const openSettings = runtime.openSettings
-      showNotice(sayRef.current('voice.notReady'), openSettings
-        ? [{ label: sayRef.current('voice.prepare'), run: openSettings }]
+      const canOpenSettings = runtime.getSnapshot().canOpenSettings
+      showNotice(sayRef.current('voice.notReady'), canOpenSettings
+        ? [{ label: sayRef.current('voice.prepare'), run: () => runtime.openSettings() }]
         : [])
       return
     }

@@ -36,7 +36,7 @@ import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton } from './ui/headerEntry'
 import { MemoPopover, type NoteJump } from './ui/MemoPopover'
 import { SendDraftToNotes, type ComposerNoteSlotProps } from './ui/SendDraftToNotes'
-import { createVoiceRuntime } from './voice/runtime'
+import { createVoiceRuntime } from '@miorin/dsh-voice-dictation'
 
 const h = React.createElement
 const toggleCommandId = `${NS}.toggle` as ShortcutCommandId
@@ -115,9 +115,9 @@ function apply(ctx: DshClientCtx) {
     const navigation = scope.get('pluginNavigation')
     if (typeof navigation?.openBundle !== 'function') return
     const open = () => { navigation.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') }
-    voiceRuntime.openSettings = open
+    voiceRuntime.setOpenSettings(open)
     scope.effect(() => () => {
-      if (voiceRuntime.openSettings === open) voiceRuntime.openSettings = undefined
+      voiceRuntime.clearOpenSettings(open)
     })
   })
 
