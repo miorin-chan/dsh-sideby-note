@@ -1,3 +1,6 @@
+import type { Context } from '@deepseek-ai/cordis'
+import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { NS } from '../constants'
 import { de } from './de'
 import { en } from './en'
@@ -8,11 +11,33 @@ import { pt } from './pt'
 import { ru } from './ru'
 import { zh, type MessageKey } from './zh'
 
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    'dsh-sideby-note': MessageKey
+  }
+}
+
+/** Immutable locale snapshot; `active` is current, `id` and `locale` cover legacy test doubles. */
+export interface LocaleSnapshotLike extends Partial<Pick<LocaleSnapshot, 'revision'>> {
+  readonly active?: string
+  readonly id?: string
+  readonly locale?: string
+}
+
+/** Structural contract shared by `LocaleRuntime` and standalone locale test doubles. */
+export interface LocaleLike {
+  bind?(namespace: string): (key: string) => unknown
+  register?(namespace: typeof NS, dictionary: typeof DICT): (() => void) | void
+  getLocale?(): LocaleSnapshotLike | string | null
+  getSnapshot?(): LocaleSnapshotLike | null
+  subscribe?(listener: () => void): () => void
+}
+
 /** Every DSH-official locale, in the shape `locale.register` expects. */
 export const DICT = { zh, en, ja, es, fr, de, ru, pt }
 
 /** Interpolate `{name}` placeholders; an absent value leaves the placeholder alone. */
-export function fill(template: string, vars?: Record<string, any>): string {
+export function fill(template: string, vars?: Record<string, string | number | undefined>): string {
   return String(template).replace(/\{(\w+)\}/g, (match, name) => {
     return vars && vars[name] !== undefined && vars[name] !== null ? String(vars[name]) : match
   })
@@ -24,7 +49,7 @@ export function fill(template: string, vars?: Record<string, any>): string {
  * `say` stays string-keyed for now: the panel passes keys through props and
  * literal objects, so a stricter key type waits until those call sites settle.
  */
-export function makeSay(ctx: DshClientCtx, getLocaleId: () => string) {
+export function makeSay(ctx: Pick<Context, 'get'>, getLocaleId: () => string) {
   let boundService: unknown
   let bound: ((key: string) => unknown) | null = null
   let hasSynced = false
@@ -34,7 +59,7 @@ export function makeSay(ctx: DshClientCtx, getLocaleId: () => string) {
    * binding captured from the old one would silently stop translating.
    */
   const translate = () => {
-    let locale: DshLocaleService | undefined
+    let locale: LocaleLike | undefined
     try {
       locale = ctx.get('locale')
     } catch {

@@ -7,7 +7,13 @@
  */
 import React from 'react'
 import { createPortal } from 'react-dom'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type { PropsLocale, PropsRenderFactories, PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -18,7 +24,7 @@ import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcut
 import CSS from './styles/panel.css?inline'
 import { attachmentCSS } from './ui/AttachmentList'
 import { NS, PANEL_ID, STORAGE_MODE_KEY } from './constants'
-import { DICT, fill, makeSay } from './i18n'
+import { DICT, fill, makeSay, type LocaleLike } from './i18n'
 import { bindWorkspace, draftKeyForSession, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import type { ComposerInputForSession } from './domain/forward'
 import { bootStorage, retryStorage } from './storage/boot'
@@ -36,7 +42,7 @@ import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton } from './ui/headerEntry'
 import { MemoPopover, type NoteJump } from './ui/MemoPopover'
 import { SendDraftToNotes, type ComposerNoteSlotProps } from './ui/SendDraftToNotes'
-import { createVoiceRuntime } from '@miorin/dsh-voice-dictation'
+import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
 
 const h = React.createElement
 const toggleCommandId = `${NS}.toggle` as ShortcutCommandId
@@ -59,9 +65,11 @@ function isWorkspaceSnapshot(value: unknown): value is {
   return Boolean(value && typeof value === 'object' && 'items' in value && Array.isArray(value.items))
 }
 
+export const inject = ['slots']
+
 /** Compact floating memo list, anchored to the entry that opened it. */
-function apply(ctx: DshClientCtx) {
-  const locale = ctx.get('locale')
+export function apply(ctx: Context): void {
+  const locale: LocaleLike | undefined = ctx.get('locale')
   let workspaceCatalog: NoteWorkspace[] | null = null
 
   // One document-level sheet covers both the panel and the composer dock;
@@ -76,13 +84,16 @@ function apply(ctx: DshClientCtx) {
   }, 'dsh-sideby-note: styles')
 
   if (locale && typeof locale.register === 'function') {
-    ctx.effect(() => locale.register(NS, DICT), 'dsh-sideby-note: dictionaries')
+    ctx.effect(() => {
+      const dispose = locale.register?.(NS, DICT)
+      return typeof dispose === 'function' ? dispose : () => {}
+    }, 'dsh-sideby-note: dictionaries')
   }
 
   const localeId = () => {
     try {
       // Prefer the live service so a client-plugin reload cannot pin an old one.
-      const service = ctx.get('locale') || locale
+      const service: LocaleLike | undefined = ctx.get('locale') || locale
       const current = service && typeof service.getSnapshot === 'function'
         ? service.getSnapshot()
         : service && typeof service.getLocale === 'function'
@@ -106,7 +117,8 @@ function apply(ctx: DshClientCtx) {
   // top-level `inject` omits `remote` and direct property access throws in Cordis.
   const voiceRuntime = createVoiceRuntime()
   ctx.inject?.(['remote.speech'], scope => {
-    const speech = scope.get('remote.speech') ?? scope.get('remote')?.speech
+    const remote = scope.get('remote') as { readonly speech?: SpeechRemote } | undefined
+    const speech = (scope.get('remote.speech') ?? remote?.speech) as SpeechRemote | undefined
     if (!speech) return
     voiceRuntime.attach(speech)
     scope.effect(() => () => voiceRuntime.detach(speech))
@@ -121,7 +133,7 @@ function apply(ctx: DshClientCtx) {
     })
   })
 
-  const tr = (key: string, vars?: Record<string, any>) => fill(say(key), vars)
+  const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
   let panelSequence = 0
   let activePopover: {
     id: number
@@ -249,7 +261,7 @@ function apply(ctx: DshClientCtx) {
   const subscribeSessions = (listener: () => void) => getSessionList()?.subscribe(listener) ?? (() => {})
   const readSessionList = () => getSessionList()?.getSnapshot()
 
-  function FrameOverlay({ renderFactorySlot, t }: Partial<PropsRenderFactories> & { t?: (key: string) => string }) {
+  function FrameOverlay({ renderFactorySlot, t }: Partial<PropsRenderFactories & PropsLocale<typeof NS>>) {
     const panel = React.useSyncExternalStore(subscribePanel, readPanel)
     const sessions = React.useSyncExternalStore(subscribeSessions, readSessionList)
     const headerRevision = React.useSyncExternalStore(
@@ -452,13 +464,13 @@ function apply(ctx: DshClientCtx) {
     }, 'dsh-sideby-note: toggle shortcut')
   })
 
-  function BoundSessionCapture(props) {
+  function BoundSessionCapture(props: Partial<PropsRuntime<'conversation.composer.dock'>> & { newSessionPage?: boolean }) {
     const sessionId = props.sessionId || ''
     const hasWorkspaceHook = typeof props.useWorkspaces === 'function'
     const useWorkspaces = hasWorkspaceHook ? props.useWorkspaces : useNoWorkspace
     const useSessions = typeof props.useSessions === 'function' ? props.useSessions : useNoSessions
     const snapshot: unknown = useWorkspaces(state => state)
-    const summary = useSessions(state => state?.byId?.[sessionId])
+    const summary = useSessions(state => state?.byId?.[sessionId as SessionIdOf])
     const sessionReady = summary?.blank === undefined ? !props.newSessionPage : !summary.blank
     const catalog = React.useMemo(() => {
       if (!hasWorkspaceHook) return []
@@ -543,7 +555,7 @@ function apply(ctx: DshClientCtx) {
     ),
   )
 
-  function NewSessionCapture(props: React.ComponentProps<typeof BoundSessionCapture>) {
+  function NewSessionCapture(props: Partial<PropsRuntime<'conversation.hero.options'>>) {
     return h(BoundSessionCapture, { ...props, newSessionPage: true })
   }
 
@@ -577,7 +589,7 @@ function apply(ctx: DshClientCtx) {
     ),
   )
 
-  function HeaderUtilitiesEntry(props: { sessionId?: string }) {
+  function HeaderUtilitiesEntry(props: Partial<PropsRuntime<'conversation.session.header.utilities'>>) {
     return h(HeaderEntryButton, {
       anchorKind: 'utilities',
       sessionId: props.sessionId || activeSessionId,
@@ -611,6 +623,3 @@ function apply(ctx: DshClientCtx) {
     ),
   )
 }
-
-
-module.exports = { inject: ['slots'], apply }

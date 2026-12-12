@@ -7,20 +7,28 @@
  */
 import React from 'react'
 import * as PRIMITIVES_NS from '@deepseek-ai/dsh-client-ui-primitives'
+import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
 
 const h = React.createElement
 
-export const PRIMITIVES = PRIMITIVES_NS as unknown as Record<string, any>
+type IconComponent = React.ComponentType<IconProps>
+type TooltipAnchor = React.ComponentProps<typeof PRIMITIVES_NS.Tooltip>['children']
+const PRIMITIVE_TABLE: Readonly<Record<string, unknown>> = PRIMITIVES_NS
+
+export const PRIMITIVES = PRIMITIVES_NS
 export const Tooltip = typeof PRIMITIVES.Tooltip === 'function' ? PRIMITIVES.Tooltip : null
 export const Toast = typeof PRIMITIVES.Toast === 'function' ? PRIMITIVES.Toast : null
-export const icon = name => (typeof PRIMITIVES[name] === 'function' ? PRIMITIVES[name] : null)
+export const icon = (name: string): IconComponent | null => {
+  const candidate = PRIMITIVE_TABLE[name]
+  return typeof candidate === 'function' ? (candidate as IconComponent) : null
+}
 
 /**
  * Glyphs come from the shared product icon set; this plugin draws none of
  * its own, so stroke weight, optical size and currentColor stay consistent
  * with the surrounding shell.
  */
-export function Glyph(props) {
+export function Glyph(props: { name: string; size?: number; className?: string }) {
   const Component = icon(props.name)
   if (!Component) return null
   return h(Component, { size: props.size, className: props.className })
@@ -48,7 +56,7 @@ export function SessionLinkGlyph({ size, slashed = false }: { size: number; slas
 }
 
 /** Wrap one icon-only control in the shared tooltip; a bare button when absent. */
-export function withTooltip(label, node) {
+export function withTooltip(label: string, node: React.ReactElement) {
   if (!Tooltip) return node
-  return h(Tooltip, { label, side: 'top', portal: true, gap: 6 }, node)
+  return h(Tooltip, { label, side: 'top', portal: true, gap: 6, children: node as TooltipAnchor })
 }

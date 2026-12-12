@@ -162,7 +162,8 @@ test('host and browser entries use the package identity', () => {
   assert.doesNotMatch(client, /selectPanel/)
   assert.match(client, /document\.head\.appendChild\(style\)/)
   assert.doesNotMatch(client, /h\('style'/)
-  assert.match(client, /(?:module\.exports = |return )\{ inject: \['slots'\], apply \}/)
+  assert.match(client, /export const inject = \['slots'\]/)
+  assert.match(client, /export function apply\(ctx: Context\)/)
   assert.doesNotMatch(client, /@local\//)
 })
 

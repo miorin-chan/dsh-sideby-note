@@ -9,6 +9,7 @@ import React from 'react'
 import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import { SCOPE_MODE_KEY } from '../constants'
+import type { LocaleLike } from '../i18n'
 import { bindableSessionId, draftKeyForSession, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
 import { STORE_READY_LISTENERS, TODO_LISTENERS, notifyTodoChange } from '../storage/events'
 import { retryStorage } from '../storage/boot'
@@ -193,7 +194,7 @@ interface MemoPopoverProps {
   renderFactorySlot?: RenderFactorySlot
   readFileDrag: FileDragService['read']
   say: (key: string, vars?: Record<string, string | number>) => string
-  locale?: DshLocaleService
+  locale?: LocaleLike
   getLocaleId?: () => string
   localeId?: string
   anchorRef: React.RefObject<HTMLButtonElement>

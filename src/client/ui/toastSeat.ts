@@ -80,11 +80,12 @@ export function createToastSeat(tr) {
     const bound = !notice.text && props && typeof props.t === 'function' ? props.t(copy.key) : ''
     // The slot's `t` falls back to the key when the namespace is not bound yet.
     const text = notice.text || (bound && bound !== copy.key ? bound : tr(copy.key))
+    const tone = copy.tone === 'success' ? 'success' : undefined
     return h(Toast, {
       key: notice.sequence,
       text,
-      tone: copy.tone,
-      icon: copy.tone ? undefined : WarningIcon ? h(WarningIcon, { size: 16 }) : undefined,
+      tone,
+      icon: tone ? undefined : WarningIcon ? h(WarningIcon, { size: 16 }) : undefined,
       onDone: source.dismiss,
     })
   }
