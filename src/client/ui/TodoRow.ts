@@ -1,9 +1,10 @@
 /** A note with a leading insert action and a trailing cell for its age and secondary actions. */
 import React from 'react'
+import type { BindingLevel } from '../domain/binding'
 import { copyText } from '../domain/clipboard'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
-import { Glyph, IconCopy, IconInsert, IconRewind, SessionLinkGlyph, Tooltip, withTooltip } from './primitives'
+import { BindingGlyph, Glyph, IconCopy, IconInsert, IconRewind, Tooltip, withTooltip } from './primitives'
 import type { WorkspaceNote } from './useSessionMemoStore'
 
 const h = React.createElement
@@ -17,8 +18,12 @@ interface TodoRowProps {
   isCurrentWorkspace: boolean
   onOpenWorkspace?: React.MouseEventHandler<HTMLButtonElement>
   sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string }
-  onToggleSession?: () => Promise<boolean | undefined>
-  sessionBindingDisabled?: boolean
+  bindingAction?: {
+    actionLevel: BindingLevel
+    label: string
+    disabled: boolean
+    onCycle: (hadFocus: boolean) => Promise<boolean | undefined>
+  }
   rowRef?: React.Ref<HTMLLIElement>
   highlighted?: boolean
   say: (key: string, vars?: Record<string, string>) => string
@@ -34,7 +39,7 @@ interface TodoRowProps {
 export function TodoRow(props: TodoRowProps) {
   const {
     item, archived, insertPending, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
-    sessionLink, onToggleSession, sessionBindingDisabled, rowRef, highlighted,
+    sessionLink, bindingAction, rowRef, highlighted,
     say, renderFactorySlot, localeId, onToast, onInsert, onRecall, dragProps, onReorderKey,
   } = props
   const attachments = item.attachments ?? []
@@ -44,12 +49,11 @@ export function TodoRow(props: TodoRowProps) {
   const insertDisabled = insertPending || linkedElsewhere
   const insertHint = linkedElsewhere ? say('toast.sessionMismatch') : undefined
   const insertDescription = [insertHint, onReorderKey && say('item.reorder')].filter(Boolean).join(' ') || undefined
-  const sessionToggleLabel = onToggleSession ? say(sessionLink ? 'session.unbind' : 'session.bind') : undefined
   const openSessionLabel = sessionLink?.onOpen && !sessionLink.current ? say('session.open') : undefined
   const sessionTitle = sessionLink?.title
   const openSessionHint = openSessionLabel && sessionTitle ? `${openSessionLabel} — ${sessionTitle}` : openSessionLabel
   const sessionText = sessionLink?.current ? say('session.current') : sessionTitle || openSessionLabel || say('session.linked')
-  const sessionGlyph = () => h(SessionLinkGlyph, { size: 14 })
+  const sessionGlyph = () => h(BindingGlyph, { size: 14, level: 'session' })
   const workspaceLabel = onOpenWorkspace
     ? say(isCurrentWorkspace ? 'item.currentWorkspace' : 'item.openWorkspace', { workspace: workspaceName })
     : undefined
@@ -158,20 +162,22 @@ export function TodoRow(props: TodoRowProps) {
           },
           h(IconCopy, null),
         )) : null,
-        sessionToggleLabel && withTooltip(sessionToggleLabel, h('button', {
+        bindingAction && withTooltip(bindingAction.label, h('button', {
           type: 'button',
           className: 'dsh-an-iconBtn dsh-an-sessionBinding',
-          'aria-label': sessionToggleLabel,
-          disabled: insertPending || sessionBindingDisabled,
+          'aria-label': bindingAction.label,
+          'data-binding-action': bindingAction.actionLevel,
+          disabled: insertPending || bindingAction.disabled,
           onClick: async (event: React.MouseEvent<HTMLButtonElement>) => {
             const trigger = event.currentTarget
             const hadFocus = document.activeElement === trigger
-            if (await onToggleSession?.() && hadFocus) requestAnimationFrame(() => {
+            if (await bindingAction.onCycle(hadFocus) && hadFocus) requestAnimationFrame(() => {
+              if (!trigger.isConnected) return
               if (!trigger.disabled || (document.activeElement !== trigger && document.activeElement !== document.body)) return
               recallRef.current?.focus({ preventScroll: true })
             })
           },
-        }, h(SessionLinkGlyph, { size: 14, slashed: Boolean(sessionLink) }))),
+        }, h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }))),
         // Rewind moves the note back to the panel's editor.
         withTooltip(say('item.recall'), h(
           'button',

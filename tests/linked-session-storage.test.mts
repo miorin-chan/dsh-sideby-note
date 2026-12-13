@@ -17,7 +17,7 @@ const resolver = registerHooks({
 const { DRAFT_STORAGE_KEY, SESSION_STORAGE_KEY, WORKSPACE_STORAGE_KEY } = await import('../src/client/constants.ts')
 const { clearAddDraft, ensureDraftScope, readScopeDrafts, saveAddDraft, subscribeDraftAttachments } = await import('../src/client/storage/drafts.ts')
 const { hydrateHost, setStorageMode, storageFailure } = await import('../src/client/storage/state.ts')
-const { migrateWorkspaceNotes, readVisibleNotes, readWorkspaceRecord, updateWorkspaceNotes } = await import('../src/client/storage/workspace.ts')
+const { migrateWorkspaceNotes, moveWorkspaceNote, readVisibleNotes, readWorkspaceRecord, updateWorkspaceNotes } = await import('../src/client/storage/workspace.ts')
 resolver.deregister()
 
 function setup(t: TestContext) {
@@ -121,6 +121,74 @@ test('浏览器草稿会话关联支持保留、清除与旧记录迁移', t => 
 
   assert.equal(saveAddDraft(key, '', undefined, undefined, link), true)
   assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], { linkedSessionId: link })
+  assert.equal(saveAddDraft(key, '', undefined, 'sideby-note:unassigned', null), true)
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], {
+    workspaceId: 'sideby-note:unassigned', linkedSessionId: null,
+  })
+  assert.equal(changes.at(-1), key, 'changing workspaceId notifies listeners')
+  assert.equal(saveAddDraft(key, '', undefined, null, null), true)
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], { linkedSessionId: null })
+  assert.equal(changes.at(-1), key, 'clearing workspaceId also notifies listeners')
   assert.equal(clearAddDraft(key), true)
   assert.equal(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], undefined)
+})
+
+test('moveWorkspaceNote 在本地和宿主模式原子跨工作区迁移并避免同 ID 覆盖', async t => {
+  const local = setup(t)
+  setStorageMode('local')
+  const moving = { ...note('dup'), text: 'from w1', linkedSessionId: 's-1' }
+  const existing = { ...note('dup'), text: 'already in unassigned' }
+  local.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({
+    version: 1,
+    workspaces: {
+      w1: { workspaceId: 'w1', updatedAt: 1, items: [moving], seededSessionIds: [] },
+      unassigned: { workspaceId: 'unassigned', updatedAt: 1, items: [existing], seededSessionIds: [] },
+    },
+  }))
+
+  // Stale expected link is rejected without changing either list.
+  assert.deepEqual(await moveWorkspaceNote('w1', 'unassigned', 'dup', 's-wrong', undefined), { ok: false })
+  assert.equal(readWorkspaceRecord('w1').items.length, 1)
+
+  const localMoved = await moveWorkspaceNote('w1', 'unassigned', 'dup', 's-1', undefined)
+  assert.equal(localMoved.ok, true)
+  assert.notEqual(localMoved.noteId, 'dup')
+  assert.deepEqual(readWorkspaceRecord('w1').items, [])
+  assert.equal(readWorkspaceRecord('unassigned').items.length, 2)
+  assert.equal(readWorkspaceRecord('unassigned').items.find(item => item.id === localMoved.noteId)?.text, 'from w1')
+  assert.equal(readWorkspaceRecord('unassigned').items.find(item => item.id === 'dup')?.text, 'already in unassigned')
+
+  // Host mode sends list.move and updates both cached records.
+  const hostFrom = { workspaceId: 'w1', updatedAt: 1, items: [moving], seededSessionIds: [] }
+  const hostTo = { workspaceId: 'unassigned', updatedAt: 1, items: [], seededSessionIds: [] }
+  hydrateHost({ sessions: {}, workspaces: { w1: hostFrom, unassigned: hostTo }, prefs: {} })
+  setStorageMode('host')
+  t.after(() => setStorageMode('local'))
+  const broadcast = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel')!
+  Object.defineProperty(globalThis, 'BroadcastChannel', { value: class { postMessage() {} }, configurable: true })
+  t.after(() => Object.defineProperty(globalThis, 'BroadcastChannel', broadcast))
+  const seenOps = []
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const body = JSON.parse(init.body)
+    seenOps.push(body)
+    const { linkedSessionId: _prev, ...rest } = moving
+    const arrived = { ...rest, ...(body.linkedSessionId ? { linkedSessionId: body.linkedSessionId } : {}) }
+    return Response.json({
+      ok: true,
+      rev: 2,
+      moved: true,
+      noteId: arrived.id,
+      fromRecord: { ...hostFrom, items: [] },
+      toRecord: { ...hostTo, items: [arrived] },
+    })
+  })
+  const hostMoved = await moveWorkspaceNote('w1', 'unassigned', 'dup', 's-1', undefined)
+  assert.deepEqual(hostMoved, { ok: true, noteId: 'dup' })
+  assert.equal(seenOps.length, 1)
+  assert.equal(seenOps[0].op, 'list.move')
+  assert.equal(seenOps[0].expectedLinkedSessionId, 's-1')
+  assert.ok(typeof seenOps[0].opId === 'string' && seenOps[0].opId.length > 0)
+  assert.deepEqual(readWorkspaceRecord('w1').items, [])
+  assert.equal(readWorkspaceRecord('unassigned').items[0].id, 'dup')
+  assert.equal(readWorkspaceRecord('unassigned').items[0].linkedSessionId, undefined)
 })

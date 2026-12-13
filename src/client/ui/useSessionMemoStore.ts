@@ -3,7 +3,7 @@ import React from 'react'
 import { SESSION_STORAGE_KEY, WORKSPACE_STORAGE_KEY } from '../constants'
 import { STORE_READY_LISTENERS, TODO_LISTENERS } from '../storage/events'
 import { storageMode } from '../storage/state'
-import { readVisibleNotes, updateWorkspaceNotes } from '../storage/workspace'
+import { moveWorkspaceNote, readVisibleNotes, updateWorkspaceNotes } from '../storage/workspace'
 
 export type WorkspaceNote = ReturnType<typeof readVisibleNotes>[number]
 
@@ -41,5 +41,18 @@ export function useMemoStore(workspaceFilter: string | null) {
     return ok
   }, [])
 
-  return { allItems, syncError, commit }
+  const moveNote = React.useCallback(async (
+    fromWorkspaceId: string,
+    toWorkspaceId: string,
+    noteId: string,
+    expectedLinkedSessionId: string | undefined,
+    linkedSessionId: string | undefined,
+  ) => {
+    const result = await moveWorkspaceNote(fromWorkspaceId, toWorkspaceId, noteId, expectedLinkedSessionId, linkedSessionId)
+    setSyncError(!result.ok)
+    if (result.ok) setAllItems(readVisibleNotes(null))
+    return result
+  }, [])
+
+  return { allItems, syncError, commit, moveNote }
 }

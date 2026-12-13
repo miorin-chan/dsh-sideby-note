@@ -1,11 +1,12 @@
 /** Workspace note lists and migration of the browser's legacy session lists. */
 import { WORKSPACE_STORAGE_KEY } from '../constants'
+import { uid } from '../domain/id'
 import { normalizeItems } from '../domain/items'
 import { UNASSIGNED_WORKSPACE, type NoteWorkspace } from '../scope'
 import { setAsideUnreadable, storage } from './codec'
 import { notifyTodoChange } from './events'
 import { mergeItems } from './merge'
-import { commitList, ensureWorkspace } from './ops'
+import { commitList, ensureWorkspace, moveListNote } from './ops'
 import { hostAuthoritative, hostRecord, hostTable, storageMode } from './state'
 import { readSessionStore, writeSessionStore } from './session'
 
@@ -13,7 +14,20 @@ const text = value => (value ? String(value) : '')
 const bucket = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {})
 
 type NoteUpdater = (items: ReturnType<typeof normalizeItems>) => ReturnType<typeof normalizeItems>
-const workspaceUpdates = new Map<string, Promise<boolean>>()
+const workspaceUpdates = new Map<string, Promise<unknown>>()
+
+function serializeWorkspaceKeys<T>(keys: readonly string[], task: () => Promise<T>): Promise<T> {
+  const unique = [...new Set(keys)].sort()
+  const prior = Promise.all(unique.map(key => workspaceUpdates.get(key) ?? Promise.resolve()))
+  const run = prior.then(task, task)
+  const settled = run.then(() => undefined, () => undefined)
+  for (const key of unique) workspaceUpdates.set(key, settled)
+  return run.finally(() => {
+    for (const key of unique) {
+      if (workspaceUpdates.get(key) === settled) workspaceUpdates.delete(key)
+    }
+  })
+}
 
 function seededOf(record) {
   const raw = record && record.seededSessionIds
@@ -148,16 +162,61 @@ export async function writeWorkspaceRecord(workspaceId, record, base = null) {
 
 /** Apply panel and conversation edits to the latest committed workspace list. */
 export function updateWorkspaceNotes(workspaceId: string, update: NoteUpdater): Promise<boolean> {
-  const run = async () => {
+  return serializeWorkspaceKeys([workspaceId], async () => {
     const current = readWorkspaceRecord(workspaceId)
     const items = update(current.items)
     return writeWorkspaceRecord(workspaceId, { ...current, items, updatedAt: Date.now() }, current.items)
-  }
-  const previous = workspaceUpdates.get(workspaceId) ?? Promise.resolve()
-  const writing = previous.then(run, run)
-  workspaceUpdates.set(workspaceId, writing)
-  return writing.finally(() => {
-    if (workspaceUpdates.get(workspaceId) === writing) workspaceUpdates.delete(workspaceId)
+  })
+}
+
+/** Atomically move one note across workspaces while updating its session link. */
+export function moveWorkspaceNote(
+  fromWorkspaceId: string,
+  toWorkspaceId: string,
+  noteId: string,
+  expectedLinkedSessionId: string | undefined,
+  linkedSessionId: string | undefined,
+): Promise<{ ok: boolean; noteId?: string }> {
+  const from = text(fromWorkspaceId)
+  const to = text(toWorkspaceId)
+  const id = text(noteId)
+  if (!from || !to || !id || from === to) return Promise.resolve({ ok: false })
+  return serializeWorkspaceKeys([from, to], async () => {
+    const mode = storageMode()
+    if (mode === 'probing' || mode === 'error') return { ok: false }
+    if (mode === 'host') {
+      return moveListNote(from, to, id, expectedLinkedSessionId, linkedSessionId)
+    }
+    const store = readLocalStore()
+    const fromRecord = store.workspaces[from]
+    const toRecord = store.workspaces[to]
+    const fromItems = normalizeItems(fromRecord?.items)
+    const index = fromItems.findIndex(item => item.id === id && item.linkedSessionId === expectedLinkedSessionId)
+    if (index < 0) return { ok: false }
+    const source = fromItems[index]
+    const toItems = normalizeItems(toRecord?.items)
+    const nextId = toItems.some(item => item.id === source.id) ? uid() : source.id
+    const now = Date.now()
+    const { linkedSessionId: _previous, ...rest } = source
+    const moved = {
+      ...rest,
+      id: nextId,
+      updatedAt: now,
+      ...(linkedSessionId === undefined ? {} : { linkedSessionId }),
+    }
+    store.workspaces[from] = {
+      workspaceId: from,
+      updatedAt: now,
+      items: fromItems.filter((_, position) => position !== index),
+      seededSessionIds: seededOf(fromRecord),
+    }
+    store.workspaces[to] = {
+      workspaceId: to,
+      updatedAt: now,
+      items: [moved, ...toItems],
+      seededSessionIds: seededOf(toRecord),
+    }
+    return writeWorkspaceStore(store) ? { ok: true, noteId: nextId } : { ok: false }
   })
 }
 

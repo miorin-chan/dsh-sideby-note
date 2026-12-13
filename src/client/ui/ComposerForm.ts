@@ -2,8 +2,9 @@
 import React from 'react'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import { MAX_TEXT } from '../constants'
+import type { BindingLevel } from '../domain/binding'
 import { AttachmentList } from './AttachmentList'
-import { Glyph, SessionLinkGlyph, Tooltip, icon, withTooltip } from './primitives'
+import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
 import { VoiceStatus, VoiceTool } from './VoiceControls'
 import type { VoiceView } from './useVoiceDictation'
 
@@ -15,7 +16,14 @@ interface ComposerFormProps {
   placeholder: string
   destination?: { text: string; visible: boolean }
   destinationPending: boolean
-  sessionBinding?: { linked: boolean; disabled: boolean; onToggle: React.MouseEventHandler<HTMLButtonElement>; title?: string }
+  noteBinding?: {
+    level: BindingLevel
+    label: string
+    actionLabel?: string
+    tooltip: string
+    disabled: boolean
+    onCycle: React.MouseEventHandler<HTMLButtonElement>
+  }
   attachments: React.ComponentProps<typeof AttachmentList>['attachments']
   attachmentItems: React.ComponentProps<typeof AttachmentList>['attachmentItems']
   renderFactorySlot?: React.ComponentProps<typeof AttachmentList>['renderFactorySlot']
@@ -47,7 +55,7 @@ const FILE_DRAG_TOKEN_TYPE = 'application/x-dsh-file'
 
 export function ComposerForm(props: ComposerFormProps) {
   const {
-    say, draft, placeholder, destination, destinationPending, sessionBinding, attachments, attachmentItems, renderFactorySlot,
+    say, draft, placeholder, destination, destinationPending, noteBinding, attachments, attachmentItems, renderFactorySlot,
     readFileDrag, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, canUpload, storageInUse,
     inputRef, onDraftChange, onCompositionStart, onCompositionEnd, onKeyDown, onSubmit,
     onFiles, onRemove, onRemoveUpload, onRetryUpload, onReadFailed, onUnavailable, onBusy, voice,
@@ -66,9 +74,6 @@ export function ComposerForm(props: ComposerFormProps) {
   const addLabel = say('add.action')
   const destinationId = React.useId()
   const attachLabel = say('attachment.add')
-  const sessionAction = sessionBinding ? say(sessionBinding.linked ? 'session.unbind' : 'session.bind') : undefined
-  const linkedTitle = sessionBinding?.linked ? sessionBinding.title : undefined
-  const sessionHint = linkedTitle ? `${sessionAction} — ${linkedTitle}` : sessionAction
   const takeFiles = (files: File[]) => {
     if (!files.length) return
     if (!canUpload) onUnavailable()
@@ -172,17 +177,16 @@ export function ComposerForm(props: ComposerFormProps) {
     }),
     voice?.available && h(VoiceStatus, { voice, say }),
     voiceCapture ? h(VoiceTool, { voice, say }) : h('div', { className: 'dsh-an-composerTools' },
-    sessionBinding && withTooltip(sessionHint, h('button', {
+    noteBinding && withTooltip(noteBinding.tooltip, h('button', {
       type: 'button',
       className: 'dsh-an-attachBtn dsh-an-sessionBinding',
-      'aria-label': say('session.bind'),
-      'aria-pressed': sessionBinding.linked,
-      'data-linked': sessionBinding.linked,
-      'aria-description': sessionBinding.linked ? sessionHint : undefined,
-      title: Tooltip ? undefined : sessionHint,
-      disabled: sessionBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
-      onClick: sessionBinding.onToggle,
-    }, h(SessionLinkGlyph, { size: 16, slashed: !sessionBinding.linked }))),
+      'aria-label': noteBinding.label,
+      'aria-description': noteBinding.actionLabel,
+      'data-binding': noteBinding.level,
+      title: Tooltip ? undefined : noteBinding.tooltip,
+      disabled: noteBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
+      onClick: noteBinding.onCycle,
+    }, h(BindingGlyph, { size: 16, level: noteBinding.level }))),
     withTooltip(attachLabel, h('button', {
       type: 'button',
       ref: attachRef,

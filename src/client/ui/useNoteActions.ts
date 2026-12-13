@@ -1,4 +1,5 @@
 /** Row actions: archive a note, reorder the open ones, take one back into the composer. */
+import type { NoteBinding } from '../domain/binding'
 import { moveOpenItem } from '../domain/items'
 import type { Note } from '../domain/items'
 import type { WorkspaceNote } from './useSessionMemoStore'
@@ -9,7 +10,7 @@ function matchesNote(candidate: Note, item: WorkspaceNote) {
     && JSON.stringify(candidate.attachments ?? []) === JSON.stringify(item.attachments ?? [])
 }
 
-export function useNoteActions({ commit, report }) {
+export function useNoteActions({ commit, moveNote, report }) {
   /**
    * Archive one note. There is no manual toggle: a note is archived when it
    * has been put into the conversation, and only `takeBack` brings it back.
@@ -56,17 +57,28 @@ export function useNoteActions({ commit, report }) {
     return ok && removed
   }
 
-  const setSessionBinding = async (item: WorkspaceNote, linkedSessionId: string | null) => {
-    let matched = false
-    const ok = await commit(item.workspaceId, currentItems => currentItems.map(candidate => {
-      if (candidate.id !== item.noteId || candidate.linkedSessionId !== item.linkedSessionId) return candidate
-      matched = true
-      const { linkedSessionId: _previous, ...note } = candidate
-      return { ...note, ...(linkedSessionId ? { linkedSessionId } : {}), updatedAt: Date.now() }
-    })).catch(() => false)
-    if (!ok || !matched) report('saveFailed')
-    return ok && matched
+  const setNoteBinding = async (item: WorkspaceNote, target: NoteBinding): Promise<{ ok: boolean; noteId?: string }> => {
+    if (target.workspaceId === item.workspaceId) {
+      let matched = false
+      const ok = await commit(item.workspaceId, currentItems => currentItems.map(candidate => {
+        if (candidate.id !== item.noteId || candidate.linkedSessionId !== item.linkedSessionId) return candidate
+        matched = true
+        const { linkedSessionId: _previous, ...note } = candidate
+        return { ...note, ...(target.sessionId ? { linkedSessionId: target.sessionId } : {}), updatedAt: Date.now() }
+      })).catch(() => false)
+      if (!ok || !matched) report('saveFailed')
+      return { ok: ok && matched, noteId: item.noteId }
+    }
+    const result = await moveNote(
+      item.workspaceId,
+      target.workspaceId,
+      item.noteId,
+      item.linkedSessionId,
+      target.sessionId,
+    ).catch(() => ({ ok: false }))
+    if (!result.ok) report('saveFailed')
+    return result
   }
 
-  return { archive, move, takeBack, setSessionBinding }
+  return { archive, move, takeBack, setNoteBinding }
 }

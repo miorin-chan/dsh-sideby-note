@@ -13,7 +13,7 @@ import { setAsideUnreadable, storage } from './codec'
 import { normalizeAttachments, type NoteAttachment } from '../domain/attachments'
 import { normalizeLinkedSessionId } from '../domain/id'
 
-interface ScopeDraft {
+export interface ScopeDraft {
   add: string
   attachments: NoteAttachment[]
   workspaceId: string | undefined
@@ -113,7 +113,8 @@ export function pruneDraftScope(store, key) {
   const record = store.sessions[key]
   if (!record) return
   const hasAdd = typeof record.add === 'string' && record.add.length > 0
-  if (!hasAdd && readDraftSessionLink(record.linkedSessionId) === undefined && normalizeAttachments(record.attachments).length === 0) {
+  const hasOwner = typeof record.workspaceId === 'string' && record.workspaceId.length > 0
+  if (!hasAdd && !hasOwner && readDraftSessionLink(record.linkedSessionId) === undefined && normalizeAttachments(record.attachments).length === 0) {
     delete store.sessions[key]
   }
 }
@@ -132,8 +133,10 @@ export function saveAddDraft(
   else delete record.add
   if (attachments?.length) record.attachments = attachments
   else if (attachments) delete record.attachments
+  const previousOwner = typeof record.workspaceId === 'string' ? record.workspaceId : undefined
   if (workspaceId) record.workspaceId = workspaceId
   else if (workspaceId === null) delete record.workspaceId
+  const ownerChanged = previousOwner !== (typeof record.workspaceId === 'string' ? record.workspaceId : undefined)
   const previousLink = readDraftSessionLink(record.linkedSessionId)
   const link = readDraftSessionLink(linkedSessionId)
   if (link !== undefined) record.linkedSessionId = link
@@ -144,7 +147,7 @@ export function saveAddDraft(
   store.sessions[id] = record
   pruneDraftScope(store, id)
   const written = writeDraftStore(store)
-  if (written && (attachments || linkChanged)) notifyDraftAttachments(id)
+  if (written && (attachments || linkChanged || ownerChanged)) notifyDraftAttachments(id)
   return written
 }
 
@@ -173,12 +176,13 @@ export function ensureDraftScope(key, sessionId, sessionIds) {
   const add = typeof legacy.add === 'string' ? legacy.add.slice(0, MAX_TEXT) : ''
   const attachments = normalizeAttachments(legacy.attachments)
   const linkedSessionId = readDraftSessionLink(legacy.linkedSessionId)
-  if (!add && attachments.length === 0 && linkedSessionId === undefined) return false
+  const workspaceId = typeof legacy.workspaceId === 'string' && legacy.workspaceId ? legacy.workspaceId : undefined
+  if (!add && attachments.length === 0 && !workspaceId && linkedSessionId === undefined) return false
 
   store.sessions[target] = {
     ...(add ? { add } : {}),
     ...(attachments.length ? { attachments } : {}),
-    ...(legacy.workspaceId ? { workspaceId: legacy.workspaceId } : {}),
+    ...(workspaceId ? { workspaceId } : {}),
     ...(linkedSessionId === undefined ? {} : { linkedSessionId }),
   }
   for (const member of members) delete store.sessions[member]

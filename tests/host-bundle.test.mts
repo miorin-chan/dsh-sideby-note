@@ -1064,3 +1064,57 @@ test('拒绝无效附件并保留上传失败前的草稿', async t => {
   assert.deepEqual([...reopened.querySelectorAll('[download]')].map(link => link.download), ['读不到.txt'])
   assert.equal(reopened.querySelector('.dsh-an-addBtn').disabled, false)
 })
+
+test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选提示', async t => {
+  const ctx = await setup()
+  const { window, act, store, addNote } = ctx
+  t.after(() => window.close())
+  const workspaces = [{ workspaceId: 'ws-1', title: 'Alpha', sessionIds: ['session-1'] }]
+  const useWorkspaces = select => select({ items: workspaces, phase: 'ready' })
+  const { button } = await ctx.openPanel({ useWorkspaces })
+  await act(async () => { button.click() })
+  const popover = window.document.querySelector('.dsh-an-popover')
+  const composerLink = () => popover.querySelector('form .dsh-an-sessionBinding')
+  const toastText = () => window.document.querySelector('[data-test-toast]')?.textContent ?? ''
+
+  // Save a nothing-linked note while in Workspace filter: lands in UNASSIGNED and shows toast.
+  assert.equal(composerLink().dataset.binding, 'session')
+  await act(async () => { composerLink().click() })
+  assert.equal(composerLink().dataset.binding, 'workspace')
+  await act(async () => { composerLink().click() })
+  assert.equal(composerLink().dataset.binding, 'none')
+  await addNote('宿主未归属便笺')
+  assert.equal(toastText(), '已记到未归属，可在全局查看')
+  const afterNothing = await store.snapshot()
+  assert.equal(afterNothing.data.workspaces[UNASSIGNED].items[0].text, '宿主未归属便笺')
+  assert.equal(afterNothing.data.workspaces[UNASSIGNED].items[0].linkedSessionId, undefined)
+  assert.equal(afterNothing.data.workspaces['ws-1'], undefined)
+
+  // Save a session-linked note in ws-1, then cycle its row: session -> workspace -> none (moves on host + toast).
+  assert.equal(composerLink().dataset.binding, 'session')
+  await addNote('宿主工作区便笺')
+  let snap = await store.snapshot()
+  assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')
+
+  const rowLink = text => [...popover.querySelectorAll('.dsh-an-row')]
+    .find(row => row.querySelector('.dsh-an-text')?.textContent === text)
+    ?.querySelector('.dsh-an-sessionBinding')
+
+  await act(async () => { rowLink('宿主工作区便笺').click() })
+  snap = await store.snapshot()
+  assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, undefined)
+
+  await act(async () => { rowLink('宿主工作区便笺').click() })
+  assert.equal(toastText(), '已解除绑定，可在全局查看')
+  snap = await store.snapshot()
+  assert.deepEqual(snap.data.workspaces['ws-1'].items, [])
+  assert.equal(snap.data.workspaces[UNASSIGNED].items.some(item => item.text === '宿主工作区便笺'), true)
+
+  // Switch to Global and cycle none -> session: moves back to ws-1 with session-1 link.
+  await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
+  await act(async () => { rowLink('宿主工作区便笺').click() })
+  snap = await store.snapshot()
+  assert.equal(snap.data.workspaces['ws-1'].items[0].text, '宿主工作区便笺')
+  assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')
+  assert.equal(snap.data.workspaces[UNASSIGNED].items.some(item => item.text === '宿主工作区便笺'), false)
+})

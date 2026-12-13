@@ -13,6 +13,7 @@ import { unlinkOrphanAttachments } from './attachment-route.js'
 import { DOMAIN_NAME, TABLES } from './constants.js'
 import type { createSpec, ForwardedRecord, Note, Prefs, SessionRecord, WorkspaceRecord } from './store-spec.js'
 import {
+  newId,
   normalizeForwardedRecord,
   normalizeItems,
   normalizeSessionRecord,
@@ -33,6 +34,7 @@ export class StoreError extends Error {
 
 const OPEN_ATTEMPTS = 3
 const OPEN_RETRY_MS = 80
+const MAX_RECENT_MOVES = 64
 
 type NoteDomain = Domain<ReturnType<typeof createSpec>>
 
@@ -85,6 +87,8 @@ class Store {
   private closed = false
   /** Serializes read-modify-write mutations before they reach the domain chain. */
   private chain = Promise.resolve()
+  /** Bounded idempotency log so a retried `list.move` reports the committed outcome. */
+  private readonly recentMoves = new Map<string, { rev: number; fromKey: string; toKey: string; sourceId: string; noteId: string }>()
 
   constructor(ctx: Context) {
     this.ctx = ctx
@@ -214,6 +218,8 @@ class Store {
     switch (op.op) {
       case 'list.patch':
         return this.#patchList(domain, op)
+      case 'list.move':
+        return this.#moveNote(domain, op)
       case 'list.ensure':
         return this.#ensureWorkspace(domain, op)
       case 'prefs.set':
@@ -272,6 +278,88 @@ class Store {
     }
     this.rev += 1
     return { rev: this.rev, record: next }
+  }
+
+  async #moveNote(domain: NoteDomain, op: Record<string, unknown>) {
+    const fromKey = text(op.fromListKey)
+    const toKey = text(op.toListKey)
+    const noteId = text(op.noteId)
+    if (!fromKey || !toKey) throw bad('fromListKey and toListKey are required')
+    if (fromKey === toKey) throw bad('fromListKey and toListKey must differ')
+    if (!noteId) throw bad('noteId is required')
+    const expectedLink = parseOptionalSessionId(op.expectedLinkedSessionId, 'expectedLinkedSessionId')
+    const nextLink = parseOptionalSessionId(op.linkedSessionId, 'linkedSessionId')
+    const opId = op.opId === undefined ? undefined : parseOptionalSessionId(op.opId, 'opId')
+
+    const table = domain.table(TABLES.workspaces)
+    if (opId) {
+      const recorded = this.recentMoves.get(opId)
+      if (recorded && recorded.fromKey === fromKey && recorded.toKey === toKey && recorded.sourceId === noteId) {
+        return {
+          rev: recorded.rev,
+          moved: true,
+          noteId: recorded.noteId,
+          fromRecord: normalizeWorkspaceRecord(table.get(fromKey), fromKey),
+          toRecord: normalizeWorkspaceRecord(table.get(toKey), toKey),
+        }
+      }
+    }
+
+    await this.#migrateRegisteredSessions(domain, fromKey)
+    await this.#migrateRegisteredSessions(domain, toKey)
+
+    const fromCurrent = table.get(fromKey)
+    const toCurrent = table.get(toKey)
+    const fromItems = normalizeItems(fromCurrent?.items)
+    const index = fromItems.findIndex(item => item.id === noteId && item.linkedSessionId === expectedLink)
+    if (index < 0) {
+      return {
+        rev: this.rev,
+        moved: false,
+        fromRecord: normalizeWorkspaceRecord(fromCurrent, fromKey),
+        toRecord: normalizeWorkspaceRecord(toCurrent, toKey),
+      }
+    }
+
+    const source = fromItems[index]
+    const toItems = normalizeItems(toCurrent?.items)
+    const nextId = toItems.some(item => item.id === source.id) ? newId() : source.id
+    const now = Date.now()
+    const { linkedSessionId: _previous, ...rest } = source
+    const movedNote: Note = {
+      ...rest,
+      id: nextId,
+      updatedAt: now,
+      ...(nextLink === undefined ? {} : { linkedSessionId: nextLink }),
+    }
+    const nextFrom = normalizeWorkspaceRecord(
+      { ...fromCurrent, items: fromItems.filter((_, position) => position !== index), updatedAt: now },
+      fromKey,
+    )
+    const nextTo = normalizeWorkspaceRecord(
+      { ...toCurrent, items: [movedNote, ...toItems], updatedAt: now },
+      toKey,
+    )
+
+    // Write the destination first so attachments stay referenced and a partial failure cannot drop the note.
+    await writeRecord(table, toKey, toCurrent, nextTo)
+    try {
+      await writeRecord(table, fromKey, fromCurrent, nextFrom)
+    } catch (error) {
+      if (toCurrent === undefined) await table.delete(toKey).catch(() => undefined)
+      else await table.update(toKey, () => toCurrent).catch(() => undefined)
+      throw error
+    }
+
+    this.rev += 1
+    if (opId) {
+      if (this.recentMoves.size >= MAX_RECENT_MOVES) {
+        const oldest = this.recentMoves.keys().next().value
+        if (oldest !== undefined) this.recentMoves.delete(oldest)
+      }
+      this.recentMoves.set(opId, { rev: this.rev, fromKey, toKey, sourceId: noteId, noteId: nextId })
+    }
+    return { rev: this.rev, moved: true, noteId: nextId, fromRecord: nextFrom, toRecord: nextTo }
   }
 
   async #ensureWorkspace(domain: NoteDomain, op: Record<string, unknown>) {
@@ -413,6 +501,12 @@ class Store {
     await this.#migrateRegisteredSessions(domain)
     return { rev: this.rev, migrated, notesMigrated }
   }
+}
+
+function parseOptionalSessionId(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !value.trim()) throw bad(`${field} must be a non-empty string`)
+  return value
 }
 
 function explicitMembers(sessionIds: unknown): Iterable<string> {

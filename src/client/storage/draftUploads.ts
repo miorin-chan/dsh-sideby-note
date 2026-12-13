@@ -1,7 +1,7 @@
 import { MAX_TEXT } from '../constants'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, uploadAttachment, type NoteAttachment } from '../domain/attachments'
 import { uid } from '../domain/id'
-import { notifyDraftAttachments, readScopeDrafts, saveAddDraft } from './drafts'
+import { notifyDraftAttachments, readScopeDrafts, RESET_DRAFT_SESSION_LINK, saveAddDraft } from './drafts'
 
 export type DraftUploadError = 'attachmentUploadFailed' | 'attachmentDraftChanged' | 'attachmentLimit' | 'saveFailed'
 
@@ -101,11 +101,33 @@ export function acceptDraftUploadText(key: string, value: string, workspaceId: s
   queue.saved = { ...queue.saved, add, workspaceId: add || queue.saved.attachments.length ? workspaceId : undefined }
 }
 
+/** Keep the queue's owner guard in sync when this composer cycles its own binding. */
+export function acceptDraftUploadBinding(
+  key: string,
+  workspaceId: string | undefined,
+  linkedSessionId: string | null | undefined,
+): () => void {
+  const queue = uploadsByDraft.get(key)
+  if (!queue) return () => {}
+  const previousWorkspaceId = queue.workspaceId
+  const previousSaved = queue.saved
+  queue.workspaceId = workspaceId
+  queue.saved = {
+    ...queue.saved,
+    workspaceId,
+    ...(linkedSessionId === undefined ? { linkedSessionId: undefined } : { linkedSessionId }),
+  }
+  return () => {
+    queue.workspaceId = previousWorkspaceId
+    queue.saved = previousSaved
+  }
+}
+
 function saveEntries(queue: DraftUploads, entries: DraftEntry[]) {
   const attachments = entries.filter((entry): entry is NoteAttachment => !isUpload(entry))
   const unresolved = entries.some(isUpload)
   const add = queue.saved.add.slice(0, MAX_TEXT)
-  const workspaceId = (add.trim() || attachments.length) ? queue.workspaceId : undefined
+  const workspaceId = (add.trim() || attachments.length || unresolved) ? queue.workspaceId : undefined
   const { saved: previousSaved, entries: previousEntries } = queue
   // saveAddDraft notifies listeners synchronously. They should see the matching
   // queue and persisted refs, including when a later file finishes first.
@@ -222,7 +244,14 @@ export function removeDraftAttachment(key: string, index: number, rendered: Save
     if (!saveEntries(queue, queue.entries.filter(entry => isUpload(entry) || position++ !== index))) return 'saveFailed'
   } else {
     const remaining = saved.attachments.filter((_, position) => position !== index)
-    if (!saveAddDraft(key, saved.add, remaining, saved.add.trim() || remaining.length ? saved.workspaceId : null)) return 'saveFailed'
+    const keepsDraft = Boolean(saved.add.trim() || remaining.length)
+    if (!saveAddDraft(
+      key,
+      saved.add,
+      remaining,
+      keepsDraft ? saved.workspaceId : null,
+      keepsDraft ? undefined : RESET_DRAFT_SESSION_LINK,
+    )) return 'saveFailed'
   }
 }
 

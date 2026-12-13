@@ -21,7 +21,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function newId() {
+export function newId() {
   try {
     return randomUUID()
   } catch {

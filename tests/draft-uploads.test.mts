@@ -236,6 +236,35 @@ test('上传完成或移除附件不覆盖草稿会话关联', async t => {
   assert.equal(hasDraftUploads(draftKey), false)
 })
 
+test('上传进行中在录入区切换三态关联不会使上传失效', async t => {
+  const { requests } = setup(t)
+  const { result, unmount } = renderHook(() => useComposerDraft({
+    draftKey,
+    workspaceId: 'ws-1',
+    getBindableSessionId: () => 'session-1',
+    canUpload: true,
+    storageInUse: false,
+    focusOnMount: false,
+    commit: async () => true,
+    report: () => {},
+  }))
+  try {
+    act(() => result.current.addFiles([file('in-flight.txt')]))
+    assert.equal(result.current.binding?.level, 'session')
+    act(() => { result.current.cycleBinding() })
+    assert.equal(result.current.binding?.level, 'workspace')
+    act(() => { result.current.cycleBinding() })
+    assert.equal(result.current.binding?.level, 'none')
+    await act(async () => { requests[0].succeed(hostId(7)); await settle() })
+    assert.equal(result.current.hasUnresolvedAttachments, false)
+    assert.equal(readScopeDrafts(draftKey).workspaceId, 'sideby-note:unassigned')
+    assert.equal(readScopeDrafts(draftKey).linkedSessionId, null)
+    assert.equal(readScopeDrafts(draftKey).attachments.length, 1)
+  } finally {
+    unmount()
+  }
+})
+
 test('a local storage failure keeps the confirmed ref and typing preserves recalled ownership', async t => {
   const { requests, window } = setup(t)
   saveAddDraft(draftKey, 'draft text', [], 'recalled-owner')

@@ -118,6 +118,98 @@ test('宿主便笺会话关联往返且兼容旧记录', async () => {
   assert.deepEqual((await reopened.snapshot()).data.workspaces.w1.items, [note('linked'), legacy, note('invalid')])
 })
 
+test('list.move 跨工作区原子迁移便笺、处理同 ID 冲突并支持幂等重试', async () => {
+  const domain = fakeDomain()
+  const store = await storeWith(domain)
+  const attachment = { id: 'a'.repeat(64), name: 'spec.txt', type: 'text/plain', size: 12 }
+  const moving = { ...note('shared'), text: '要移动的便笺', attachments: [attachment], linkedSessionId: 's-1' }
+  const existing = { ...note('shared'), text: '目标已有同 ID 便笺' }
+
+  await store.apply({ op: 'list.patch', kind: 'workspace', listKey: 'w1', order: ['shared'], upserts: [moving] })
+  await store.apply({ op: 'list.patch', kind: 'workspace', listKey: 'unassigned', order: ['shared'], upserts: [existing] })
+
+  // Mismatched expectedLinkedSessionId must not move or mutate either list.
+  const stale = await store.apply({
+    op: 'list.move',
+    fromListKey: 'w1',
+    toListKey: 'unassigned',
+    noteId: 'shared',
+    expectedLinkedSessionId: 's-other',
+  })
+  assert.equal(stale.moved, false)
+  assert.equal(stale.fromRecord.items.length, 1)
+  assert.equal(stale.toRecord.items.length, 1)
+
+  // Moving into a workspace with an existing matching ID mints a fresh ID and keeps attachments intact.
+  const moveOp = {
+    op: 'list.move',
+    fromListKey: 'w1',
+    toListKey: 'unassigned',
+    noteId: 'shared',
+    expectedLinkedSessionId: 's-1',
+    opId: 'move-op-1',
+  }
+  const moved = await store.apply(moveOp)
+  assert.equal(moved.moved, true)
+  assert.notEqual(moved.noteId, 'shared')
+  assert.deepEqual(moved.fromRecord.items, [])
+  assert.equal(moved.toRecord.items.length, 2)
+  const arrived = moved.toRecord.items.find(item => item.id === moved.noteId)
+  assert.equal(arrived.text, '要移动的便笺')
+  assert.deepEqual(arrived.attachments, [attachment])
+  assert.equal(arrived.linkedSessionId, undefined)
+  assert.equal(moved.toRecord.items.find(item => item.id === 'shared')?.text, '目标已有同 ID 便笺')
+
+  // Retrying the exact opId resolves idempotently without duplicating or failing.
+  const replayed = await store.apply(moveOp)
+  assert.equal(replayed.moved, true)
+  assert.equal(replayed.noteId, moved.noteId)
+  assert.equal(replayed.toRecord.items.length, 2)
+
+  // Moving back with a new session link preserves its ID when no collision exists.
+  const movedBack = await store.apply({
+    op: 'list.move',
+    fromListKey: 'unassigned',
+    toListKey: 'w1',
+    noteId: moved.noteId,
+    linkedSessionId: 's-2',
+    opId: 'move-op-2',
+  })
+  assert.equal(movedBack.moved, true)
+  assert.equal(movedBack.noteId, moved.noteId)
+  assert.equal(movedBack.fromRecord.items.length, 1)
+  assert.equal(movedBack.toRecord.items[0].linkedSessionId, 's-2')
+
+  // Rejects invalid arguments loudly.
+  await assert.rejects(
+    () => store.apply({ op: 'list.move', fromListKey: 'w1', toListKey: 'w1', noteId: 'x' }),
+    error => error.code === 'STORE_BAD_REQUEST',
+  )
+  await assert.rejects(
+    () => store.apply({ op: 'list.move', fromListKey: 'w1', toListKey: 'w2', noteId: 'x', linkedSessionId: '  ' }),
+    error => error.code === 'STORE_BAD_REQUEST',
+  )
+
+  // Rolls back destination write if removing from source fails.
+  let failSecondWrite = false
+  let writes = 0
+  const flakyDomain = fakeDomain({
+    beforeWrite() {
+      writes += 1
+      if (failSecondWrite && writes === 2) throw new Error('disk full')
+    },
+  })
+  const flakyStore = await storeWith(flakyDomain)
+  await flakyStore.apply({ op: 'list.patch', kind: 'workspace', listKey: 'w1', order: ['a'], upserts: [note('a')] })
+  writes = 0
+  failSecondWrite = true
+  await assert.rejects(() => flakyStore.apply({ op: 'list.move', fromListKey: 'w1', toListKey: 'w2', noteId: 'a' }))
+  failSecondWrite = false
+  const afterRollback = await flakyStore.snapshot()
+  assert.deepEqual(afterRollback.data.workspaces.w1.items.map(item => item.id), ['a'])
+  assert.equal(afterRollback.data.workspaces.w2, undefined)
+})
+
 test('宿主合并另一标签页新增的条目', async () => {
   const store = await storeWith(fakeDomain())
   const a = { id: 'a', text: 'A', done: false, createdAt: 1, updatedAt: 1 }

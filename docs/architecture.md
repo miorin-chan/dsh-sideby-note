@@ -83,7 +83,7 @@ src/client/
 ├─ scope.ts              # 会话 → 工作区绑定；解析查看筛选与新增便笺的工作区
 ├─ dsh.d.ts              # 宿主 ctx / locale / slots 的最小 ambient 类型
 ├─ i18n/                 # zh.ts（键的唯一来源）、其余 7 种 DSH 官方语言、index.ts（fill / makeSay）
-├─ domain/               # id、clipboard、forward（写入会话输入框）、items（归一化/排序/时间/手排移动）
+├─ domain/               # id、binding（三态关联模型与切换规则）、clipboard、forward（写入会话输入框）、items（归一化/排序/时间/手排移动）
 ├─ storage/              # 设备本地：codec（含损坏备份）、merge（本地回落时的并发合并）、drafts、设备级 prefs；
 │                        # 宿主：host-client（HTTP）、state（缓存/模式）、boot（探测/迁移）、
 │                        # ops（diff 写）、legacy（迁移来源与标记）；workspace/prefs 双介质分发
@@ -114,6 +114,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | 入口 | `index.ts` | 注入样式 → 注册字典 → 座位入口/Toast/slot |
 | 身份 | `constants.ts` | 包与插件的 id、`dsh-an-*` 相关的键与上限 |
 | 文案 | `i18n/` | `zh.ts` 定义键集合与 `MessageKey`；其余 7 种 DSH 官方语言用 `Record<MessageKey, string>`，缺键编译失败；运行时未知语言或缺键一律回退英文 |
+| 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、循环状态迁移、草稿落盘映射与提示文案拼装 |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
 | 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，并核对提交到草稿后的结果 |
 | 存储 | `storage/draftUploads.ts` | 按草稿跟踪上传状态和顺序，逐个保存成功的原件引用 |
@@ -166,17 +167,24 @@ docs/assets/             # README 截图（preview-* 与 features/）
 ### 工作区归属与筛选
 
 「全局」汇总所有工作区清单，包括未分配工作区。「工作区」只显示当前绑定的工作区，绑定后即可选择。
-两个筛选下新增便笺都写入当前工作区，会话独立于工作区时写入专用的未分配工作区。
-全局列表中的行保留所属工作区，归档、退回及重新提交等操作都写回该工作区。
+两个筛选下新增便笺默认写入当前工作区，处于独立会话或将草稿显式切为「未绑定」时写入专用的未分配工作区。
+全局列表中的行保留所属工作区，归档、退回及重新提交等操作默认写回该工作区。
 同一条 id 可出现在不同工作区，相应行通过工作区和便笺 id 一起定位。
 
-`linkedSessionId` 是工作区条目上的可选引用，与工作区归属无关，也不改变筛选和计数。
-空白新会话不提供绑定操作，新便笺仍可未绑定保存。
-会话开始后，新草稿默认绑定当前会话，开始录入时记下该会话，手动解绑会为当前草稿保存明确的未绑定状态。
-提交后下一份新草稿恢复默认。旧记录缺少该字段时保持未绑定，旧会话清单迁移也不推断绑定。
-退回编辑时草稿保留原绑定状态，重新提交仍写回原工作区。
-引用失效不会删除条目或附件，可以手动解绑。
-切回不识别此字段的旧版或上游插件并改写条目时，绑定可能丢失。
+便笺关联由存储归属（真实工作区或 `sideby-note:unassigned`）与可选的 `linkedSessionId` 共
+同构成三态模型（`domain/binding.ts`）：`session`（绑定会话，保留其工作区归属）、`workspace`（仅绑定工作区，
+无 `linkedSessionId`）、`none`（未绑定，存于 `sideby-note:unassigned` 且无 `linkedSessionId`）。
+点击链接按钮按 `session → workspace → none → session` 循环，
+自动跳过当前上下文不可用的层级（如空白工作区会话在 `workspace` 与 `none` 间切换，
+独立会话在 `session` 与 `none` 间切换）。
+新草稿在开始录入时按当前状态落盘，手动切换的结果在会话切换、附件上传和重开面板期间保留；提交后下一份新草稿恢复默认。
+退回编辑时草稿保留原归属与绑定状态，也可继续切换。
+已有条目在同一工作区内调整 `linkedSessionId` 时沿用 `list.patch`；
+跨工作区（工作区 ↔ 未分配工作区）变更时走宿主原子操作 `list.move`（按 `opId` 幂等去重、
+遇同 ID 重新分配、不误删附件）或浏览器单次原子写入。
+旧记录缺少 `linkedSessionId` 时按归属读作 `workspace` 或 `none`，旧会话清单迁移也不推断会话绑定。
+引用失效不会删除条目或附件，可以继续通过链接按钮降级或解除。
+切回不识别 `linkedSessionId` 的旧版或上游插件并改写条目时，会话绑定可能丢失。
 
 ### 旧会话便笺迁移
 

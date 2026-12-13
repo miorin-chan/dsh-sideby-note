@@ -29,6 +29,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - 面板左侧宽度把手与底部高度把手合并为左下角圆角拖拽把手，可拖动同时调整宽高，双击或按 `Home` 一键复位。
 - Swapped the composer's attachment and session-link buttons, so the session link now comes first.
 - 录入区交换了「添加附件」与「链接」按钮的位置，现在「链接」在前、「添加附件」在后。
+- Clicking the link button in the composer or on a note now cycles
+  through **Linked to session → Workspace only → Not linked (Unassigned)**, skipping levels unavailable
+  in blank or standalone sessions.
+- 点击录入区或条目上的「链接」按钮，现在会依次在「绑定当前会话 → 仅绑定工作区 → 未绑定（未归属）」之间循环切换，
+  并在空白会话或独立会话中自动跳过不可用层级。
 
 ### Removed
 - Removed the footer **Storage** disclosure button and its storage location/copy/reveal details;

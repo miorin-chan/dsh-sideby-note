@@ -1,12 +1,19 @@
 /** The add box: draft persistence, auto-grow and the composer key gestures. */
 import React from 'react'
 import { MAX_TEXT } from '../constants'
+import {
+  bindingContextOf,
+  draftStorageForBinding,
+  nextBinding,
+  resolveDraftBinding,
+  type NoteBinding,
+} from '../domain/binding'
 import { notifyDraftAttachments, readScopeDrafts, RESET_DRAFT_SESSION_LINK, saveAddDraft, subscribeDraftAttachments } from '../storage/drafts'
 import { uid } from '../domain/id'
 import { PRIMITIVES } from './primitives'
 import { insertTranscript, type DraftRange, type InsertResult } from '@miorin/dsh-voice-dictation'
 import {
-  acceptDraftUploadText, addDraftUploads, attachedItems, hasDraftUploads, readDraftUploadView,
+  acceptDraftUploadBinding, acceptDraftUploadText, addDraftUploads, attachedItems, hasDraftUploads, readDraftUploadView,
   removeDraftAttachment, removeDraftUpload, retryDraftUpload, sameAttachments,
 } from '../storage/draftUploads'
 
@@ -26,7 +33,27 @@ const focusOnDesktop = (node: HTMLTextAreaElement) => {
 type Draft = ReturnType<typeof readScopeDrafts>
 const sameDraftLocation = (a: Draft, b: Draft) => a.workspaceId === b.workspaceId && a.linkedSessionId === b.linkedSessionId
 
-export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, commit, report, storageInUse, canUpload, focusOnMount }) {
+export function useComposerDraft({
+  draftKey,
+  workspaceId,
+  getBindableSessionId,
+  commit,
+  report,
+  onSavedTo,
+  storageInUse,
+  canUpload,
+  focusOnMount,
+}: {
+  draftKey: string
+  workspaceId: string | null
+  getBindableSessionId?: () => string | undefined
+  commit: (workspaceId: string, update: (items: any[]) => any[]) => Promise<boolean>
+  report: (kind: string) => void
+  onSavedTo?: (workspaceId: string) => void
+  storageInUse: boolean
+  canUpload: boolean
+  focusOnMount: boolean
+}) {
   const key = draftKey ? String(draftKey) : ''
   const [draft, setDraft] = React.useState(() => readScopeDrafts(key))
   const draftRef = React.useRef(draft)
@@ -42,13 +69,14 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
       const saved = readScopeDrafts(key)
       const uploads = readDraftUploadView(key, saved)
       setUploadView(uploads)
+      const sameText = saved.add === draftRef.current.add.slice(0, MAX_TEXT)
       const next = inheritedAction.current ? saved : {
         ...saved,
         add: draftRef.current.add,
-        workspaceId: saved.workspaceId ?? uploads?.workspaceId,
+        workspaceId: sameText ? (saved.workspaceId ?? uploads?.workspaceId) : (uploads?.workspaceId ?? draftRef.current.workspaceId),
         // A different tab may have replaced the text. Keep this visible text's
         // binding with it rather than importing a link meant for the other text.
-        linkedSessionId: saved.add === draftRef.current.add.slice(0, MAX_TEXT) ? saved.linkedSessionId : draftRef.current.linkedSessionId,
+        linkedSessionId: sameText ? saved.linkedSessionId : draftRef.current.linkedSessionId,
       }
       inheritedAction.current = undefined
       const current = draftRef.current
@@ -107,8 +135,10 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
     draftRef.current = next
     setDraft(next)
   }
-  const linkFor = (value: Draft) => value.linkedSessionId === undefined ? getBindableSessionId?.() ?? undefined : value.linkedSessionId
-  const linkedSessionId = linkFor(draft)
+  const currentContext = () => bindingContextOf(workspaceId, getBindableSessionId?.())
+  const bindingContext = currentContext()
+  const binding = resolveDraftBinding(draft, bindingContext)
+  const nextBindingTarget = binding ? nextBinding(binding, bindingContext) : null
   const attachmentItems = uploadView?.items ?? attachedItems(draft.attachments)
   const hasUnresolvedAttachments = uploadView !== undefined
   const addFiles = (files: readonly File[]) => {
@@ -118,8 +148,8 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
       return
     }
     const saved = readScopeDrafts(key)
-    const link = linkFor(saved)
-    if (saved.linkedSessionId === undefined && link && !saveAddDraft(key, saved.add, undefined, undefined, link)) report('saveFailed')
+    const sessionLink = currentContext().sessionId
+    if (saved.linkedSessionId === undefined && sessionLink && !saveAddDraft(key, saved.add, undefined, undefined, sessionLink)) report('saveFailed')
   }
   const retryUpload = (id: string) => {
     if (canUpload && !actionsByDraft.has(key)) retryDraftUpload(key, id)
@@ -152,7 +182,8 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
     const submitted = draftRef.current
     const text = submitted.add.trim().slice(0, MAX_TEXT)
     const { attachments } = submitted
-    if ((!submitted.workspaceId && !workspaceId) || !hasContent(submitted) || actionsByDraft.has(key) || hasDraftUploads(key) || storageInUse) return
+    const targetWorkspace = submitted.workspaceId ?? workspaceId
+    if (!targetWorkspace || !hasContent(submitted) || actionsByDraft.has(key) || hasDraftUploads(key) || storageInUse) return
     const latest = readScopeDrafts(key)
     if (!sameAttachments(attachments, latest.attachments) || !sameDraftLocation(submitted, latest)) {
       notifyDraftAttachments(key)
@@ -170,7 +201,7 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
       report('attachmentUploadFailed')
       return
     }
-    const link = linkFor(submitted)
+    const link = resolveDraftBinding(submitted, currentContext())?.sessionId
     actionsByDraft.set(key, 'submit')
     notifyDraftAttachments(key)
     try {
@@ -180,11 +211,12 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
         ...(attachments.length ? { attachments } : {}),
         ...(link ? { linkedSessionId: link } : {}),
       }
-      const ok = await commit(submitted.workspaceId ?? workspaceId, currentItems => [item, ...currentItems])
+      const ok = await commit(targetWorkspace, currentItems => [item, ...currentItems])
       if (!ok) {
         report('saveFailed')
         return
       }
+      onSavedTo?.(targetWorkspace)
       const saved = readScopeDrafts(key)
       const current = draftRef.current
       if (!sameAttachments(saved.attachments, attachments) || !sameDraftLocation(saved, submitted)
@@ -213,10 +245,11 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
     }
     actionsByDraft.set(key, 'recall')
     notifyDraftAttachments(key)
+    const recalledText = String(item.text || '').slice(0, MAX_TEXT)
     try {
       const before = readScopeDrafts(key)
       const next = {
-        add: String(item.text || '').slice(0, MAX_TEXT),
+        add: recalledText,
         attachments: item.attachments ?? [],
         workspaceId: item.workspaceId === workspaceId ? undefined : item.workspaceId,
         linkedSessionId: item.linkedSessionId ?? null,
@@ -239,30 +272,48 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
     }
     window.requestAnimationFrame(() => {
       const node = addRef.current
-      if (!node) return
+      if (!node || node.value !== recalledText) return
       if (focusOnDesktop(node)) node.setSelectionRange(node.value.length, node.value.length)
       resizeAdd(node)
     })
   }
 
-  const toggleSessionBinding = () => {
-    if (!key || storageInUse || actionsByDraft.has(key)) return
-    const next = linkedSessionId ? null : getBindableSessionId?.()
-    if (next === undefined) return
-    const saved = saveAddDraft(key, draftRef.current.add, undefined, undefined, next)
-    if (!saved) report('saveFailed')
-    return saved
+  const cycleBinding = (): NoteBinding | null => {
+    if (!key || storageInUse || actionsByDraft.has(key)) return null
+    const ctx = currentContext()
+    const current = resolveDraftBinding(draftRef.current, ctx)
+    const target = current ? nextBinding(current, ctx) : null
+    if (!target) return null
+    const hasDraftContent = hasContent(draftRef.current) || hasDraftUploads(key)
+    const patch = draftStorageForBinding(target, ctx, hasDraftContent)
+    const storedLink = patch.linkedSessionId === 'reset' ? RESET_DRAFT_SESSION_LINK : patch.linkedSessionId
+    const revertUploadBinding = acceptDraftUploadBinding(
+      key,
+      patch.workspaceId ?? undefined,
+      patch.linkedSessionId === 'reset' ? undefined : patch.linkedSessionId,
+    )
+    const saved = saveAddDraft(key, draftRef.current.add, undefined, patch.workspaceId, storedLink)
+    if (!saved) {
+      revertUploadBinding()
+      report('saveFailed')
+      return null
+    }
+    return target
   }
 
   /** Persist one draft value through the same path as typing and recall. */
   const writeDraftText = (value: string) => {
     const saved = readScopeDrafts(key)
     const uploads = readDraftUploadView(key, saved)
-    const keepOwner = value.trim() || saved.attachments.length
-    const owner = keepOwner || uploads ? saved.workspaceId ?? uploads?.workspaceId : undefined
-    const storedOwner = keepOwner ? owner : undefined
-    const keepsDraft = keepOwner || uploads
-    const linkedSessionId = keepsDraft ? linkFor(saved) : !hasContent(draftRef.current) ? saved.linkedSessionId : undefined
+    const keepOwner = Boolean(value.trim() || saved.attachments.length)
+    const hadContent = hasContent(draftRef.current)
+    const keepLocation = keepOwner || Boolean(uploads) || !hadContent
+    const owner = keepLocation ? saved.workspaceId ?? uploads?.workspaceId : undefined
+    const storedOwner = (keepOwner || !hadContent) ? owner : undefined
+    const keepsDraft = keepOwner || Boolean(uploads)
+    const linkedSessionId = keepsDraft
+      ? (saved.linkedSessionId === undefined ? currentContext().sessionId : saved.linkedSessionId)
+      : !hadContent ? saved.linkedSessionId : undefined
     const next = { add: value, attachments: saved.attachments, workspaceId: owner, linkedSessionId }
     showDraft(next)
     if (uploads) setUploadView(uploads)
@@ -329,8 +380,8 @@ export function useComposerDraft({ draftKey, workspaceId, getBindableSessionId, 
   }
 
   return {
-    draft, linkedSessionId, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
+    draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
-    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, toggleSessionBinding, onDraftChange, onDraftKeyDown,
+    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, onDraftChange, onDraftKeyDown,
   }
 }

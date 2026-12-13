@@ -6,6 +6,7 @@
  * instead of replacing each other's whole list. The scope preference is
  * optimistic and rolls back on failure.
  */
+import { uid } from '../domain/id'
 import type { Note } from '../domain/items'
 import type { ScopeMode } from '../scope'
 import { postOp, type HostOpResult } from './host-client'
@@ -25,15 +26,21 @@ import {
 
 const chains = new Map<string, Promise<unknown>>()
 
-function serialize<T>(key: string, task: () => Promise<T>): Promise<T> {
-  const tail = chains.get(key) ?? Promise.resolve()
-  const run = tail.then(task, task)
-  chains.set(key, run.then(() => undefined, () => undefined))
+function serializeKeys<T>(keys: readonly string[], task: () => Promise<T>): Promise<T> {
+  const unique = [...new Set(keys)].sort()
+  const prior = Promise.all(unique.map(key => chains.get(key) ?? Promise.resolve()))
+  const run = prior.then(task, task)
+  const settled = run.then(() => undefined, () => undefined)
+  for (const key of unique) chains.set(key, settled)
   beginPending()
   return run.finally(endPending)
 }
 
-function report(error: unknown) {
+function serialize<T>(key: string, task: () => Promise<T>): Promise<T> {
+  return serializeKeys([key], task)
+}
+
+function recordFailure(error: unknown) {
   const failure = {
     code: typeof (error as any)?.code === 'string' ? (error as any).code : 'STORE_FAILED',
     message: error instanceof Error ? error.message : String(error),
@@ -41,7 +48,11 @@ function report(error: unknown) {
   const detail = { ...failure, status: (error as any)?.status }
   setStorageFailure(detail)
   if (isHostConnectionFailure(detail)) notifyTodoChange()
-  notifyStoreError(failure)
+  return failure
+}
+
+function report(error: unknown) {
+  notifyStoreError(recordFailure(error))
 }
 
 // Key order can differ between the browser normalizer and a host snapshot.
@@ -87,14 +98,50 @@ export async function commitList(listKey: string, nextItems: Note[]): Promise<bo
     return true
   } catch (error) {
     // The caller already shows `saveFailed`; record the reason for storage details.
-    const failure = {
-      code: typeof (error as any)?.code === 'string' ? (error as any).code : 'STORE_FAILED',
-      message: error instanceof Error ? error.message : String(error),
-    }
-    const detail = { ...failure, status: (error as any)?.status }
-    setStorageFailure(detail)
-    if (isHostConnectionFailure(detail)) notifyTodoChange()
+    recordFailure(error)
     return false
+  }
+}
+
+/**
+ * Atomically move one note between workspace lists on the host, updating its session link.
+ * Carries an idempotency key so transient transport retries resolve to the committed move.
+ */
+export async function moveListNote(
+  fromKey: string,
+  toKey: string,
+  noteId: string,
+  expectedLinkedSessionId: string | undefined,
+  linkedSessionId: string | undefined,
+): Promise<{ ok: boolean; noteId?: string }> {
+  if (!fromKey || !toKey || !noteId || fromKey === toKey) return { ok: false }
+  const table = 'workspaces'
+  const opId = uid()
+  try {
+    return await serializeKeys([`${table}:${fromKey}`, `${table}:${toKey}`], async () => {
+      const previousFailure = storageFailure()
+      const result = await postOp({
+        op: 'list.move',
+        fromListKey: fromKey,
+        toListKey: toKey,
+        noteId,
+        opId,
+        ...(expectedLinkedSessionId === undefined ? {} : { expectedLinkedSessionId }),
+        ...(linkedSessionId === undefined ? {} : { linkedSessionId }),
+      })
+      if (storageFailure() === previousFailure && isHostConnectionFailure(previousFailure)) setStorageFailure(null)
+      if (result.fromRecord !== undefined) applyHostRecord(table, fromKey, result.fromRecord)
+      if (result.toRecord !== undefined) applyHostRecord(table, toKey, result.toRecord)
+      if (result.moved) {
+        broadcastHostChange({ kind: 'record', name: table, key: fromKey, value: result.fromRecord, rev: result.rev })
+        broadcastHostChange({ kind: 'record', name: table, key: toKey, value: result.toRecord, rev: result.rev })
+        return { ok: true, noteId: result.noteId ?? noteId }
+      }
+      return { ok: false }
+    })
+  } catch (error) {
+    recordFailure(error)
+    return { ok: false }
   }
 }
 

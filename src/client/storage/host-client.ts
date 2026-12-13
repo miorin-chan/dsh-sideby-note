@@ -19,11 +19,15 @@ export interface HostSnapshot {
   prefs: Record<string, any>
 }
 
-/** One mutation response: `record` for list ops, `prefs` for preferences. */
+/** One mutation response: `record` for list ops, `fromRecord`/`toRecord` for moves, `prefs` for preferences. */
 export interface HostOpResult {
   ok?: boolean
   rev?: number
   record?: any
+  moved?: boolean
+  noteId?: string
+  fromRecord?: any
+  toRecord?: any
   prefs?: Record<string, any>
   migrated?: number
   notesMigrated?: number

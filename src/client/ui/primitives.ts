@@ -8,6 +8,7 @@
 import React from 'react'
 import * as PRIMITIVES_NS from '@deepseek-ai/dsh-client-ui-primitives'
 import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { BindingLevel } from '../domain/binding'
 
 const h = React.createElement
 
@@ -46,12 +47,20 @@ export const IconChevron = () => h(Glyph, { name: 'IconChevronRightOutlineRegula
 export const IconEmpty = () => h(Glyph, { name: 'IconChecklistOutlineRegular', size: 18 })
 export const IconClose = () => h(Glyph, { name: 'IconCloseOutlineRegular', size: 14 })
 
-/** Draw the chain or its slashed variant. Each control chooses what the glyph represents. */
-export function SessionLinkGlyph({ size, slashed = false }: { size: number; slashed?: boolean }) {
+/** Draw the glyph for a binding level: intact chain (session), folder (workspace), or slashed chain (none). */
+export function BindingGlyph({ size, level }: { size: number; level: BindingLevel }) {
+  if (level === 'workspace') {
+    return h('span', {
+      className: 'dsh-an-sessionGlyph',
+      'aria-hidden': true,
+      'data-binding-glyph': 'workspace',
+    }, icon('IconFolderOpenOutlineRegular') ? h(Glyph, { name: 'IconFolderOpenOutlineRegular', size }) : '📁')
+  }
   return h('span', {
     className: 'dsh-an-sessionGlyph',
     'aria-hidden': true,
-    'data-chain': slashed ? 'slashed' : 'intact',
+    'data-binding-glyph': level,
+    'data-chain': level === 'none' ? 'slashed' : 'intact',
   }, icon('IconLinkOutlineRegular') ? h(Glyph, { name: 'IconLinkOutlineRegular', size }) : '🔗')
 }
 
