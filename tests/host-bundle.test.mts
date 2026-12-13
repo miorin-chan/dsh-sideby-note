@@ -773,6 +773,8 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   const panel = () => window.document.querySelector('.dsh-an-popover')
   const toggle = () => act(async () => { button.click() })
   await toggle()
+  assert.equal(panel().querySelector('.dsh-an-input').placeholder, '随手记一条')
+  assert.equal(panel().querySelector('.dsh-an-destination'), null)
 
   const select = (name, type) => {
     const picker = panel().querySelector('input[type=file]')
@@ -780,6 +782,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
     picker.dispatchEvent(new window.Event('change', { bubbles: true }))
   }
   await act(async () => transferFiles(window, panel().querySelector('form'), 'drop', [], ['application/x-dsh-file']))
+  assert.equal(panel().querySelector('.dsh-an-input').placeholder, '', 'attachments hide the composer placeholder even without text')
   assert.equal(ctx.requests[0].file, nativeImage, 'intake uses the stored original from the native drag service')
   await act(async () => transferFiles(window, panel().querySelector('textarea'), 'paste', [new window.File(['audio'], '语音.wav', { type: 'audio/wav' })]))
   await act(async () => transferFiles(window, panel().querySelector('form'), 'drop', [new window.File(['video'], '录屏.mp4', { type: 'video/mp4' })]))
@@ -837,6 +840,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await act(async () => { panel().querySelector('[aria-label="移除 数据.csv"]').click() })
   await act(async () => { panel().querySelector('.dsh-an-addBtn').click() })
   assert.deepEqual(draftNames(), [])
+  assert.equal(panel().querySelector('.dsh-an-input').placeholder, '随手记一条', 'submitting attachments restores the placeholder')
   const note = (await store.snapshot()).data.workspaces[UNASSIGNED].items[0]
   assert.equal(note.text, '')
   assert.deepEqual(note.attachments.map(attachment => attachment.name), ['截图.png', '语音.wav', '录屏.mp4'])
@@ -885,6 +889,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await act(async () => { archive.querySelector('[aria-label="退回"]').click() })
   assert.ok(ctx.revokedPreviews.includes(archivedImageUrl))
   assert.deepEqual(draftNames(), ['截图.png', '语音.wav', '录屏.mp4'])
+  assert.equal(panel().querySelector('.dsh-an-input').placeholder, '', 'recalling attachment-only notes keeps the placeholder hidden')
   assert.deepEqual((await store.snapshot()).data.workspaces[UNASSIGNED].items, [])
 })
 
@@ -1117,4 +1122,24 @@ test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选�
   assert.equal(snap.data.workspaces['ws-1'].items[0].text, '宿主工作区便笺')
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')
   assert.equal(snap.data.workspaces[UNASSIGNED].items.some(item => item.text === '宿主工作区便笺'), false)
+})
+
+test('上传中的附件在无正文时也会隐藏占位并在移除后恢复', async t => {
+  const ctx = await setup({ holdUploads: true })
+  const { window, act, requests } = ctx
+  t.after(() => window.close())
+  const { button } = await ctx.openPanel()
+  await act(async () => { button.click() })
+  const textarea = window.document.querySelector('.dsh-an-input')
+  const form = textarea.closest('form')
+  assert.equal(textarea.placeholder, '随手记一条')
+  assert.equal(form.querySelector('.dsh-an-destination'), null)
+
+  await act(async () => transferFiles(window, form, 'drop', [new window.File(['pending'], '上传中.txt')]))
+  assert.equal(textarea.value, '')
+  assert.equal(textarea.placeholder, '', 'an in-flight upload counts as composer content and hides the placeholder')
+
+  await act(async () => form.querySelector('[aria-label="移除 上传中.txt"]').click())
+  await act(async () => requests[0].finish())
+  assert.equal(textarea.placeholder, '随手记一条', 'removing the only uploading attachment restores the placeholder')
 })

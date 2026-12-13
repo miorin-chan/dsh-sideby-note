@@ -34,6 +34,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
   in blank or standalone sessions.
 - 点击录入区或条目上的「链接」按钮，现在会依次在「绑定当前会话 → 仅绑定工作区 → 未绑定（未归属）」之间循环切换，
   并在空白会话或独立会话中自动跳过不可用层级。
+- Consolidated the composer's destination hints into a single textarea placeholder
+  that hides whenever the draft has text or attachments.
+- 录入区提示收口为输入框内的单句占位文案，不再额外显示常驻归属提示行，并在草稿已有正文或附件时隐藏。
 
 ### Removed
 - Removed the footer **Storage** disclosure button and its storage location/copy/reveal details;

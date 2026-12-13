@@ -87,6 +87,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(composerLink().getAttribute('aria-description'), toWorkspaceOnlyLabel)
     assert.ok(composerLink().querySelector('[data-binding-glyph="session"][data-chain="intact"]'))
     assert.equal(f.field().placeholder, '关于Demo...')
+    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
 
     // Existing workspace-only row shows the next step: unlink to nothing.
     const oldRowLink = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding')!
@@ -108,6 +109,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(composerLink().getAttribute('aria-description'), toNoneLabel)
     assert.ok(composerLink().querySelector('[data-binding-glyph="workspace"]'))
     assert.equal(f.field().placeholder, '关于Demo...')
+    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
     await f.type('仅工作区便笺')
     const openPanel = f.panel()
     await f.selectSession('session-2')
@@ -126,11 +128,17 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(composerLink().getAttribute('aria-description'), toSessionLabel)
     assert.ok(composerLink().querySelector('[data-binding-glyph="none"][data-chain="slashed"]'))
     assert.equal(f.field().placeholder, '随手记一条')
-    assert.equal(f.panel().querySelector('.dsh-an-destination')?.textContent, '记到 未归属')
+    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    const unassignedDesc = f.app.document.getElementById(f.field().getAttribute('aria-describedby')!)
+    assert.equal(unassignedDesc?.hidden, true)
+    assert.equal(unassignedDesc?.textContent, '记到 未归属')
     // Leading whitespace must not drop the pre-selected nothing state.
     await f.type('   ')
     assert.equal(composerLink().dataset.binding, 'none')
+    assert.equal(f.field().placeholder, '')
     await f.type('全局无归属便笺')
+    assert.equal(f.field().placeholder, '')
+    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
     await f.selectSession('session-1')
     assert.equal(composerLink().dataset.binding, 'none', 'nothing choice survives switching sessions')
     await f.add()
@@ -165,7 +173,11 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
     await f.click(clickOf(f.row('全局无归属便笺'), '退回'))
     assert.equal(composerLink().dataset.binding, 'none')
-    assert.equal(f.panel().querySelector('.dsh-an-destination')?.textContent, '记到 未归属')
+    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    assert.equal(f.field().placeholder, '')
+    const recalledUnassignedDesc = f.app.document.getElementById(f.field().getAttribute('aria-describedby')!)
+    assert.equal(recalledUnassignedDesc?.hidden, true)
+    assert.equal(recalledUnassignedDesc?.textContent, '记到 未归属')
     await f.add()
     assert.equal(f.items(UNASSIGNED).some(note => note.text === '全局无归属便笺'), true)
 

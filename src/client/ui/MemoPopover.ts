@@ -119,12 +119,16 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
     focus: () => addRef.current?.focus({ preventScroll: true }),
   }), [recall, report, voice.blocksRecall])
   const workspaceTitle = destination ? workspaceById(destination)?.title : undefined
-  const showDestination = !destination || destination !== workspaceId || destination === UNASSIGNED_WORKSPACE
   let destinationHint: string | undefined
   if (!destination) destinationHint = say('scope.loading')
-  else if (showDestination || workspaceTitle) {
+  else if (destination !== workspaceId || destination === UNASSIGNED_WORKSPACE || workspaceTitle) {
     destinationHint = say('add.destination', { workspace: workspaceTitle || nameOfWorkspace(destination) })
   }
+  const placeholder = !destination
+    ? say('scope.loading')
+    : workspaceTitle
+      ? say('add.workspacePlaceholder', { workspace: workspaceTitle })
+      : say('add.placeholder')
   const bindingTargetName = binding?.level === 'session'
     ? sessionTitle(binding.sessionId)
     : binding?.level === 'workspace'
@@ -134,10 +138,8 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
   return h(ComposerForm, {
     say,
     draft: draft.add,
-    placeholder: workspaceTitle
-      ? say('add.workspacePlaceholder', { workspace: workspaceTitle })
-      : say('add.placeholder'),
-    destination: destinationHint ? { text: destinationHint, visible: showDestination } : undefined,
+    placeholder,
+    destination: destinationHint,
     destinationPending,
     noteBinding: showBinding || (binding && binding.level !== 'none') ? {
       level: binding?.level ?? 'none',

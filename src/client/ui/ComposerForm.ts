@@ -14,7 +14,7 @@ interface ComposerFormProps {
   say: (key: string, vars?: Record<string, string>) => string
   draft: string
   placeholder: string
-  destination?: { text: string; visible: boolean }
+  destination?: string
   destinationPending: boolean
   noteBinding?: {
     level: BindingLevel
@@ -65,6 +65,7 @@ export function ComposerForm(props: ComposerFormProps) {
   const dragDepth = React.useRef(0)
   const [dropping, setDropping] = React.useState(false)
   const busy = isSubmitting || isRecalling
+  const hasContent = draft.length > 0 || attachments.length > 0 || attachmentItems.length > 0
   const voiceBusy = Boolean(voice?.blocksSubmit)
   const voiceCapture = Boolean(voice?.available && (voice.phase === 'requesting' || voice.phase === 'recording' || voice.phase === 'transcribing'))
   const acceptsDrop = (transfer: DataTransfer) => transfer.types.includes('Files') || transfer.types.includes(FILE_DRAG_TOKEN_TYPE)
@@ -126,9 +127,8 @@ export function ComposerForm(props: ComposerFormProps) {
     },
     destination && h('div', {
       id: destinationId,
-      className: destination.visible ? 'dsh-an-destination' : undefined,
-      hidden: !destination.visible,
-    }, destination.text),
+      hidden: true,
+    }, destination),
     h(AttachmentList, {
       attachments, attachmentItems, say, renderFactorySlot, disabled: busy,
       onRemove: index => { focusPickerFromCard(); onRemove(index) },
@@ -145,7 +145,7 @@ export function ComposerForm(props: ComposerFormProps) {
       rows: 1,
       maxLength: MAX_TEXT,
       readOnly: draftLocked,
-      placeholder,
+      placeholder: hasContent ? '' : placeholder,
       'aria-describedby': destination ? destinationId : undefined,
       'aria-label': say('add.placeholder'),
       onChange: onDraftChange,

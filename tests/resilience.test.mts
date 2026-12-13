@@ -615,3 +615,39 @@ test('DSH 快捷键切换面板并跟随当前绑定', async t => {
   assert.equal(command, undefined)
   assert.equal(onCatalogChange, undefined)
 })
+
+test('录入框在目录加载中与无标题工作区始终只显示单句占位并在有正文时隐藏', async t => {
+  const pendingWorkspaces = selector => selector({ phase: 'pending', state: 'loading', items: [] })
+  const untitledWorkspaces = selector => selector({
+    phase: 'ready',
+    state: 'idle',
+    items: [{ workspaceId: 'ws-untitled', path: '/untitled', title: '', sessionIds: ['session-1'], createdAt: '', updatedAt: '' }],
+  })
+  const titledWorkspaces = selector => selector({
+    phase: 'ready',
+    state: 'idle',
+    items: [{ workspaceId: 'ws-untitled', path: '/untitled', title: '实验室', sessionIds: ['session-1'], createdAt: '', updatedAt: '' }],
+  })
+  const app = await bootBundle(t, { props: { useWorkspaces: pendingWorkspaces } })
+  await app.open()
+  const input = () => app.popover.querySelector('.dsh-an-input')
+  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.equal(input().placeholder, '正在确认工作区归属')
+
+  await typeInto(app, input(), '先记半句')
+  assert.equal(input().placeholder, '')
+  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+
+  await typeInto(app, input(), '')
+  assert.equal(input().placeholder, '正在确认工作区归属')
+
+  await app.render({ useWorkspaces: untitledWorkspaces })
+  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.equal(input().placeholder, '随手记一条')
+
+  await app.render({ useWorkspaces: titledWorkspaces })
+  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.equal(input().placeholder, '关于实验室...')
+
+  await app.dispose()
+})

@@ -180,8 +180,12 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const addField = popover.querySelector('.dsh-an-input')
     assert.ok(addField, 'the panel must render the add field')
     assert.equal(addField.getAttribute('placeholder'), '随手记一条')
-    assert.equal(document.getElementById(addField.getAttribute('aria-describedby'))?.textContent, '记到 未归属',
-      'the standalone composer names the destination omitted by the global count')
+    assert.equal(addField.form.querySelector('.dsh-an-destination'), null,
+      'the composer never renders a visible second hint line above the textarea')
+    const standaloneDestination = document.getElementById(addField.getAttribute('aria-describedby'))
+    assert.equal(standaloneDestination?.hidden, true)
+    assert.equal(standaloneDestination?.textContent, '记到 未归属',
+      'the standalone composer keeps the destination in a hidden accessible description')
     const addButton = popover.querySelector('.dsh-an-addBtn')
     assert.equal(addButton.disabled, true)
     assert.equal(addButton.getAttribute('aria-label'), '添加')
@@ -189,8 +193,8 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     assert.ok(addButton.querySelector('svg[aria-hidden="true"] path'), 'the submit button renders a decorative icon')
     const formCopy = addField.form.cloneNode(true)
     formCopy.querySelector('.dsh-an-composerTools').remove()
-    formCopy.querySelector('.dsh-an-destination').remove()
-    assert.equal(formCopy.textContent.trim(), '', 'the composer has no visible keyboard hint')
+    formCopy.querySelectorAll('[hidden]').forEach(node => node.remove())
+    assert.equal(formCopy.textContent.trim(), '', 'the composer has no visible hint text outside the textarea placeholder')
     // Set the value through the prototype setter so React's value tracker sees a
     // change, then dispatch the input event React listens for. fireEvent would
     // resolve the prototype in the Node realm, not this jsdom one.
@@ -199,8 +203,10 @@ test('the built bundle boots, applies, and seats its slots', async t => {
       valueSetter.call(addField, '新的一条')
       addField.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
+    assert.equal(addField.placeholder, '', 'the placeholder hides once the composer has text')
     assert.equal(addButton.disabled, false, 'the add button enables once the draft has text')
     await act(async () => { addButton.click() })
+    assert.equal(addField.placeholder, '随手记一条', 'clearing the draft restores the placeholder')
     const written = browserWorkspaceItems(window)
     assert.equal(written[0].text, '新的一条')
     assert.equal(written.length, 2)
@@ -666,12 +672,16 @@ test('workspace notes share a list and global actions preserve ownership', async
     const button = document.querySelector('.dsh-an-headerBtn')
     await act(async () => { button.click() })
     const pendingPanel = document.querySelector('.dsh-an-popover')
-    assert.match(pendingPanel.textContent, /正在确认工作区归属/)
+    assert.equal(pendingPanel.querySelector('.dsh-an-destination'), null)
     assert.equal(pendingPanel.querySelector('.dsh-an-scopePending .dsh-an-scopeCount').textContent, '—')
     assert.equal(pendingPanel.querySelector('[data-scope-mode="workspace"]'), null)
     assert.equal(button.querySelector('.dsh-an-headerCount'), null, 'pending membership hides the badge')
     const pendingField = pendingPanel.querySelector('textarea')
     assert.equal(pendingField.value, '会话一的旧草稿')
+    assert.equal(pendingField.placeholder, '', 'pending membership still hides the placeholder when a draft has content')
+    const pendingDescription = document.getElementById(pendingField.getAttribute('aria-describedby'))
+    assert.equal(pendingDescription?.hidden, true)
+    assert.equal(pendingDescription?.textContent, '正在确认工作区归属')
     assert.equal(pendingPanel.querySelector('.dsh-an-addBtn').disabled, true, 'pending membership also prevents writing the draft')
     await act(async () => {
       firstRoot.render(React.createElement(capture, { sessionId: 'session-1', useWorkspaces }))
@@ -1058,7 +1068,11 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => { secondPopover.querySelector('.dsh-an-clearConfirmActions button').click() })
     await act(async () => { rowByText(otherText).querySelector('[aria-label="退回"]').click() })
     assert.equal(inputOf(secondPopover).value, otherText)
-    assert.equal(secondPopover.querySelector('.dsh-an-destination').textContent, '记到 另一工作区')
+    assert.equal(secondPopover.querySelector('.dsh-an-destination'), null)
+    assert.equal(inputOf(secondPopover).placeholder, '')
+    const recalledDestination = document.getElementById(inputOf(secondPopover).getAttribute('aria-describedby'))
+    assert.equal(recalledDestination?.hidden, true)
+    assert.equal(recalledDestination?.textContent, '记到 另一工作区')
     assert.ok(!browserWorkspaceItems(window, 'ws-2').some(item => item.id === 'seed-2'))
     assert.deepEqual(workspaceItems(), currentBefore)
 
@@ -1182,6 +1196,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(targetInput.value, '')
     assert.equal(targetInput.placeholder, '关于另一工作区...')
     await typeInto(targetInput, '目标工作区的新草稿')
+    assert.equal(targetInput.placeholder, '')
     const saved = JSON.parse(window.localStorage.getItem(draftsKey)).sessions
     assert.equal(saved['ws:ws-1'].add, '原工作区的草稿')
     assert.equal(saved['ws:ws-2'].add, '目标工作区的新草稿')
