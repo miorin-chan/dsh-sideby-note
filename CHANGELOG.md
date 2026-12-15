@@ -14,6 +14,12 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ## next-released
 
+## 0.1.4 — 2026-12-15
+
+### Changed
+
+- Support DSH 0.3.0 and make the composer button optional and hidden by default.
+
 ### Added
 - Registered **Sideby Note** as a top-left global panel in the sidebar (`sidebar.panellist`
   with trailing open-note count and a full-page global view in `main`).
