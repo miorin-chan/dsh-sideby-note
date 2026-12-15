@@ -6,12 +6,18 @@
  * the dock mounts outside the panel tree.
  */
 /* ── 1 令牌 · 只映射 DSH 语义别名与共享尺度，不新建调色板 ─────────── */
-body{--an-space-1:4px;--an-space-2:8px;--an-space-3:12px;--an-space-4:16px;--an-space-5:24px;--an-space-6:32px;--an-radius-pill:999px;--an-fs-caption:12px;--an-lh-caption:20px;--an-fs-row:13px;--an-lh-row:20px;--an-fs-title:14px;--an-lh-title:20px;--an-hover:var(--dsw-alias-interactive-bg-hover);--an-active:var(--dsw-alias-interactive-bg-active);--an-field:var(--dsw-alias-bg-layer-1);--an-divider:var(--dsw-alias-border-l2);--an-dur-fast:var(--ds-transition-duration-fast);--an-dur-base:var(--ds-transition-duration);--an-dur-spin:700ms;--an-ease:var(--ds-ease-in-out);--an-transition:background-color var(--an-dur-fast) var(--an-ease),border-color var(--an-dur-fast) var(--an-ease),color var(--an-dur-fast) var(--an-ease),opacity var(--an-dur-fast) var(--an-ease),transform var(--an-dur-fast) var(--an-ease),box-shadow var(--an-dur-fast) var(--an-ease)}
+body{--an-space-1:4px;--an-space-2:8px;--an-space-3:12px;--an-space-4:16px;--an-space-5:24px;--an-space-6:32px;--an-radius-pill:999px;--an-fs-caption:12px;--an-lh-caption:20px;--an-fs-row:13px;--an-lh-row:20px;--an-fs-title:14px;--an-lh-title:20px;--an-fs-heading:20px;--an-lh-heading:28px;--an-hover:var(--dsw-alias-interactive-bg-hover);--an-active:var(--dsw-alias-interactive-bg-active);--an-field:var(--dsw-alias-bg-layer-1);--an-divider:var(--dsw-alias-border-l2);--an-dur-fast:var(--ds-transition-duration-fast);--an-dur-base:var(--ds-transition-duration);--an-dur-spin:700ms;--an-ease:var(--ds-ease-in-out);--an-transition:background-color var(--an-dur-fast) var(--an-ease),border-color var(--an-dur-fast) var(--an-ease),color var(--an-dur-fast) var(--an-ease),opacity var(--an-dur-fast) var(--an-ease),transform var(--an-dur-fast) var(--an-ease),box-shadow var(--an-dur-fast) var(--an-ease)}
 
 /* ── 2 浮层 · 菜单材质 + 三层阴影，边框为 0（发丝线在阴影第一层） ── */
 .dsh-an-popover{position:fixed;z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;gap:var(--an-space-3);min-height:0;padding:var(--an-space-4);border:0;border-radius:var(--dsw-radius-panel);background:var(--dsh-an-panelSurface);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);font-size:var(--an-fs-row);line-height:var(--an-lh-row);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,var(--an-divider));--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2,var(--dsw-alias-scrollbar-bg-l2,var(--an-divider)));--dsh-an-panelSurface:var(--dsw-alias-bg-layer-2);--dsh-an-listGutter:var(--an-space-4);--dsh-an-scrollRail:9px;--dsh-an-scrollInset:2px;overflow:hidden;animation:dsh-an-pop-in var(--an-dur-base) var(--an-ease) both}
 /* The fixed panel has its own box. The portal wrapper's no-drag region does not cover it. */
 html[data-platform="darwin"] .dsh-an-popover{-webkit-app-region:no-drag}
+
+/* ── 2b 主列全局面板 · 与插件/定时任务页对齐的一级全局视图 ────────── */
+.dsh-an-mainStage{box-sizing:border-box;display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:var(--an-fs-row);line-height:var(--an-lh-row);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,var(--an-divider));--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2,var(--dsw-alias-scrollbar-bg-l2,var(--an-divider)));--dsh-an-panelSurface:var(--dsw-alias-bg-base);--dsh-an-listGutter:var(--an-space-6);--dsh-an-scrollRail:9px;--dsh-an-scrollInset:2px}
+.dsh-an-mainColumn{box-sizing:border-box;display:flex;flex-direction:column;flex:1 1 auto;gap:var(--an-space-4);width:100%;max-width:760px;min-width:0;min-height:0;margin:0 auto;padding:calc(var(--an-space-5) + var(--an-space-1)) var(--an-space-6) var(--an-space-5)}
+html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-5) + var(--an-space-1) + var(--dsh-frame-top-clearance,0px))}
+.dsh-an-mainTitle{flex:none;margin:0;font-size:var(--an-fs-heading);line-height:var(--an-lh-heading);font-weight:500;color:var(--dsw-alias-label-primary);white-space:nowrap}
 
 /* ── 3 面板头 · 标题与计数同一行，动作收在右侧 ───────────────────── */
 .dsh-an-popHead{display:flex;align-items:center;justify-content:space-between;gap:var(--an-space-3);min-width:0}
@@ -190,6 +196,8 @@ html[data-platform="darwin"] .dsh-an-popover{-webkit-app-region:no-drag}
 /* Keep controls reachable when errors add more than the panel can fit. */
 .dsh-an-popover:has(.dsh-an-storageStatus,.dsh-an-popFoot){overflow:auto;overscroll-behavior:contain;--dsh-scrollbar-width:var(--dsh-an-scrollRail);--dsh-scrollbar-thumb-border:var(--dsh-an-scrollInset)}
 .dsh-an-popover:has(.dsh-an-storageStatus,.dsh-an-popFoot) .dsh-an-listViewport{min-height:48px}
+.dsh-an-mainStage:has(.dsh-an-storageStatus,.dsh-an-popFoot) .dsh-an-mainColumn{overflow:auto;overscroll-behavior:contain;--dsh-scrollbar-width:var(--dsh-an-scrollRail);--dsh-scrollbar-thumb-border:var(--dsh-an-scrollInset)}
+.dsh-an-mainStage:has(.dsh-an-storageStatus,.dsh-an-popFoot) .dsh-an-listViewport{min-height:48px}
 .dsh-an-error{color:var(--dsw-alias-state-error-primary)}
 
 /* Conversation composer action, sized like the toolbar's secondary controls. */
@@ -274,6 +282,11 @@ html[data-platform="darwin"] .dsh-an-popover{-webkit-app-region:no-drag}
 }
 
 /* ── 17 窄视口 · 390 基准下收紧内边距，主操作全部可达 ──────────────── */
+@media (max-width:767px){
+.dsh-an-mainStage{--dsh-an-listGutter:var(--an-space-4)}
+.dsh-an-mainColumn{padding:var(--an-space-5) var(--an-space-4) var(--an-space-4)}
+html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-5) + var(--dsh-frame-top-clearance,0px))}
+}
 @media (max-width:480px){
 .dsh-an-popover{padding:var(--an-space-3);--dsh-an-listGutter:var(--an-space-3)}
 .dsh-an-popHead,.dsh-an-popTitleLine{gap:var(--an-space-2)}

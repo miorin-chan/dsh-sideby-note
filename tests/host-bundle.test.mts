@@ -39,6 +39,7 @@ async function setup(options = {}) {
   globalThis.document = window.document
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
   if (options.legacyNote) {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({
       version: 1,

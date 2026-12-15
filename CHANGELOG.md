@@ -15,6 +15,12 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 ## next-released
 
 ### Added
+- Registered **Sideby Note** as a top-left global panel in the sidebar (`sidebar.panellist`
+  with trailing open-note count and a full-page global view in `main`).
+- 在左侧栏上方的全局面板栏注册「边记部」全局栏目（展开态行尾显示待续计数），点击可在主内容区打开全局便笺视图。
+- Added a **Hide top entry button** setting on the plugin detail page (enabled by default); when hidden,
+  pressing the toggle shortcut opens Sideby Note as a centered floating window and restores focus on close.
+- 在插件详情页新增「隐藏顶部入口按钮」设置（默认隐藏）；隐藏后按快捷键在屏幕中心打开或收起边记部浮窗，关闭时归还焦点。
 - Dictate into the note composer through DSH's Voice input bundle.
   The transcript lands in the draft for review; a changed draft or the 280-character limit offers explicit insert,
   truncate, copy or discard actions.

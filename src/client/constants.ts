@@ -21,6 +21,9 @@ export const SCOPE_MODE_DEFAULT = 'workspace'
 export const SECTION_STATE_KEY = 'dsh.aside-note.sections'
 export const SECTION_STATE_DEFAULT = { open: true, done: false }
 export const SECTION_ORDER_KEY = 'dsh.aside-note.section-order'
+/** Whether the conversation-header button is hidden (default true; shortcut opens centered). */
+export const HIDE_HEADER_ENTRY_KEY = 'dsh.aside-note.hide-header-entry'
+export const HIDE_HEADER_ENTRY_DEFAULT = true
 /** How long the inline clear-completed confirmation waits before it dismisses itself. */
 export const CLEAR_CONFIRM_MS = 5000
 /** Persisted width of the experimental right-side panel. */

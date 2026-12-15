@@ -142,5 +142,9 @@ export const es: Record<MessageKey, string> = {
   "voice.failed": "Falló la transcripción; la grabación se conserva",
   "voice.tooLarge": "La grabación supera los 2 minutos; acórtala",
   "voice.copyFailed": "No se pudo copiar; inténtalo de nuevo",
-  "voice.close": "Cerrar aviso"
+  "voice.close": "Cerrar aviso",
+  "knobs.heading": "Entrada y visualización",
+  "knobs.hideHeaderEntry": "Ocultar botón superior",
+  "knobs.hideHeaderEntryHint": "Oculta el botón en el encabezado de la conversación; al pulsar el atajo se abrirá una ventana flotante en el centro de la pantalla",
+  "item.insertNeedSession": "Abre una conversación para insertar esta nota"
 }

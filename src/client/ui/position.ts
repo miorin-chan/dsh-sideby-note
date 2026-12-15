@@ -48,15 +48,39 @@ export function overlayTopFloor(margin) {
 }
 
 /**
- * Fixed panel placement: a right-side panel for the experimental entry,
- * otherwise below the anchor. Both stay inside the viewport margin, and the
- * gap side is only abandoned when the opposite side genuinely fits.
+ * Fixed panel placement: a right-side panel for the header entry, a centered
+ * floating window when the header entry is hidden, or below the anchor. All
+ * floating placements stay inside the viewport margin and frame top clearance.
  */
-export function memoPopoverStyle(anchor, placement, requestedWidth, requestedHeight) {
+export function memoPopoverStyle(anchor, placement, requestedWidth, requestedHeight, measuredHeight = 0) {
+  if (placement === 'main') return {}
   const margin = window.innerWidth <= 480 ? 12 : 16
   const topFloor = overlayTopFloor(margin)
   const available = Math.max(PANEL_MIN_WIDTH, window.innerWidth - margin * 2)
   const width = Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, available, requestedWidth || PANEL_DEFAULT_WIDTH))
+  if (placement === 'center') {
+    const left = Math.max(margin, Math.round((window.innerWidth - width) / 2))
+    const safeHeight = Math.max(160, window.innerHeight - topFloor - margin)
+    const maxHeight = Math.max(
+      Math.min(PANEL_MIN_HEIGHT, safeHeight),
+      Math.min(safeHeight, Math.max(460, Math.round(window.innerHeight * 0.78))),
+    )
+    const height = requestedHeight
+      ? Math.max(Math.min(PANEL_MIN_HEIGHT, maxHeight), Math.min(maxHeight, requestedHeight))
+      : 0
+    const boxHeight = height || Math.min(maxHeight, measuredHeight > 0 ? measuredHeight : Math.min(maxHeight, 360))
+    const maxTop = Math.max(topFloor, window.innerHeight - margin - boxHeight)
+    const top = Math.max(topFloor, Math.min(maxTop, Math.round((window.innerHeight - boxHeight) / 2)))
+    const style: Record<string, string> = {
+      left: `${left}px`,
+      right: 'auto',
+      top: `${top}px`,
+      width: `${width}px`,
+      maxHeight: `${maxHeight}px`,
+    }
+    if (height) style.height = `${height}px`
+    return style
+  }
   if (placement === 'right') {
     const rect = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : null
     let desiredRight = rect && rect.width > 0 ? rect.right : window.innerWidth - margin

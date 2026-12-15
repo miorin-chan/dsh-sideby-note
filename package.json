@@ -77,6 +77,7 @@
         "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-workspace"
       ]
@@ -102,7 +103,9 @@
     "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-session": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-slots": "0.3.0-alpha.1",
+    "@miorin/dsh-plugin-knobs-ui": "link:../../packages/dsh-plugin-knobs-ui",
     "@miorin/dsh-voice-dictation": "link:../../packages/dsh-voice-dictation",
     "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-host-webserver": "0.3.0-alpha.1",

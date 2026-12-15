@@ -44,6 +44,7 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
     width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
     toJSON: () => ({}),
   })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
   window.localStorage.setItem('dsh.aside-note', JSON.stringify({
     version: 1,
     sessions: {

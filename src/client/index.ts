@@ -9,10 +9,11 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -23,9 +24,9 @@ import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcut
 
 import CSS from './styles/panel.css?inline'
 import { attachmentCSS } from './ui/AttachmentList'
-import { NS, PANEL_ID, STORAGE_MODE_KEY } from './constants'
+import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
-import { bindWorkspace, draftKeyForSession, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
+import { bindWorkspace, draftKeyForSession, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import type { ComposerInputForSession } from './domain/forward'
 import { bootStorage, retryStorage } from './storage/boot'
 import { ensureDraftScope } from './storage/drafts'
@@ -34,12 +35,15 @@ import {
   STORE_ERROR_LISTENERS,
   STORE_NOTICE_LISTENERS,
   STORE_READY_LISTENERS,
+  TODO_LISTENERS,
   notifyTodoChange,
 } from './storage/events'
+import { createHeaderEntryPreference } from './storage/prefs'
 import { requestHostRefresh, storageMode } from './storage/state'
-import { migrateWorkspaceNotes } from './storage/workspace'
+import { migrateWorkspaceNotes, readVisibleNotes } from './storage/workspace'
+import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
-import { createHeaderEntry, HeaderEntryButton } from './ui/headerEntry'
+import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type NoteJump } from './ui/MemoPopover'
 import { SendDraftToNotes, type ComposerNoteSlotProps } from './ui/SendDraftToNotes'
 import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
@@ -63,6 +67,22 @@ function isWorkspaceSnapshot(value: unknown): value is {
   phase?: WorkspaceSnapshot['phase']
 } {
   return Boolean(value && typeof value === 'object' && 'items' in value && Array.isArray(value.items))
+}
+
+function parseWorkspaceCatalog(snapshot: unknown, hasWorkspaceHook: boolean): NoteWorkspace[] | null {
+  if (!hasWorkspaceHook) return []
+  if (!isWorkspaceSnapshot(snapshot) || (snapshot.phase !== undefined && snapshot.phase !== 'ready')) return null
+  return snapshot.items.flatMap((candidate: unknown): NoteWorkspace[] => {
+    if (!candidate || typeof candidate !== 'object' || !('workspaceId' in candidate)
+      || typeof candidate.workspaceId !== 'string' || !candidate.workspaceId) return []
+    return [{
+      workspaceId: candidate.workspaceId as WorkspaceId,
+      title: 'title' in candidate && typeof candidate.title === 'string' ? candidate.title : '',
+      sessionIds: 'sessionIds' in candidate && Array.isArray(candidate.sessionIds)
+        ? candidate.sessionIds.filter((id: unknown): id is string => typeof id === 'string')
+        : [],
+    }]
+  })
 }
 
 export const inject = ['slots']
@@ -134,11 +154,14 @@ export function apply(ctx: Context): void {
   })
 
   const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
+  const hideHeaderPref = createHeaderEntryPreference()
   let panelSequence = 0
   let activePopover: {
     id: number
     containerRef: React.RefObject<HTMLDivElement>
-    anchorRef: { current: HTMLButtonElement }
+    anchorRef: { current: HTMLButtonElement | null }
+    returnFocus?: HTMLElement | null
+    placement: 'right' | 'center'
     sessionId: string
     focusComposerOnMount: boolean
     noteToReveal?: NoteJump
@@ -153,6 +176,15 @@ export function apply(ctx: Context): void {
   const updatePanel = (panel: typeof activePopover) => {
     activePopover = panel
     for (const listener of panelListeners) listener()
+  }
+  const readActivePanelId = (): string | null => {
+    try {
+      const layout = ctx.get('layout') as { panelInfo?: { getSnapshot?: () => { activePanelId?: string | null } } } | undefined
+      const id = layout?.panelInfo?.getSnapshot?.()?.activePanelId
+      return typeof id === 'string' ? id : null
+    } catch {
+      return null
+    }
   }
   let activeSessionId = ''
   const getComposerInput: ComposerInputForSession = sessionId => {
@@ -206,9 +238,34 @@ export function apply(ctx: Context): void {
     const hadFocus = restoreFocus && current.containerRef.current?.contains(document.activeElement)
     updatePanel(null)
     const anchor = current.anchorRef.current
-    if (hadFocus && anchor.isConnected) anchor.focus({ preventScroll: true })
+    if (hadFocus) {
+      if (anchor?.isConnected) anchor.focus({ preventScroll: true })
+      else if (current.returnFocus?.isConnected) current.returnFocus.focus({ preventScroll: true })
+    }
     refreshHeaderEntry()
   }
+
+  ctx.effect(() => {
+    const detachStorage = hideHeaderPref.attachStorage()
+    const unsubscribe = hideHeaderPref.subscribe(() => {
+      if (hideHeaderPref.getSnapshot() && activePopover?.placement === 'right') {
+        updatePanel({ ...activePopover, placement: 'center', anchorRef: { current: null } })
+      }
+      refreshHeaderEntry()
+    })
+    return () => {
+      unsubscribe()
+      detachStorage()
+    }
+  }, 'dsh-sideby-note: header preference')
+
+  ctx.effect(() => {
+    const layout = ctx.get('layout') as { panelInfo?: { subscribe?: (listener: () => void) => () => void } } | undefined
+    if (typeof layout?.panelInfo?.subscribe !== 'function') return
+    return layout.panelInfo.subscribe(() => {
+      if (readActivePanelId() === PANEL_ID) closeMemoPopover(false)
+    })
+  }, 'dsh-sideby-note: global panel coordination')
 
   const panelClicks = new WeakSet<MouseEvent>()
 
@@ -252,6 +309,31 @@ export function apply(ctx: Context): void {
     }
   }
 
+  const openWorkspaceFromMain = (note: NoteJump) => {
+    const target = workspaceById(note.workspaceId)
+    const navigation = getWorkspaceNavigation()
+    if (!target || !navigation) return
+    void navigation.openWorkspace(target.workspaceId).catch((error: unknown) => {
+      console.warn('workspace jump failed:', error)
+    })
+  }
+
+  const openSessionFromMain = (sessionId: string) => {
+    const navigation: UiWorkspace | undefined = ctx.get('uiWorkspace')
+    const sessions: ISessions | undefined = ctx.get('sessions')
+    const id = sessionId as Parameters<ISessions['scope']>[0]
+    const catalog = sessions?.list?.getSnapshot()
+    if (typeof navigation?.openSession !== 'function' || (catalog?.phase === 'ready' && !Object.hasOwn(catalog.byId, id))) {
+      toastSeat.show('sessionUnavailable')
+      return
+    }
+    try {
+      navigation.openSession(id)
+    } catch {
+      toastSeat.show('sessionUnavailable')
+    }
+  }
+
   const prepareMemoSession = (sessionId: string) => {
     const workspace = workspaceForSession(sessionId)
     if (workspace) ensureDraftScope(draftKeyForSession(sessionId), sessionId, workspace.sessionIds)
@@ -264,13 +346,18 @@ export function apply(ctx: Context): void {
   function FrameOverlay({ renderFactorySlot, t }: Partial<PropsRenderFactories & PropsLocale<typeof NS>>) {
     const panel = React.useSyncExternalStore(subscribePanel, readPanel)
     const sessions = React.useSyncExternalStore(subscribeSessions, readSessionList)
+    const hideHeader = React.useSyncExternalStore(
+      hideHeaderPref.subscribe,
+      hideHeaderPref.getSnapshot,
+      hideHeaderPref.getSnapshot,
+    )
     const headerRevision = React.useSyncExternalStore(
       headerEntry.subscribe,
       headerEntry.getRevision,
       headerEntry.getRevision,
     )
     const panelId = panel?.id
-    const blankSessionId = activeSessionId && !headerEntry.hasUtilitiesMount() && !headerEntry.isBlankReady(activeSessionId)
+    const blankSessionId = !hideHeader && activeSessionId && !headerEntry.hasUtilitiesMount() && !headerEntry.isBlankReady(activeSessionId)
       ? activeSessionId
       : ''
     const findCornerHost = () => (typeof document === 'undefined'
@@ -318,7 +405,7 @@ export function apply(ctx: Context): void {
         const current = readPanel()
         if (!current) return false
         const path = event.composedPath()
-        return path.includes(current.anchorRef.current)
+        return (current.anchorRef.current !== null && path.includes(current.anchorRef.current))
           || (current.containerRef.current !== null && path.includes(current.containerRef.current))
       }
       const onPointerDown = (event: PointerEvent) => { startedInside = isInside(event) }
@@ -363,7 +450,7 @@ export function apply(ctx: Context): void {
         readFileDrag,
         getLocaleId: localeId,
         anchorRef: panel.anchorRef,
-        placement: 'right',
+        placement: panel.placement,
         focusComposerOnMount: panel.focusComposerOnMount,
         onClose: closeMemoPopover,
         onOpenWorkspace: getWorkspaceNavigation() ? openNoteWorkspace : undefined,
@@ -388,7 +475,36 @@ export function apply(ctx: Context): void {
     if (workspaceCatalog) void migrateWorkspaceNotes(workspaceCatalog)
     prepareMemoSession(sessionId)
     updatePanel({
-      id: ++panelSequence, containerRef: React.createRef(), anchorRef: { current: anchor }, sessionId, focusComposerOnMount: true,
+      id: ++panelSequence,
+      containerRef: React.createRef(),
+      anchorRef: { current: anchor },
+      placement: 'right',
+      sessionId,
+      focusComposerOnMount: true,
+    })
+    refreshHeaderEntry()
+  }
+
+  const toggleCenteredMemoPopover = () => {
+    if (activePopover) {
+      closeMemoPopover(true)
+      return
+    }
+    const returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    const sessionId = readActivePanelId() === null ? activeSessionId : ''
+    if (storageMode() === 'host') requestHostRefresh()
+    if (workspaceCatalog) void migrateWorkspaceNotes(workspaceCatalog)
+    if (sessionId) prepareMemoSession(sessionId)
+    updatePanel({
+      id: ++panelSequence,
+      containerRef: React.createRef(),
+      anchorRef: { current: null },
+      returnFocus,
+      placement: 'center',
+      sessionId,
+      focusComposerOnMount: true,
     })
     refreshHeaderEntry()
   }
@@ -447,6 +563,10 @@ export function apply(ctx: Context): void {
         modals: [],
         resolve: ({ modal }) => {
           if (modal !== null) return { status: 'pass' }
+          if (readActivePanelId() === PANEL_ID) return { status: 'pass' }
+          if (hideHeaderPref.getSnapshot()) {
+            return { status: 'handled', run: () => toggleCenteredMemoPopover() }
+          }
           const button = headerEntry.buttonForSession()
           if (!button || !button.getClientRects().length) return { status: 'pass' }
           return { status: 'handled', run: () => button.click() }
@@ -472,21 +592,10 @@ export function apply(ctx: Context): void {
     const snapshot: unknown = useWorkspaces(state => state)
     const summary = useSessions(state => state?.byId?.[sessionId as SessionIdOf])
     const sessionReady = summary?.blank === undefined ? !props.newSessionPage : !summary.blank
-    const catalog = React.useMemo(() => {
-      if (!hasWorkspaceHook) return []
-      if (!isWorkspaceSnapshot(snapshot) || (snapshot.phase !== undefined && snapshot.phase !== 'ready')) return null
-      return snapshot.items.flatMap((candidate: unknown): NoteWorkspace[] => {
-        if (!candidate || typeof candidate !== 'object' || !('workspaceId' in candidate)
-          || typeof candidate.workspaceId !== 'string' || !candidate.workspaceId) return []
-        return [{
-          workspaceId: candidate.workspaceId as WorkspaceId,
-          title: 'title' in candidate && typeof candidate.title === 'string' ? candidate.title : '',
-          sessionIds: 'sessionIds' in candidate && Array.isArray(candidate.sessionIds)
-            ? candidate.sessionIds.filter((id: unknown): id is string => typeof id === 'string')
-            : [],
-        }]
-      })
-    }, [hasWorkspaceHook, snapshot])
+    const catalog = React.useMemo(
+      () => parseWorkspaceCatalog(snapshot, hasWorkspaceHook),
+      [hasWorkspaceHook, snapshot],
+    )
     const listedWorkspace = catalog?.find(candidate => candidate.sessionIds.includes(sessionId))
 
     React.useEffect(() => {
@@ -590,6 +699,12 @@ export function apply(ctx: Context): void {
   )
 
   function HeaderUtilitiesEntry(props: Partial<PropsRuntime<'conversation.session.header.utilities'>>) {
+    const hideHeader = React.useSyncExternalStore(
+      hideHeaderPref.subscribe,
+      hideHeaderPref.getSnapshot,
+      hideHeaderPref.getSnapshot,
+    )
+    if (hideHeader) return null
     return h(HeaderEntryButton, {
       anchorKind: 'utilities',
       sessionId: props.sessionId || activeSessionId,
@@ -606,6 +721,143 @@ export function apply(ctx: Context): void {
         locale: NS,
       },
       HeaderUtilitiesEntry,
+    ),
+  )
+
+  const mainAnchorRef = { current: null as HTMLButtonElement | null }
+
+  function SidebyNoteMainPage(props: Partial<PropsRuntime<'main'> & PropsRenderFactories & PropsLocale<typeof NS>>) {
+    const hasWorkspaceHook = typeof props.useWorkspaces === 'function'
+    const useWorkspaces = hasWorkspaceHook ? props.useWorkspaces : useNoWorkspace
+    const useSessions = typeof props.useSessions === 'function' ? props.useSessions : useNoSessions
+    const workspaceSnapshot: unknown = useWorkspaces(state => state)
+    const sessionCatalog = useSessions(state => state) ?? readSessionList()
+    const catalog = React.useMemo(
+      () => parseWorkspaceCatalog(workspaceSnapshot, hasWorkspaceHook),
+      [hasWorkspaceHook, workspaceSnapshot],
+    )
+    React.useEffect(() => {
+      closeMemoPopover(false)
+      if (storageMode() === 'host') requestHostRefresh()
+    }, [])
+    React.useEffect(() => {
+      if (!hasWorkspaceHook) return
+      workspaceCatalog = catalog
+      syncWorkspaceCatalog(catalog)
+      if (catalog) void migrateWorkspaceNotes(catalog)
+      notifyTodoChange()
+    }, [hasWorkspaceHook, catalog])
+    return h(MemoPopover, {
+      sessionId: '',
+      surface: 'main',
+      say: tr,
+      locale,
+      getComposerInput,
+      renderFactorySlot: props.renderFactorySlot,
+      readFileDrag,
+      getLocaleId: localeId,
+      anchorRef: mainAnchorRef,
+      placement: 'main',
+      focusComposerOnMount: false,
+      onOpenWorkspace: getWorkspaceNavigation() ? openWorkspaceFromMain : undefined,
+      onOpenSession: sessionId => openSessionFromMain(sessionId),
+      getActiveSessionId: () => '',
+      sessionTitle: id => Object.hasOwn(sessionCatalog?.byId ?? {}, id)
+        ? sessionCatalog?.byId[id as Parameters<ISessions['scope']>[0]]?.displayTitle
+        : undefined,
+      onToast: toastSeat.show,
+      voiceRuntime,
+    })
+  }
+
+  function SidebyNoteSidebarIcon({ size }: PropsRuntime<'sidebar.panellist'>) {
+    return h(NoteIcon, { size })
+  }
+
+  function subscribeGlobalCount(listener: () => void) {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_STORAGE_KEY || event.key === WORKSPACE_STORAGE_KEY || event.key === null) listener()
+    }
+    STORE_READY_LISTENERS.add(listener)
+    TODO_LISTENERS.add(listener)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      STORE_READY_LISTENERS.delete(listener)
+      TODO_LISTENERS.delete(listener)
+      window.removeEventListener('storage', onStorage)
+    }
+  }
+
+  function readGlobalOpenCount(): number | null {
+    const mode = storageMode()
+    if (mode !== 'host' && mode !== 'local') return null
+    return readVisibleNotes(null).filter(item => !item.done).length
+  }
+
+  function SidebyNoteSidebarTrailing({ wide }: Partial<PropsRuntime<'sidebar.panellist.trailing'>>) {
+    const open = React.useSyncExternalStore(subscribeGlobalCount, readGlobalOpenCount, readGlobalOpenCount)
+    if (!wide || open === null || open <= 0) return null
+    return h(
+      React.Fragment,
+      null,
+      h('span', { 'aria-hidden': true }, open > 99 ? '99+' : String(open)),
+      h('span', { className: 'dsh-an-srOnly' }, tr('dock.count', { n: open })),
+    )
+  }
+
+  function SidebyNoteBundleConfig(props: Partial<PropsRuntime<'plugins.bundle.config'>>) {
+    return h(BundleSettings, {
+      view: props.view === 'page' ? 'page' : 'summary',
+      preference: hideHeaderPref,
+      say: tr,
+      locale,
+    })
+  }
+
+  const mainPanelId = PANEL_ID as MainPanelId
+  ctx.slots.inject('main', () =>
+    ctx.slots.register(
+      {
+        name: 'main',
+        key: mainPanelId,
+        locale: NS,
+      },
+      SidebyNoteMainPage,
+    ),
+  )
+
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      {
+        name: 'sidebar.panellist',
+        id: mainPanelId,
+        order: 15,
+        locale: NS,
+        label: () => say('nav.label'),
+      },
+      SidebyNoteSidebarIcon,
+    ),
+  )
+
+  ctx.slots.inject('sidebar.panellist.trailing', () =>
+    ctx.slots.register(
+      {
+        name: 'sidebar.panellist.trailing',
+        id: mainPanelId,
+        locale: NS,
+      },
+      SidebyNoteSidebarTrailing,
+    ),
+  )
+
+  ctx.slots.inject('plugins.bundle.config', () =>
+    ctx.slots.register(
+      {
+        name: 'plugins.bundle.config',
+        key: PACKAGE_NAME,
+        locale: NS,
+      },
+      SidebyNoteBundleConfig,
     ),
   )
 

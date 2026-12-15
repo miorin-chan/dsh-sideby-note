@@ -88,6 +88,13 @@ test('host and browser entries use the package identity', () => {
   // The blank new-session page renders hero options but not the composer
   // dock, so a second seat captures the session/workspace context there. It
   // paints nothing; the visible entry stays the one header button.
+  assert.match(client, /ctx\.slots\.inject\('main'/)
+  assert.match(client, /ctx\.slots\.inject\('sidebar\.panellist'/)
+  assert.match(client, /ctx\.slots\.inject\('sidebar\.panellist\.trailing'/)
+  assert.match(client, /ctx\.slots\.inject\('plugins\.bundle\.config'/)
+  assert.match(client, /HIDE_HEADER_ENTRY_KEY/)
+  assert.match(client, /HIDE_HEADER_ENTRY_DEFAULT = true/)
+  assert.match(client, /placement === 'center'|placement === "center"/)
   assert.match(client, /ctx\.slots\.inject\('conversation\.hero\.options'/)
   assert.match(client, /id: `\$\{PANEL_ID\}\.new-session`/)
   assert.match(client, /ctx\.slots\.inject\('conversation\.composer\.dock'/)
@@ -394,7 +401,7 @@ test('colours come from theme aliases, never from a second palette', () => {
   for (const match of css.matchAll(/var\((--[a-z0-9-]+)/g)) {
     const token = match[1]
     assert.ok(
-      token.startsWith('--dsw-') || token.startsWith('--ds-') || token.startsWith('--an-') || token.startsWith('--dsh-an-') || token.startsWith('--dsh-scrollbar'),
+      token.startsWith('--dsw-') || token.startsWith('--ds-') || token.startsWith('--an-') || token.startsWith('--dsh-an-') || token.startsWith('--dsh-scrollbar') || token.startsWith('--dsh-frame-'),
       `unknown token ${token}`,
     )
   }
@@ -403,9 +410,9 @@ test('colours come from theme aliases, never from a second palette', () => {
 test('type scale stays at the product sizes and weights cap at 500', () => {
   const css = readCss()
   const sizes = [...new Set([...css.matchAll(/font-size:([^;}]+)/g)].map(match => match[1].trim()))]
-  for (const size of sizes) assert.match(size, /^var\(--an-fs-(?:caption|row|title)\)$/)
+  for (const size of sizes) assert.match(size, /^var\(--an-fs-(?:caption|row|title|heading)\)$/)
   const scale = [...css.matchAll(/--an-fs-[a-z]+:([0-9.]+)px/g)].map(match => Number(match[1])).sort((a, b) => a - b)
-  assert.deepEqual(scale, [12, 13, 14])
+  assert.deepEqual(scale, [12, 13, 14, 20])
   const weights = [...new Set([...css.matchAll(/font-weight:([0-9]+)/g)].map(match => Number(match[1])))]
   for (const weight of weights) assert.ok(weight <= 500, `font-weight ${weight} exceeds the 500 cap`)
 })

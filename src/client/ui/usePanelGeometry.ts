@@ -10,9 +10,10 @@ import { readPanelHeight, readPanelWidth, writePanelHeight, writePanelWidth } fr
 import { memoPopoverStyle } from './position'
 
 export function usePanelGeometry(anchorRef, placement, panelRef) {
+  const isMain = placement === 'main'
   const [panelWidth, setPanelWidth] = React.useState(readPanelWidth)
   const [panelHeight, setPanelHeight] = React.useState(readPanelHeight)
-  const [style, setStyle] = React.useState(() => memoPopoverStyle(anchorRef.current, placement, panelWidth, panelHeight))
+  const [style, setStyle] = React.useState(() => (isMain ? {} : memoPopoverStyle(anchorRef.current, placement, panelWidth, panelHeight)))
   const panelWidthRef = React.useRef(panelWidth)
   const panelHeightRef = React.useRef(panelHeight)
   const lastStyleRef = React.useRef('')
@@ -23,16 +24,24 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
   }, [])
 
   const updatePosition = React.useCallback(() => {
+    if (isMain) {
+      if (lastStyleRef.current !== '{}') {
+        lastStyleRef.current = '{}'
+        setStyle({})
+      }
+      return
+    }
     // Keep the last position while the host replaces the conversation header.
     if (anchorRef.current && !anchorRef.current.isConnected) return
-    if (anchorRef.current || placement === 'right') {
-      const next = memoPopoverStyle(anchorRef.current, placement, panelWidth, panelHeight)
+    if (anchorRef.current || placement === 'right' || placement === 'center') {
+      const measuredHeight = placement === 'center' ? (panelRef.current?.getBoundingClientRect().height ?? 0) : 0
+      const next = memoPopoverStyle(anchorRef.current, placement, panelWidth, panelHeight, measuredHeight)
       const key = JSON.stringify(next)
       if (key === lastStyleRef.current) return
       lastStyleRef.current = key
       setStyle(next)
     }
-  }, [anchorRef, placement, panelWidth, panelHeight])
+  }, [anchorRef, isMain, panelRef, placement, panelWidth, panelHeight])
 
   React.useEffect(() => {
     panelWidthRef.current = panelWidth
@@ -110,18 +119,19 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
     const startHeight = panelHeightRef.current
       || (panelRef.current ? panelRef.current.getBoundingClientRect().height : 0)
       || 360
+    const scale = placement === 'center' ? 2 : 1
     let widthMoved = false
     let heightMoved = false
     const onMove = moveEvent => {
       if (Number.isFinite(moveEvent.clientX) && Number.isFinite(startX) && moveEvent.clientX !== startX) {
         widthMoved = true
-        const nextWidth = clampPanelWidth(startWidth + (startX - moveEvent.clientX))
+        const nextWidth = clampPanelWidth(startWidth + scale * (startX - moveEvent.clientX))
         panelWidthRef.current = nextWidth
         setPanelWidth(nextWidth)
       }
       if (Number.isFinite(moveEvent.clientY) && Number.isFinite(startY) && moveEvent.clientY !== startY) {
         heightMoved = true
-        const nextHeight = clampPanelHeight(startHeight + (moveEvent.clientY - startY))
+        const nextHeight = clampPanelHeight(startHeight + scale * (moveEvent.clientY - startY))
         panelHeightRef.current = nextHeight
         setPanelHeight(nextHeight)
       }
@@ -155,15 +165,17 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
 
   React.useLayoutEffect(() => {
     updatePosition()
+    if (isMain) return undefined
     window.addEventListener('resize', updatePosition)
     window.addEventListener('scroll', updatePosition, true)
     return () => {
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [updatePosition])
+  }, [isMain, updatePosition])
 
   React.useEffect(() => {
+    if (isMain) return undefined
     const anchor = anchorRef.current
     const header = anchor?.closest('[class*="_header"]') ?? null
     const corner = anchor?.closest('[data-conversation-header-corner], [class*="_headerCorner"]') ?? null
@@ -172,7 +184,7 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
     const appFrame = anchor?.closest('[data-app-frame], [class*="_appFrame"]')
       ?? document.querySelector('[data-app-frame], [class*="_appFrame"]')
     const resizeTargets = Array.from(new Set(
-      [anchor, header, corner, rightbarPanel, rightbarCol, appFrame].filter((el): el is Element => Boolean(el)),
+      [anchor, placement === 'center' ? panelRef.current : null, header, corner, rightbarPanel, rightbarCol, appFrame].filter((el): el is Element => Boolean(el)),
     ))
     let resizeObserver: ResizeObserver | undefined
     if (typeof ResizeObserver === 'function' && resizeTargets.length > 0) {
@@ -201,7 +213,7 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
       for (const target of transitionTargets) target.removeEventListener('transitionend', updatePosition)
       viewport?.removeEventListener('resize', updatePosition)
     }
-  }, [anchorRef, anchorRef.current, updatePosition])
+  }, [anchorRef, anchorRef.current, isMain, panelRef, placement, updatePosition])
 
   return {
     style,

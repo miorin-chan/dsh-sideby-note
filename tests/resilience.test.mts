@@ -204,6 +204,16 @@ test('存储读不到时按空继续且不丢输入', async t => {
       })
     },
   })
+  // Even when localStorage is denied, toggling the detail-page switch works in memory.
+  const configEntry = app.registered.find(entry => entry.meta.name === 'plugins.bundle.config')
+  const settingsHost = app.document.createElement('div')
+  app.document.body.appendChild(settingsHost)
+  const settingsRoot = app.ReactDOMClient.createRoot(settingsHost)
+  await app.act(async () => {
+    settingsRoot.render(app.React.createElement(configEntry.component, { view: 'page' }))
+  })
+  await app.act(async () => { settingsHost.querySelector('[role="switch"]').click() })
+  await app.render()
   await app.open()
 
   assert.equal(rowsOf(app.popover).length, 0, 'an unreadable store renders an empty list')
@@ -219,6 +229,7 @@ test('存储读不到时按空继续且不丢输入', async t => {
   assert.equal(rowsOf(app.popover).length, 0, 'no phantom note is rendered')
   assert.match(app.popover.querySelector('.dsh-an-popFoot').textContent, /本地存储不可用/,
     'the panel says storage is unavailable')
+  await app.act(async () => { settingsRoot.unmount() })
   await app.dispose()
 })
 
@@ -649,5 +660,318 @@ test('录入框在目录加载中与无标题工作区始终只显示单句占�
   assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
   assert.equal(input().placeholder, '关于实验室...')
 
+  await app.dispose()
+})
+
+test('顶部入口按钮默认隐藏，可在插件详情页实时切换并迁移已开浮窗', async t => {
+  const app = await bootBundle(t, { defaultHeaderEntry: true })
+  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null, 'header entry is hidden by default')
+
+  const configEntry = app.registered.find(entry => entry.meta.name === 'plugins.bundle.config')
+  assert.ok(configEntry, 'registers plugins.bundle.config')
+  assert.equal(configEntry.meta.key, '@miorin/dsh-sideby-note')
+
+  const host = app.document.createElement('div')
+  app.document.body.appendChild(host)
+  const settingsRoot = app.ReactDOMClient.createRoot(host)
+
+  // Summary view renders nothing.
+  await app.act(async () => {
+    settingsRoot.render(app.React.createElement(configEntry.component, { view: 'summary' }))
+  })
+  assert.equal(host.textContent, '')
+
+  // Page view renders KnobsPanel with the switch enabled (hidden) by default.
+  await app.act(async () => {
+    settingsRoot.render(app.React.createElement(configEntry.component, { view: 'page' }))
+  })
+  const toggle = () => host.querySelector('[role="switch"]')
+  assert.ok(toggle(), 'settings page renders a switch')
+  assert.equal(toggle().getAttribute('aria-checked'), 'true')
+  assert.match(host.textContent, /隐藏顶部入口按钮/)
+
+  // Turning off hiding persists false and mounts the header entry button immediately.
+  await app.act(async () => { toggle().click() })
+  assert.equal(toggle().getAttribute('aria-checked'), 'false')
+  assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'false')
+  const headerButton = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
+  assert.ok(headerButton, 'header entry mounts when hiding is disabled')
+
+  // Opening via the header button anchors right; re-enabling hiding unmounts the
+  // button and transitions the open popover cleanly to centered placement.
+  await app.act(async () => { headerButton.click() })
+  const popover = app.document.querySelector('.dsh-an-popover')
+  assert.ok(popover)
+  assert.equal(popover.getAttribute('data-placement'), 'right')
+
+  await app.act(async () => { toggle().click() })
+  assert.equal(toggle().getAttribute('aria-checked'), 'true')
+  assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'true')
+  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
+  assert.equal(app.document.querySelector('.dsh-an-popover')?.getAttribute('data-placement'), 'center')
+
+  await app.act(async () => { settingsRoot.unmount() })
+  await app.dispose()
+})
+
+test('隐藏顶部入口后按快捷键在屏幕中心开关浮窗，支持对称缩放、填入与焦点恢复', async t => {
+  let command
+  let activePanelId = null
+  const panelListeners = new Set()
+  const layout = {
+    panelInfo: {
+      getSnapshot: () => ({ activePanelId }),
+      subscribe: listener => {
+        panelListeners.add(listener)
+        return () => { panelListeners.delete(listener) }
+      },
+    },
+  }
+  const shortcuts = {
+    config: { getSnapshot: () => ({ status: 'ready' }) },
+    catalog: { getSnapshot: () => [], subscribe: () => () => {} },
+    register: value => {
+      command = value
+      return () => { command = undefined }
+    },
+  }
+
+  const app = await bootBundle(t, { defaultHeaderEntry: true, shortcuts, services: { layout } })
+  Object.defineProperty(app.window, 'innerWidth', { value: 1200, configurable: true })
+  Object.defineProperty(app.window, 'innerHeight', { value: 800, configurable: true })
+  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
+
+  // Rejection cases: modal active or currently on the Sideby Note global panel.
+  assert.equal(command.resolve({ region: 'editable', target: null, modal: 'settings' }).status, 'pass')
+  activePanelId = 'dsh-sideby-note'
+  assert.equal(command.resolve({ region: 'editable', target: null, modal: null }).status, 'pass')
+  activePanelId = null
+
+  // Focus the conversation composer before pressing the shortcut.
+  const chatInput = app.document.querySelector('[data-composer-input]')
+  chatInput.focus()
+  assert.equal(app.document.activeElement, chatInput)
+
+  const openRes = command.resolve({ region: 'editable', target: null, modal: null })
+  assert.equal(openRes.status, 'handled')
+  await app.act(async () => openRes.run())
+
+  const popover = app.document.querySelector('.dsh-an-popover')
+  assert.ok(popover, 'shortcut opens a floating popover while header button is hidden')
+  assert.equal(popover.getAttribute('data-placement'), 'center')
+  assert.equal(popover.style.left, `${Math.round((1200 - 360) / 2)}px`)
+  assert.equal(popover.style.right, 'auto')
+
+  // Symmetrical drag resize via the bottom-left handle keeps the floating window centered.
+  const handle = popover.querySelector('.dsh-an-resizeHandle')
+  assert.ok(handle)
+  await app.act(async () => {
+    handle.dispatchEvent(new app.window.MouseEvent('pointerdown', { button: 0, clientX: 420, clientY: 500, bubbles: true }))
+    app.window.dispatchEvent(new app.window.MouseEvent('pointermove', { clientX: 380, clientY: 540, bubbles: true }))
+    app.window.dispatchEvent(new app.window.MouseEvent('pointerup', { bubbles: true }))
+  })
+  assert.equal(popover.style.width, '440px')
+  assert.equal(popover.style.left, `${Math.round((1200 - 440) / 2)}px`)
+
+  // Adding a note and clicking Insert writes into the active conversation composer.
+  const noteInput = popover.querySelector('.dsh-an-input')
+  await typeInto(app, noteInput, '居中浮窗记一条')
+  await app.act(async () => {
+    popover.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  const insertBtn = popover.querySelector('.dsh-an-insert')
+  assert.ok(insertBtn)
+  await app.act(async () => { insertBtn.click() })
+  assert.equal(chatInput.value, '居中浮窗记一条')
+
+  // Pressing the shortcut again closes the centered floating window and restores focus.
+  noteInput.focus()
+  const closeRes = command.resolve({ region: 'editable', target: null, modal: null })
+  assert.equal(closeRes.status, 'handled')
+  await app.act(async () => closeRes.run())
+  assert.equal(app.document.querySelector('.dsh-an-popover'), null)
+  assert.equal(app.document.activeElement, chatInput)
+
+  // Re-opening and dismissing via Escape also restores focus to the conversation input.
+  await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
+  const reopened = app.document.querySelector('.dsh-an-popover')
+  assert.ok(reopened)
+  const reopenedInput = reopened.querySelector('.dsh-an-input')
+  reopenedInput.focus()
+  await app.act(async () => {
+    reopenedInput.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
+  assert.equal(app.document.activeElement, chatInput)
+
+  await app.dispose()
+})
+
+test('左侧栏全局面板入口、行尾待续计数与主列全局页面协同工作', async t => {
+  let command
+  const openedWorkspaces = []
+  const openedSessions = []
+  const workspacesSnapshot = {
+    phase: 'ready',
+    state: 'idle',
+    items: [
+      { workspaceId: 'ws-a', path: '/a', title: 'Alpha', sessionIds: ['session-1'], createdAt: '', updatedAt: '' },
+      { workspaceId: 'ws-b', path: '/b', title: 'Beta', sessionIds: ['session-b'], createdAt: '', updatedAt: '' },
+    ],
+  }
+  const sessionsSnapshot = {
+    phase: 'ready',
+    byId: {
+      'session-1': { id: 'session-1', displayTitle: '当前会话 Alpha', blank: false },
+      'session-b': { id: 'session-b', displayTitle: '目标会话 Beta', blank: false },
+    },
+  }
+  const useWorkspaces = selector => selector(workspacesSnapshot)
+  const useSessions = selector => selector(sessionsSnapshot)
+  const services = {
+    uiWorkspace: {
+      openWorkspace: async id => { openedWorkspaces.push(id) },
+      openSession: id => { openedSessions.push(id) },
+    },
+    sessions: {
+      list: { getSnapshot: () => sessionsSnapshot, subscribe: () => () => {} },
+    },
+  }
+  const shortcuts = {
+    config: { getSnapshot: () => ({ status: 'ready' }) },
+    catalog: { getSnapshot: () => [], subscribe: () => () => {} },
+    register: value => {
+      command = value
+      return () => { command = undefined }
+    },
+  }
+
+  const app = await bootBundle(t, {
+    defaultHeaderEntry: true,
+    shortcuts,
+    services,
+    prepare: window => {
+      window.localStorage.setItem('dsh.aside-note.workspaces', JSON.stringify({
+        version: 1,
+        workspaces: {
+          'ws-a': {
+            workspaceId: 'ws-a',
+            updatedAt: 20,
+            items: [
+              { id: 'n1', text: '绑定在当前会话的便笺', done: false, createdAt: 20, updatedAt: 20, linkedSessionId: 'session-1' },
+              { id: 'n2', text: '工作区 Alpha 第二条', done: false, createdAt: 10, updatedAt: 10 },
+            ],
+          },
+          'ws-b': {
+            workspaceId: 'ws-b',
+            updatedAt: 15,
+            items: [
+              { id: 'nb', text: '工作区 Beta 便笺', done: false, createdAt: 15, updatedAt: 15, linkedSessionId: 'session-b' },
+            ],
+          },
+        },
+      }))
+    },
+  })
+
+  // 1. Verify sidebar.panellist entry and direct SVG icon.
+  const navEntry = app.registered.find(entry => entry.meta.name === 'sidebar.panellist')
+  const trailingEntry = app.registered.find(entry => entry.meta.name === 'sidebar.panellist.trailing')
+  const mainEntry = app.registered.find(entry => entry.meta.name === 'main')
+  assert.ok(navEntry && trailingEntry && mainEntry)
+  assert.equal(navEntry.meta.id, 'dsh-sideby-note')
+  assert.equal(navEntry.meta.order, 15)
+  assert.equal(navEntry.meta.label(), '边记部')
+  assert.equal(mainEntry.meta.key, 'dsh-sideby-note')
+
+  const sidebarHost = app.document.createElement('div')
+  app.document.body.appendChild(sidebarHost)
+  const sidebarRoot = app.ReactDOMClient.createRoot(sidebarHost)
+  await app.act(async () => {
+    sidebarRoot.render(app.React.createElement(app.React.Fragment, null,
+      app.React.createElement('div', { id: 'icon-16' }, app.React.createElement(navEntry.component, { size: 16, active: false })),
+      app.React.createElement('div', { id: 'icon-18' }, app.React.createElement(navEntry.component, { size: 18, active: true })),
+      app.React.createElement('div', { id: 'trail-wide' }, app.React.createElement(trailingEntry.component, { wide: true, active: false })),
+      app.React.createElement('div', { id: 'trail-rail' }, app.React.createElement(trailingEntry.component, { wide: false, active: false })),
+    ))
+  })
+  assert.equal(sidebarHost.querySelector('#icon-16 > svg')?.getAttribute('width'), '16')
+  assert.equal(sidebarHost.querySelector('#icon-18 > svg')?.getAttribute('width'), '18')
+  assert.equal(sidebarHost.querySelector('#trail-wide > span[aria-hidden="true"]')?.textContent, '3')
+  assert.equal(sidebarHost.querySelector('#trail-wide .dsh-an-srOnly')?.textContent, '3 条待续')
+  assert.equal(sidebarHost.querySelector('#trail-rail')?.textContent, '')
+
+  // 2. Open a floating popover first, then mount the main Global Panel and verify it closes the floating popover.
+  await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
+  assert.ok(app.document.querySelector('.dsh-an-popover'))
+
+  const mainHost = app.document.createElement('div')
+  app.document.body.appendChild(mainHost)
+  const mainRoot = app.ReactDOMClient.createRoot(mainHost)
+  await app.act(async () => {
+    mainRoot.render(app.React.createElement(mainEntry.component, { useWorkspaces, useSessions }))
+  })
+  assert.equal(app.document.querySelector('.dsh-an-popover'), null, 'mounting Global Panel closes floating popover')
+  const stage = mainHost.querySelector('.dsh-an-mainStage')
+  assert.ok(stage, 'renders global panel stage')
+  assert.equal(stage.querySelector('h1.dsh-an-mainTitle')?.textContent, '边记部')
+  assert.equal(stage.querySelector('.dsh-an-popClose'), null, 'global panel has no close button')
+  assert.equal(stage.querySelector('.dsh-an-resizeHandle'), null, 'global panel has no floating resize handle')
+
+  // Escape does not dismiss the Global Panel.
+  const mainInputForEscape = stage.querySelector('.dsh-an-input')
+  mainInputForEscape.focus()
+  await app.act(async () => {
+    mainInputForEscape.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  assert.equal(Boolean(mainHost.querySelector('.dsh-an-mainStage')), true)
+
+  // Direct Insert is disabled with a clear hint, while manual keyboard reorder still works.
+  const rows = [...stage.querySelectorAll('.dsh-an-row')]
+  assert.equal(rows.length, 3)
+  for (const row of rows) {
+    assert.equal(row.querySelector('.dsh-an-insert')?.getAttribute('aria-disabled'), 'true')
+  }
+  const secondInsert = rows.find(row => row.textContent.includes('工作区 Alpha 第二条')).querySelector('.dsh-an-insert')
+  assert.match(secondInsert.getAttribute('aria-description') ?? '', /请先打开会话再填入便笺/)
+
+  // Clicking a session link for activeSessionId ('session-1') still navigates back to that conversation.
+  const sessionJumpButtons = [...stage.querySelectorAll('.dsh-an-sessionJump')]
+  assert.equal(sessionJumpButtons.length, 2, 'every linked session is clickable on the Global Panel')
+  await app.act(async () => { sessionJumpButtons[0].click() })
+  assert.deepEqual(openedSessions, ['session-1'])
+
+  // Clicking a workspace jump opens that workspace.
+  const wsJump = [...stage.querySelectorAll('.dsh-an-workspaceJump')].find(btn => btn.textContent.includes('Beta'))
+  assert.ok(wsJump)
+  await app.act(async () => { wsJump.click() })
+  assert.deepEqual(openedWorkspaces, ['ws-b'])
+
+  // Typing in the Global Panel persists drafts under ws:sideby-note:unassigned and updates trailing count on submit.
+  const mainInput = stage.querySelector('.dsh-an-input')
+  await typeInto(app, mainInput, '全局面板新草稿')
+  const savedDrafts = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.drafts'))
+  assert.equal(savedDrafts.sessions['ws:sideby-note:unassigned'].add, '全局面板新草稿')
+
+  await app.act(async () => {
+    stage.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  assert.equal(sidebarHost.querySelector('#trail-wide > span[aria-hidden="true"]')?.textContent, '4')
+
+  // Recalling a workspace note preserves its original workspace on re-submit.
+  const alphaRow = [...stage.querySelectorAll('.dsh-an-row')].find(row => row.textContent.includes('工作区 Alpha 第二条'))
+  const recallBtn = alphaRow.querySelector('button[aria-label="退回"]')
+  await app.act(async () => { recallBtn.click() })
+  assert.equal(stage.querySelector('.dsh-an-input').value, '工作区 Alpha 第二条')
+  await app.act(async () => {
+    stage.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces
+  assert.ok(storedWorkspaces['ws-a'].items.some(item => item.text === '工作区 Alpha 第二条'))
+
+  await app.act(async () => {
+    mainRoot.unmount()
+    sidebarRoot.unmount()
+  })
   await app.dispose()
 })

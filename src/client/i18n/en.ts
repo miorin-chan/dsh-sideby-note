@@ -142,5 +142,9 @@ export const en: Record<MessageKey, string> = {
   "voice.failed": "Transcription failed; the recording is kept",
   "voice.tooLarge": "Recording exceeds 2 minutes; shorten it",
   "voice.copyFailed": "Copy failed; try again",
-  "voice.close": "Dismiss"
+  "voice.close": "Dismiss",
+  "knobs.heading": "Entry & display",
+  "knobs.hideHeaderEntry": "Hide top entry button",
+  "knobs.hideHeaderEntryHint": "Hide the Sideby Note button in the conversation header; pressing the shortcut opens a centered floating window instead",
+  "item.insertNeedSession": "Open a conversation to insert this note"
 }

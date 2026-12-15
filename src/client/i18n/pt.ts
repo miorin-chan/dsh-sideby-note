@@ -142,5 +142,9 @@ export const pt: Record<MessageKey, string> = {
   "voice.failed": "A transcrição falhou; a gravação foi mantida",
   "voice.tooLarge": "A gravação passa de 2 minutos; encurte-a",
   "voice.copyFailed": "Falha ao copiar; tente novamente",
-  "voice.close": "Fechar aviso"
+  "voice.close": "Fechar aviso",
+  "knobs.heading": "Entrada e exibição",
+  "knobs.hideHeaderEntry": "Ocultar botão superior",
+  "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa; ao pressionar o atalho, abre uma janela flutuante no centro da tela",
+  "item.insertNeedSession": "Abra uma conversa para inserir esta nota"
 }

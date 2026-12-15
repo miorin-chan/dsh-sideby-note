@@ -142,5 +142,9 @@ export const fr: Record<MessageKey, string> = {
   "voice.failed": "Échec de la transcription ; l’enregistrement est conservé",
   "voice.tooLarge": "L’enregistrement dépasse 2 minutes ; raccourcissez-le",
   "voice.copyFailed": "Échec de la copie ; réessayez",
-  "voice.close": "Fermer l’avis"
+  "voice.close": "Fermer l’avis",
+  "knobs.heading": "Entrée et affichage",
+  "knobs.hideHeaderEntry": "Masquer le bouton supérieur",
+  "knobs.hideHeaderEntryHint": "Masque le bouton en haut à droite de la conversation ; le raccourci ouvre alors une fenêtre flottante au centre de l’écran",
+  "item.insertNeedSession": "Ouvrez une conversation pour insérer cette note"
 }

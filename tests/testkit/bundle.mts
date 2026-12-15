@@ -39,6 +39,9 @@ export async function bootBundle(t, options = {}) {
     width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
     toJSON: () => ({}),
   })
+  if (options.defaultHeaderEntry !== true) {
+    window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
+  }
   if (options.prepare) await options.prepare(window)
   window.fetch = options.fetch ?? (async () => json(404, {}))
 
@@ -148,7 +151,9 @@ export async function bootBundle(t, options = {}) {
     window,
     document: window.document,
     React,
+    ReactDOMClient,
     act,
+    registered,
     get button() { return button },
     open,
     render,

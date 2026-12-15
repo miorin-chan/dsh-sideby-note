@@ -1,5 +1,7 @@
 /** Panel geometry, list scope and section state. */
 import {
+  HIDE_HEADER_ENTRY_DEFAULT,
+  HIDE_HEADER_ENTRY_KEY,
   PANEL_DEFAULT_WIDTH,
   PANEL_HEIGHT_KEY,
   PANEL_MAX_WIDTH,
@@ -137,5 +139,68 @@ export function writeSectionOrders(patch: Partial<SectionOrders>) {
     storage()?.setItem(SECTION_ORDER_KEY, JSON.stringify({ ...readSectionOrders(), ...patch }))
   } catch {
     /* storage is best effort */
+  }
+}
+
+/** Whether the conversation top-right entry button is hidden; hidden by default. */
+export function readHideHeaderEntry(): boolean {
+  try {
+    const raw = storage()?.getItem(HIDE_HEADER_ENTRY_KEY)
+    if (raw === 'false') return false
+    if (raw === 'true') return true
+  } catch {
+    /* fall through */
+  }
+  return HIDE_HEADER_ENTRY_DEFAULT
+}
+
+export function writeHideHeaderEntry(hidden: boolean): void {
+  try {
+    storage()?.setItem(HIDE_HEADER_ENTRY_KEY, hidden ? 'true' : 'false')
+  } catch {
+    /* storage is best effort */
+  }
+}
+
+export interface HeaderEntryPreference {
+  getSnapshot: () => boolean
+  subscribe: (listener: () => void) => () => void
+  setHidden: (hidden: boolean) => void
+  attachStorage: () => () => void
+}
+
+/** Reactive browser preference for hiding the conversation header entry button. */
+export function createHeaderEntryPreference(): HeaderEntryPreference {
+  let hidden = readHideHeaderEntry()
+  const listeners = new Set<() => void>()
+  const emit = () => {
+    for (const listener of [...listeners]) listener()
+  }
+  const setHidden = (next: boolean) => {
+    const normalized = Boolean(next)
+    writeHideHeaderEntry(normalized)
+    if (hidden === normalized) return
+    hidden = normalized
+    emit()
+  }
+  const attachStorage = () => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== HIDE_HEADER_ENTRY_KEY && event.key !== null) return
+      const next = readHideHeaderEntry()
+      if (next === hidden) return
+      hidden = next
+      emit()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => { window.removeEventListener('storage', onStorage) }
+  }
+  return {
+    getSnapshot: () => hidden,
+    subscribe: listener => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    setHidden,
+    attachStorage,
   }
 }

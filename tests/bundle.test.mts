@@ -47,6 +47,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
 
   // Seed a legacy session note and a stale send preference. The note moves to
   // the unassigned list when the session is captured. Enter still submits.
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
   window.localStorage.setItem('dsh.aside-note', JSON.stringify({
     version: 1,
     sessions: { 'session-1': { items: [{ id: 'seed', text: '旧便笺', done: false, createdAt: 1, updatedAt: 1 }] } },
@@ -584,6 +585,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     },
   }))
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')
   const ReactDOMClient = await import('react-dom/client')
@@ -1300,6 +1302,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     },
   }))
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')
   const ReactDOMClient = await import('react-dom/client')
@@ -1543,6 +1546,7 @@ test('handing notes to chat joins them on new lines, without a prefix or list ma
     },
   }))
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')
   const ReactDOMClient = await import('react-dom/client')
@@ -1692,6 +1696,7 @@ test('a damaged note store is set aside before anything overwrites it', async t 
   const BROKEN = '{"version":1,"sessions":{"session-1":{"items":['
   window.localStorage.setItem('dsh.aside-note', BROKEN)
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')
   const ReactDOMClient = await import('react-dom/client')
@@ -1788,6 +1793,7 @@ test('two tabs writing at once keep both sets of notes', async t => {
     workspaces: { [UNASSIGNED]: { workspaceId: UNASSIGNED, updatedAt: 2, items: [note('b', '乙', 2), note('a', '甲', 1)] } },
   }))
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')
   const ReactDOMClient = await import('react-dom/client')
@@ -1907,6 +1913,7 @@ test('note text rules', async t => {
     toJSON: () => ({}),
   })
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')
   const ReactDOMClient = await import('react-dom/client')

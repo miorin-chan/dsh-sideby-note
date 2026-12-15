@@ -142,5 +142,9 @@ export const ja: Record<MessageKey, string> = {
   "voice.failed": "文字起こしに失敗しました。録音は残っています",
   "voice.tooLarge": "録音が 2 分を超えています。短くしてください",
   "voice.copyFailed": "コピーに失敗しました。再試行してください",
-  "voice.close": "通知を閉じる"
+  "voice.close": "通知を閉じる",
+  "knobs.heading": "入り口と表示",
+  "knobs.hideHeaderEntry": "上部の入り口ボタンを隠す",
+  "knobs.hideHeaderEntryHint": "会話右上のボタンを非表示にします。非表示時はショートカットで画面中央にフローティングウィンドウを開きます",
+  "item.insertNeedSession": "このメモを挿入するには会話を開いてください"
 }

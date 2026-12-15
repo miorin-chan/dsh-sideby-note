@@ -19,6 +19,11 @@ export function bindWorkspace(sessionId: string, workspace: NoteWorkspace | null
   workspaces = catalog ?? []
 }
 
+export function syncWorkspaceCatalog(catalog: NoteWorkspace[] | null) {
+  binding = { ...binding, catalogReady: catalog !== null }
+  workspaces = catalog ?? []
+}
+
 export function workspaceForSession(sessionId: string) {
   return binding.sessionId === sessionId ? binding.workspace : null
 }
@@ -40,6 +45,6 @@ export function bindableSessionId(sessionId: string): string | undefined {
 }
 
 export function draftKeyForSession(sessionId: string) {
-  const workspace = workspaceForSession(sessionId)
-  return workspace ? `ws:${workspace.workspaceId}` : sessionId
+  const workspace = sessionId ? workspaceForSession(sessionId) : null
+  return workspace ? `ws:${workspace.workspaceId}` : (sessionId || `ws:${UNASSIGNED_WORKSPACE}`)
 }

@@ -209,6 +209,7 @@ export type NoteJump = Pick<WorkspaceNote, 'workspaceId' | 'noteId'> & {
 
 interface MemoPopoverProps {
   sessionId: string
+  surface?: 'popover' | 'main'
   noteToReveal?: NoteJump
   getComposerInput: ComposerInputForSession
   renderFactorySlot?: RenderFactorySlot
@@ -217,10 +218,10 @@ interface MemoPopoverProps {
   locale?: LocaleLike
   getLocaleId?: () => string
   localeId?: string
-  anchorRef: React.RefObject<HTMLButtonElement>
+  anchorRef: React.RefObject<HTMLButtonElement | null>
   placement: string
   focusComposerOnMount: boolean
-  onClose: (restoreFocus?: boolean) => void
+  onClose?: (restoreFocus?: boolean) => void
   onOpenWorkspace?: (note: NoteJump) => void
   onOpenSession: (sessionId: string, note: NoteJump) => void
   getActiveSessionId: () => string
@@ -230,6 +231,7 @@ interface MemoPopoverProps {
 }
 
 export function MemoPopover(props: MemoPopoverProps) {
+  const isMainSurface = props.surface === 'main'
   const say = props.say
   const localeService = props.locale
   // Re-render the open panel on language changes independently of the frame seat.
@@ -315,13 +317,13 @@ export function MemoPopover(props: MemoPopoverProps) {
   const canUpload = storeMode === 'host'
   const composerRef = React.useRef<MemoComposerHandle>(null)
   const { archive, move, takeBack, setNoteBinding } = useNoteActions({ commit, moveNote, report })
-  const panelRef = React.useRef<HTMLDivElement>(null)
+  const panelRef = React.useRef<HTMLElement>(null)
   const {
     style,
     resetPanelSize,
     startPanelResize,
     onPanelResizeKeyDown,
-  } = usePanelGeometry(props.anchorRef, props.placement, panelRef)
+  } = usePanelGeometry(props.anchorRef, isMainSurface ? 'main' : props.placement, panelRef)
 
   const [orders, setOrders] = React.useState(readSectionOrders)
   const chooseOrder = (patch: Partial<SectionOrders>) => {
@@ -561,6 +563,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       item,
       archived: item.done === true,
       insertPending: insertingKeys.has(noteKey(item)),
+      insertBlockedHint: isMainSurface ? say('item.insertNeedSession') : undefined,
       retryArchive: hasArchiveRetry(noteContentKey(item)),
       sessionLink,
       bindingAction,
@@ -586,53 +589,16 @@ export function MemoPopover(props: MemoPopoverProps) {
     })
   }
 
-  const content = h(
-    'div',
-    {
-      ref: panelRef,
-      className: 'dsh-an-popover',
-      style,
-      role: 'dialog',
-      'aria-label': say('popover.title'),
-    },
-    props.placement === 'right'
-      ? h('div', {
-          className: 'dsh-an-resizeHandle',
-          role: 'separator',
-          'aria-label': say('resize.panel'),
-          'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown Home',
-          tabIndex: 0,
-          title: say('resize.hint'),
-          onPointerDown: startPanelResize,
-          onDoubleClick: resetPanelSize,
-          onKeyDown: onPanelResizeKeyDown,
-        },
-          h('svg', {
-            className: 'dsh-an-resizeCorner',
-            viewBox: '0 0 28 28',
-            width: 28,
-            height: 28,
-            fill: 'none',
-            'aria-hidden': 'true',
-          },
-            h('path', {
-              d: 'M 6.27 7.49 C 7.24 16.62 11.38 20.76 20.51 21.73',
-              stroke: 'currentColor',
-              strokeWidth: 3,
-              strokeLinecap: 'round',
-              vectorEffect: 'non-scaling-stroke',
-            }),
-          ),
-        )
-      : null,
+  const bodyChildren = [
     h(PanelHead, {
       say,
+      surface: isMainSurface ? 'main' : 'popover',
       globalOpenCount,
       workspaceOpenCount,
       workspaceName: workspace ? workspace.title || say('scope.workspace') : null,
       workspacePending: !workspace && !catalogReady,
       countStatus,
-      onClose: props.onClose,
+      onClose: isMainSurface ? undefined : props.onClose,
       scopeMode: effectiveMode,
       onScopeChange: chooseScope,
     }),
@@ -711,6 +677,63 @@ export function MemoPopover(props: MemoPopoverProps) {
       confirmClearDone,
     }),
     h(PanelFooter, { say, mode: connectionError ? 'error' : storeMode, syncError }),
+  ]
+
+  if (isMainSurface) {
+    return h(
+      'section',
+      {
+        ref: panelRef as React.RefObject<HTMLElement>,
+        className: 'dsh-an-mainStage',
+        'aria-label': say('popover.title'),
+        'data-dsh-sideby-note-main': '',
+      },
+      h('div', { className: 'dsh-an-mainColumn' }, ...bodyChildren),
+    )
+  }
+
+  const showResizeHandle = props.placement === 'right' || props.placement === 'center'
+  const content = h(
+    'div',
+    {
+      ref: panelRef as React.RefObject<HTMLDivElement>,
+      className: 'dsh-an-popover',
+      style,
+      role: 'dialog',
+      'aria-label': say('popover.title'),
+      'data-placement': props.placement,
+    },
+    showResizeHandle
+      ? h('div', {
+          className: 'dsh-an-resizeHandle',
+          role: 'separator',
+          'aria-label': say('resize.panel'),
+          'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown Home',
+          tabIndex: 0,
+          title: say('resize.hint'),
+          onPointerDown: startPanelResize,
+          onDoubleClick: resetPanelSize,
+          onKeyDown: onPanelResizeKeyDown,
+        },
+          h('svg', {
+            className: 'dsh-an-resizeCorner',
+            viewBox: '0 0 28 28',
+            width: 28,
+            height: 28,
+            fill: 'none',
+            'aria-hidden': 'true',
+          },
+            h('path', {
+              d: 'M 6.27 7.49 C 7.24 16.62 11.38 20.76 20.51 21.73',
+              stroke: 'currentColor',
+              strokeWidth: 3,
+              strokeLinecap: 'round',
+              vectorEffect: 'non-scaling-stroke',
+            }),
+          ),
+        )
+      : null,
+    ...bodyChildren,
   )
 
   return content

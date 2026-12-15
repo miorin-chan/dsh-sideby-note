@@ -13,6 +13,7 @@ interface TodoRowProps {
   item: WorkspaceNote
   archived: boolean
   insertPending: boolean
+  insertBlockedHint?: string
   retryArchive: boolean
   workspaceName?: string
   isCurrentWorkspace: boolean
@@ -38,7 +39,7 @@ interface TodoRowProps {
 
 export function TodoRow(props: TodoRowProps) {
   const {
-    item, archived, insertPending, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
+    item, archived, insertPending, insertBlockedHint, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
     sessionLink, bindingAction, rowRef, highlighted,
     say, renderFactorySlot, localeId, onToast, onInsert, onRecall, dragProps, onReorderKey,
   } = props
@@ -46,8 +47,9 @@ export function TodoRow(props: TodoRowProps) {
   const hasText = Boolean(item.text)
   const insertLabel = say(retryArchive ? 'item.retryArchive' : 'item.insert')
   const linkedElsewhere = Boolean(sessionLink && !sessionLink.current)
-  const insertDisabled = insertPending || linkedElsewhere
-  const insertHint = linkedElsewhere ? say('toast.sessionMismatch') : undefined
+  const blockedWithoutSession = Boolean(insertBlockedHint && !linkedElsewhere)
+  const insertDisabled = insertPending || linkedElsewhere || blockedWithoutSession
+  const insertHint = linkedElsewhere ? say('toast.sessionMismatch') : insertBlockedHint
   const insertDescription = [insertHint, onReorderKey && say('item.reorder')].filter(Boolean).join(' ') || undefined
   const openSessionLabel = sessionLink?.onOpen && !sessionLink.current ? say('session.open') : undefined
   const sessionTitle = sessionLink?.title
