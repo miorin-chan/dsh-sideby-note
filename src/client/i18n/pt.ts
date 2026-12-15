@@ -145,6 +145,10 @@ export const pt: Record<MessageKey, string> = {
   "voice.close": "Fechar aviso",
   "knobs.heading": "Entrada e exibição",
   "knobs.hideHeaderEntry": "Ocultar botão superior",
-  "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa; ao pressionar o atalho, abre uma janela flutuante centralizada na área principal",
+  "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa quando fechado; ainda é possível abrir a janela flutuante pelo atalho ou pelo painel global na barra lateral",
+  "knobs.popoverPlacement": "Posição da janela flutuante",
+  "knobs.popoverPlacementHint": "“Superior direito” exibe também o botão superior enquanto a janela flutuante estiver aberta (mesmo quando oculto); “Centralizada” abre no centro da área principal",
+  "knobs.placementRight": "Superior direito",
+  "knobs.placementCenter": "Centralizada",
   "item.insertNeedSession": "Abra uma conversa para inserir esta nota"
 }

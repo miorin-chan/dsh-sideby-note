@@ -20,6 +20,7 @@ export const PRIMITIVES = PRIMITIVES_NS
 export const Tooltip = typeof PRIMITIVES.Tooltip === 'function' ? PRIMITIVES.Tooltip : null
 export const Toast = typeof PRIMITIVES.Toast === 'function' ? PRIMITIVES.Toast : null
 export const Switch = typeof PRIMITIVES.Switch === 'function' ? PRIMITIVES.Switch : null
+export const SegmentedControl = typeof PRIMITIVES.SegmentedControl === 'function' ? PRIMITIVES.SegmentedControl : null
 export const icon = (name: string): IconComponent | null => {
   const candidate = PRIMITIVE_TABLE[name]
   return typeof candidate === 'function' ? (candidate as IconComponent) : null

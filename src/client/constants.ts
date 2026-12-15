@@ -21,9 +21,12 @@ export const SCOPE_MODE_DEFAULT = 'workspace'
 export const SECTION_STATE_KEY = 'dsh.aside-note.sections'
 export const SECTION_STATE_DEFAULT = { open: true, done: false }
 export const SECTION_ORDER_KEY = 'dsh.aside-note.section-order'
-/** Whether the conversation-header button is hidden (default true; shortcut opens centered). */
+/** Whether the conversation-header button is hidden at rest (default true). */
 export const HIDE_HEADER_ENTRY_KEY = 'dsh.aside-note.hide-header-entry'
 export const HIDE_HEADER_ENTRY_DEFAULT = true
+/** Preferred placement of the floating notes popover: top-right (default) or centered in main. */
+export const POPOVER_PLACEMENT_KEY = 'dsh.aside-note.popover-placement'
+export const POPOVER_PLACEMENT_DEFAULT = 'right'
 /** How long the inline clear-completed confirmation waits before it dismisses itself. */
 export const CLEAR_CONFIRM_MS = 5000
 /** Persisted width of the experimental right-side panel. */

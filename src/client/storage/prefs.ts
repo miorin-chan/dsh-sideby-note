@@ -7,6 +7,8 @@ import {
   PANEL_MAX_WIDTH,
   PANEL_MIN_WIDTH,
   PANEL_WIDTH_KEY,
+  POPOVER_PLACEMENT_DEFAULT,
+  POPOVER_PLACEMENT_KEY,
   SCOPE_MODE_DEFAULT,
   SCOPE_MODE_KEY,
   SECTION_ORDER_KEY,
@@ -201,6 +203,73 @@ export function createHeaderEntryPreference(): HeaderEntryPreference {
       return () => { listeners.delete(listener) }
     },
     setHidden,
+    attachStorage,
+  }
+}
+
+export type PopoverPlacement = 'right' | 'center'
+
+/** Normalize external/stored floating window placement values; invalid values fall back to default. */
+export function normalizePopoverPlacement(value: unknown): PopoverPlacement {
+  return value === 'center' ? 'center' : POPOVER_PLACEMENT_DEFAULT
+}
+
+/** Preferred floating window placement; defaults to top-right ('right'). */
+export function readPopoverPlacement(): PopoverPlacement {
+  try {
+    return normalizePopoverPlacement(storage()?.getItem(POPOVER_PLACEMENT_KEY))
+  } catch {
+    return POPOVER_PLACEMENT_DEFAULT
+  }
+}
+
+export function writePopoverPlacement(placement: PopoverPlacement): void {
+  try {
+    storage()?.setItem(POPOVER_PLACEMENT_KEY, normalizePopoverPlacement(placement))
+  } catch {
+    /* storage is best effort */
+  }
+}
+
+export interface PopoverPlacementPreference {
+  getSnapshot: () => PopoverPlacement
+  subscribe: (listener: () => void) => () => void
+  setPlacement: (placement: PopoverPlacement) => void
+  attachStorage: () => () => void
+}
+
+/** Reactive browser preference for the floating window display position. */
+export function createPopoverPlacementPreference(): PopoverPlacementPreference {
+  let placement: PopoverPlacement = readPopoverPlacement()
+  const listeners = new Set<() => void>()
+  const emit = () => {
+    for (const listener of [...listeners]) listener()
+  }
+  const setPlacement = (next: PopoverPlacement) => {
+    const normalized = normalizePopoverPlacement(next)
+    writePopoverPlacement(normalized)
+    if (placement === normalized) return
+    placement = normalized
+    emit()
+  }
+  const attachStorage = () => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== POPOVER_PLACEMENT_KEY && event.key !== null) return
+      const next = readPopoverPlacement()
+      if (next === placement) return
+      placement = next
+      emit()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => { window.removeEventListener('storage', onStorage) }
+  }
+  return {
+    getSnapshot: () => placement,
+    subscribe: listener => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    setPlacement,
     attachStorage,
   }
 }

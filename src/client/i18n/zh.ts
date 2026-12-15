@@ -143,7 +143,11 @@ export const zh = {
   "voice.close": "关闭提示",
   "knobs.heading": "入口与显示",
   "knobs.hideHeaderEntry": "隐藏顶部入口按钮",
-  "knobs.hideHeaderEntryHint": "隐藏会话右上角的边记部按钮；隐藏后按快捷键将在主区域中央打开浮窗",
+  "knobs.hideHeaderEntryHint": "平时隐藏会话右上角的边记部按钮；仍可通过快捷键打开浮窗，或从左侧全局面板进入",
+  "knobs.popoverPlacement": "浮窗显示位置",
+  "knobs.popoverPlacementHint": "设为右上角时，浮窗出现期间会同时显示右上角入口按钮（即使平时已隐藏）；设为居中时在主区域中央打开",
+  "knobs.placementRight": "右上角",
+  "knobs.placementCenter": "居中",
   "item.insertNeedSession": "请先打开会话再填入便笺"
 } as const
 

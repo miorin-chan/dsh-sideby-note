@@ -145,6 +145,10 @@ export const es: Record<MessageKey, string> = {
   "voice.close": "Cerrar aviso",
   "knobs.heading": "Entrada y visualización",
   "knobs.hideHeaderEntry": "Ocultar botón superior",
-  "knobs.hideHeaderEntryHint": "Oculta el botón en el encabezado de la conversación; al pulsar el atajo se abrirá una ventana flotante centrada en el área principal",
+  "knobs.hideHeaderEntryHint": "Oculta el botón superior de la conversación en reposo; aún puedes abrir la ventana flotante con el atajo o usar el panel global lateral",
+  "knobs.popoverPlacement": "Posición de la ventana flotante",
+  "knobs.popoverPlacementHint": "«Superior derecha» muestra también el botón superior mientras la ventana flotante está abierta (aunque esté oculto en reposo); «Centrada» la abre en el centro del área principal",
+  "knobs.placementRight": "Superior derecha",
+  "knobs.placementCenter": "Centrada",
   "item.insertNeedSession": "Abre una conversación para insertar esta nota"
 }

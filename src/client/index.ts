@@ -38,7 +38,7 @@ import {
   TODO_LISTENERS,
   notifyTodoChange,
 } from './storage/events'
-import { createHeaderEntryPreference } from './storage/prefs'
+import { createHeaderEntryPreference, createPopoverPlacementPreference } from './storage/prefs'
 import { requestHostRefresh, storageMode } from './storage/state'
 import { migrateWorkspaceNotes, readVisibleNotes } from './storage/workspace'
 import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
@@ -155,6 +155,7 @@ export function apply(ctx: Context): void {
 
   const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
   const hideHeaderPref = createHeaderEntryPreference()
+  const popoverPlacementPref = createPopoverPlacementPreference()
   let panelSequence = 0
   let activePopover: {
     id: number
@@ -235,40 +236,60 @@ export function apply(ctx: Context): void {
   const closeMemoPopover = (restoreFocus = true) => {
     const current = activePopover
     if (!current) return
-    const hadFocus = restoreFocus && current.containerRef.current?.contains(document.activeElement)
+    const hideHeader = hideHeaderPref.getSnapshot()
+    const activeEl = document.activeElement
+    const hadFocus = restoreFocus && Boolean(
+      current.containerRef.current?.contains(activeEl)
+      || (hideHeader && current.anchorRef.current !== null && activeEl === current.anchorRef.current),
+    )
     updatePanel(null)
     const anchor = current.anchorRef.current
     if (hadFocus) {
-      if (anchor?.isConnected) anchor.focus({ preventScroll: true })
+      if (!hideHeader && anchor?.isConnected) anchor.focus({ preventScroll: true })
       else if (current.returnFocus?.isConnected) current.returnFocus.focus({ preventScroll: true })
     }
     refreshHeaderEntry()
   }
 
   ctx.effect(() => {
-    const detachStorage = hideHeaderPref.attachStorage()
-    const unsubscribe = hideHeaderPref.subscribe(() => {
-      const hide = hideHeaderPref.getSnapshot()
-      if (hide && activePopover?.placement === 'right') {
-        updatePanel({ ...activePopover, placement: 'center', anchorRef: { current: null } })
-      } else if (!hide && activePopover?.placement === 'center' && readActivePanelId() === null) {
-        const button = headerEntry.buttonForSession()
-        if (button) {
+    const detachHideStorage = hideHeaderPref.attachStorage()
+    const detachPlacementStorage = popoverPlacementPref.attachStorage()
+    const unsubscribeHide = hideHeaderPref.subscribe(() => {
+      if (hideHeaderPref.getSnapshot() && activePopover?.placement === 'center' && activePopover.anchorRef.current !== null) {
+        updatePanel({ ...activePopover, anchorRef: { current: null } })
+      }
+      refreshHeaderEntry()
+    })
+    const unsubscribePlacement = popoverPlacementPref.subscribe(() => {
+      const nextPlacement = popoverPlacementPref.getSnapshot()
+      if (activePopover && activePopover.placement !== nextPlacement) {
+        if (nextPlacement === 'right') {
+          const onConversation = readActivePanelId() === null
+          const button = onConversation ? headerEntry.buttonForSession() : null
           updatePanel({
             ...activePopover,
-            sessionId: activePopover.sessionId || activeSessionId,
+            sessionId: activePopover.sessionId || (onConversation ? activeSessionId : ''),
             placement: 'right',
             anchorRef: { current: button },
+          })
+        } else {
+          const keepAnchor = !hideHeaderPref.getSnapshot() ? activePopover.anchorRef.current : null
+          updatePanel({
+            ...activePopover,
+            placement: 'center',
+            anchorRef: { current: keepAnchor },
           })
         }
       }
       refreshHeaderEntry()
     })
     return () => {
-      unsubscribe()
-      detachStorage()
+      unsubscribePlacement()
+      unsubscribeHide()
+      detachPlacementStorage()
+      detachHideStorage()
     }
-  }, 'dsh-sideby-note: header preference')
+  }, 'dsh-sideby-note: header and placement preferences')
 
   ctx.effect(() => {
     const layout = ctx.get('layout') as { panelInfo?: { subscribe?: (listener: () => void) => () => void } } | undefined
@@ -368,7 +389,8 @@ export function apply(ctx: Context): void {
       headerEntry.getRevision,
     )
     const panelId = panel?.id
-    const blankSessionId = !hideHeader && activeSessionId && !headerEntry.hasUtilitiesMount() && !headerEntry.isBlankReady(activeSessionId)
+    const showHeaderEntry = !hideHeader || panel?.placement === 'right'
+    const blankSessionId = showHeaderEntry && activeSessionId && !headerEntry.hasUtilitiesMount() && !headerEntry.isBlankReady(activeSessionId)
       ? activeSessionId
       : ''
     const findCornerHost = () => (typeof document === 'undefined'
@@ -489,14 +511,14 @@ export function apply(ctx: Context): void {
       id: ++panelSequence,
       containerRef: React.createRef(),
       anchorRef: { current: anchor },
-      placement: 'right',
+      placement: popoverPlacementPref.getSnapshot(),
       sessionId,
       focusComposerOnMount: true,
     })
     refreshHeaderEntry()
   }
 
-  const toggleCenteredMemoPopover = () => {
+  const toggleFloatingMemoPopover = () => {
     if (activePopover) {
       closeMemoPopover(true)
       return
@@ -504,16 +526,19 @@ export function apply(ctx: Context): void {
     const returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null
-    const sessionId = readActivePanelId() === null ? activeSessionId : ''
+    const onConversation = readActivePanelId() === null
+    const sessionId = onConversation ? activeSessionId : ''
+    const placement = popoverPlacementPref.getSnapshot()
+    const existingButton = onConversation ? headerEntry.buttonForSession() : null
     if (storageMode() === 'host') requestHostRefresh()
     if (workspaceCatalog) void migrateWorkspaceNotes(workspaceCatalog)
     if (sessionId) prepareMemoSession(sessionId)
     updatePanel({
       id: ++panelSequence,
       containerRef: React.createRef(),
-      anchorRef: { current: null },
+      anchorRef: { current: existingButton },
       returnFocus,
-      placement: 'center',
+      placement,
       sessionId,
       focusComposerOnMount: true,
     })
@@ -535,19 +560,17 @@ export function apply(ctx: Context): void {
     onOpen: openMemoPopover,
     onAnchor: (sessionId, anchor) => {
       const panel = activePopover
-      if (!panel) return
-      if (!hideHeaderPref.getSnapshot() && readActivePanelId() === null && panel.placement === 'center' && (!panel.sessionId || panel.sessionId === sessionId)) {
+      if (!panel || readActivePanelId() !== null) return
+      if (!panel.sessionId || panel.sessionId === sessionId) {
+        const nextSessionId = panel.sessionId || sessionId
+        if (panel.anchorRef.current === anchor && panel.sessionId === nextSessionId) return
         updatePanel({
           ...panel,
-          sessionId: panel.sessionId || sessionId,
-          placement: 'right',
+          sessionId: nextSessionId,
           anchorRef: { current: anchor },
         })
         refreshHeaderEntry()
-        return
       }
-      if (panel.sessionId !== sessionId || panel.anchorRef.current === anchor) return
-      updatePanel({ ...panel, anchorRef: { current: anchor } })
     },
   })
   refreshHeaderEntry = headerEntry.refresh
@@ -585,9 +608,13 @@ export function apply(ctx: Context): void {
         modals: [],
         resolve: ({ modal }) => {
           if (modal !== null) return { status: 'pass' }
-          if (readActivePanelId() === PANEL_ID) return { status: 'pass' }
-          if (hideHeaderPref.getSnapshot()) {
-            return { status: 'handled', run: () => toggleCenteredMemoPopover() }
+          const activeMainPanel = readActivePanelId()
+          if (activeMainPanel === PANEL_ID) return { status: 'pass' }
+          if (activePopover) {
+            return { status: 'handled', run: () => closeMemoPopover(true) }
+          }
+          if (hideHeaderPref.getSnapshot() || activeMainPanel !== null) {
+            return { status: 'handled', run: () => toggleFloatingMemoPopover() }
           }
           const button = headerEntry.buttonForSession()
           if (!button || !button.getClientRects().length) return { status: 'pass' }
@@ -726,7 +753,8 @@ export function apply(ctx: Context): void {
       hideHeaderPref.getSnapshot,
       hideHeaderPref.getSnapshot,
     )
-    if (hideHeader) return null
+    const panel = React.useSyncExternalStore(subscribePanel, readPanel, readPanel)
+    if (hideHeader && panel?.placement !== 'right') return null
     return h(HeaderEntryButton, {
       anchorKind: 'utilities',
       sessionId: props.sessionId || activeSessionId,
@@ -831,6 +859,7 @@ export function apply(ctx: Context): void {
     return h(BundleSettings, {
       view: props.view === 'page' ? 'page' : 'summary',
       preference: hideHeaderPref,
+      placementPreference: popoverPlacementPref,
       say: tr,
       locale,
     })

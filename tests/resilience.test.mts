@@ -663,9 +663,23 @@ test('录入框在目录加载中与无标题工作区始终只显示单句占�
   await app.dispose()
 })
 
-test('顶部入口按钮默认隐藏，可在插件详情页实时切换并迁移已开浮窗', async t => {
-  const app = await bootBundle(t, { defaultHeaderEntry: true })
-  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null, 'header entry is hidden by default')
+test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持实时切换、同步显露入口按钮与非法值回落', async t => {
+  let command
+  const shortcuts = {
+    config: { getSnapshot: () => ({ status: 'ready' }) },
+    catalog: { getSnapshot: () => [], subscribe: () => () => {} },
+    register: value => {
+      command = value
+      return () => { command = undefined }
+    },
+  }
+  // Rejection case: corrupt placement value in storage normalizes to 'right'.
+  const app = await bootBundle(t, {
+    defaultHeaderEntry: true,
+    shortcuts,
+    prepare: win => { win.localStorage.setItem('dsh.aside-note.popover-placement', 'bogus') },
+  })
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'header entry is hidden at rest by default')
 
   const configEntry = app.registered.find(entry => entry.meta.name === 'plugins.bundle.config')
   assert.ok(configEntry, 'registers plugins.bundle.config')
@@ -681,55 +695,140 @@ test('顶部入口按钮默认隐藏，可在插件详情页实时切换并迁�
   })
   assert.equal(host.textContent, '')
 
-  // Page view renders KnobsPanel with the switch enabled (hidden) by default.
+  // Page view renders both knobs: hide-header switch (true) and placement tabs (right selected).
   await app.act(async () => {
     settingsRoot.render(app.React.createElement(configEntry.component, { view: 'page' }))
   })
   const toggle = () => host.querySelector('[role="switch"]')
+  const tabFor = value => host.querySelector(`[role="tab"][data-value="${value}"]`)
   assert.ok(toggle(), 'settings page renders a switch')
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
   assert.match(host.textContent, /隐藏顶部入口按钮/)
+  assert.match(host.textContent, /浮窗显示位置/)
+  assert.equal(tabFor('right')?.getAttribute('aria-selected'), 'true')
+  assert.equal(tabFor('center')?.getAttribute('aria-selected'), 'false')
 
-  // Turning off hiding persists false and mounts the header entry button immediately.
-  await app.act(async () => { toggle().click() })
-  assert.equal(toggle().getAttribute('aria-checked'), 'false')
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'false')
-  const headerButton = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
-  assert.ok(headerButton, 'header entry mounts when hiding is disabled')
+  // Default (hideHeader=true, placement='right'): pressing shortcut opens top-right popover
+  // AND simultaneously reveals the top-right header entry button anchored to it.
+  const chatInput = app.document.querySelector('[data-composer-input]')
+  chatInput.focus()
+  assert.equal(app.document.activeElement, chatInput)
 
-  // Opening via the header button anchors right with bottom-left handle; re-enabling
-  // hiding unmounts the button and transitions the open popover cleanly to centered
-  // placement with bottom-right handle, and disabling hiding transitions it back.
-  await app.act(async () => { headerButton.click() })
-  const popover = app.document.querySelector('.dsh-an-popover')
-  assert.ok(popover)
-  assert.equal(popover.getAttribute('data-placement'), 'right')
-  const rightHandle = popover.querySelector('.dsh-an-resizeHandle')
+  const openRes = command.resolve({ region: 'editable', target: null, modal: null })
+  assert.equal(openRes.status, 'handled')
+  await app.act(async () => openRes.run())
+
+  const openPopover = app.document.querySelector('.dsh-an-popover')
+  assert.ok(openPopover, 'shortcut opens top-right popover')
+  assert.equal(openPopover.getAttribute('data-placement'), 'right')
+  const rightHandle = openPopover.querySelector('.dsh-an-resizeHandle')
   assert.equal(rightHandle?.getAttribute('data-corner'), 'bottom-left')
   assert.match(rightHandle?.querySelector('path')?.getAttribute('d') ?? '', /^M 6\.27\b/)
+  const tempButton = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
+  assert.ok(tempButton, 'top-right button is shown while right popover is open even if hidden at rest')
+  assert.equal(tempButton.getAttribute('data-active'), 'true')
+  assert.equal(tempButton.getAttribute('aria-expanded'), 'true')
 
-  await app.act(async () => { toggle().click() })
-  assert.equal(toggle().getAttribute('aria-checked'), 'true')
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'true')
-  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
+  // Live switching placement to 'center' moves the open popover to center, flips corner
+  // to bottom-right, and hides the temporary header button immediately.
+  await app.act(async () => { tabFor('center').click() })
+  assert.equal(app.window.localStorage.getItem('dsh.aside-note.popover-placement'), 'center')
+  assert.equal(tabFor('center')?.getAttribute('aria-selected'), 'true')
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'temporary button unmounts in center mode')
   const centeredPopover = app.document.querySelector('.dsh-an-popover')
   assert.equal(centeredPopover?.getAttribute('data-placement'), 'center')
   const centeredHandle = centeredPopover?.querySelector('.dsh-an-resizeHandle')
   assert.equal(centeredHandle?.getAttribute('data-corner'), 'bottom-right')
   assert.match(centeredHandle?.querySelector('path')?.getAttribute('d') ?? '', /^M 21\.73\b/)
 
-  await app.act(async () => { toggle().click() })
-  assert.equal(toggle().getAttribute('aria-checked'), 'false')
-  assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'header entry remounts')
+  // Live switching placement back to 'right' remounts the temporary header button and restores bottom-left corner.
+  await app.act(async () => { tabFor('right').click() })
+  assert.equal(app.window.localStorage.getItem('dsh.aside-note.popover-placement'), 'right')
+  assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'temporary button remounts when switched back to right')
   const restoredPopover = app.document.querySelector('.dsh-an-popover')
   assert.equal(restoredPopover?.getAttribute('data-placement'), 'right')
   assert.equal(restoredPopover?.querySelector('.dsh-an-resizeHandle')?.getAttribute('data-corner'), 'bottom-left')
+
+  // Closing via shortcut unmounts BOTH the popover and temporary header button and restores focus to chatInput.
+  restoredPopover.querySelector('.dsh-an-input').focus()
+  await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'temporary button hides again after closing')
+  assert.equal(app.document.activeElement, chatInput, 'focus returns to chatInput rather than the unmounted button')
+
+  // Opening again and clicking the temporary top-right button closes both cleanly.
+  chatInput.focus()
+  await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
+  const revealedBtn = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
+  assert.ok(revealedBtn)
+  await app.act(async () => { revealedBtn.click() })
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false)
+
+  // Turning off hideHeader with placement='center': header button stays visible at rest,
+  // and clicking it opens a centered popover with bottom-right handle.
+  await app.act(async () => {
+    toggle().click()
+    tabFor('center').click()
+  })
+  assert.equal(toggle().getAttribute('aria-checked'), 'false')
+  assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'false')
+  const permanentBtn = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
+  assert.ok(permanentBtn, 'header entry stays mounted when hiding is disabled')
+
+  await app.act(async () => { permanentBtn.click() })
+  const clickCentered = app.document.querySelector('.dsh-an-popover')
+  assert.equal(clickCentered?.getAttribute('data-placement'), 'center')
+  assert.equal(clickCentered?.querySelector('.dsh-an-resizeHandle')?.getAttribute('data-corner'), 'bottom-right')
+  assert.equal(permanentBtn.getAttribute('aria-expanded'), 'true')
+
+  await app.act(async () => { permanentBtn.click() })
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
+  assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'permanent button remains after close')
 
   await app.act(async () => { settingsRoot.unmount() })
   await app.dispose()
 })
 
-test('隐藏顶部入口后按快捷键在 main 区域中央开关浮窗，支持右下角对称缩放、侧栏跟随、填入与焦点恢复', async t => {
+test('空白新会话在隐藏顶部入口且默认右上角浮窗时，按快捷键同步显露角落入口并在关闭后隐藏', async t => {
+  let command
+  const shortcuts = {
+    config: { getSnapshot: () => ({ status: 'ready' }) },
+    catalog: { getSnapshot: () => [], subscribe: () => () => {} },
+    register: value => {
+      command = value
+      return () => { command = undefined }
+    },
+  }
+  const blankSessions = selector => selector({ byId: { 'session-1': { blank: true } } })
+  const app = await bootBundle(t, {
+    defaultHeaderEntry: true,
+    shortcuts,
+    html: '<!doctype html><html><body>'
+      + '<div data-conversation-header-corner></div>'
+      + '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div>'
+      + '</body></html>',
+    props: { useSessions: blankSessions },
+  })
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'corner button hidden at rest')
+
+  const chatInput = app.document.querySelector('[data-composer-input]')
+  chatInput.focus()
+  await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
+  const cornerBtn = app.document.querySelector('[data-conversation-header-corner] > .dsh-an-headerBtn')
+  assert.ok(cornerBtn, 'corner entry button mounts while top-right popover is open')
+  assert.equal(cornerBtn.getAttribute('data-anchor'), 'corner')
+  assert.equal(app.document.querySelector('.dsh-an-popover')?.getAttribute('data-placement'), 'right')
+
+  await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
+  assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'corner entry hides again after close')
+  assert.equal(app.document.activeElement, chatInput)
+
+  await app.dispose()
+})
+
+test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开关浮窗，支持右下角对称缩放、侧栏跟随、填入与焦点恢复', async t => {
   let command
   let activePanelId = null
   const panelListeners = new Set()
@@ -751,7 +850,12 @@ test('隐藏顶部入口后按快捷键在 main 区域中央开关浮窗，支�
     },
   }
 
-  const app = await bootBundle(t, { defaultHeaderEntry: true, shortcuts, services: { layout } })
+  const app = await bootBundle(t, {
+    defaultHeaderEntry: true,
+    shortcuts,
+    services: { layout },
+    prepare: win => { win.localStorage.setItem('dsh.aside-note.popover-placement', 'center') },
+  })
   Object.defineProperty(app.window, 'innerWidth', { value: 1200, configurable: true })
   Object.defineProperty(app.window, 'innerHeight', { value: 800, configurable: true })
 

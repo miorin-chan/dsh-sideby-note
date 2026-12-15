@@ -145,6 +145,10 @@ export const de: Record<MessageKey, string> = {
   "voice.close": "Hinweis schließen",
   "knobs.heading": "Einstieg & Anzeige",
   "knobs.hideHeaderEntry": "Obere Schaltfläche ausblenden",
-  "knobs.hideHeaderEntryHint": "Blendet die Schaltfläche oben rechts im Gespräch aus; das Tastenkürzel öffnet stattdessen ein im Hauptbereich zentriertes schwebendes Fenster",
+  "knobs.hideHeaderEntryHint": "Blendet die Schaltfläche oben rechts im Gespräch im Ruhezustand aus; das schwebende Fenster lässt sich weiterhin per Tastenkürzel oder über das globale Seitenleisten-Panel öffnen",
+  "knobs.popoverPlacement": "Position des schwebenden Fensters",
+  "knobs.popoverPlacementHint": "„Oben rechts“ blendet beim Öffnen zugleich die obere Schaltfläche ein (auch wenn sie sonst ausgeblendet ist); „Zentriert“ öffnet das Fenster mittig im Hauptbereich",
+  "knobs.placementRight": "Oben rechts",
+  "knobs.placementCenter": "Zentriert",
   "item.insertNeedSession": "Öffnen Sie ein Gespräch, um diese Notiz einzufügen"
 }

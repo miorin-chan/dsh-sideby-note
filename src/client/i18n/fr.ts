@@ -145,6 +145,10 @@ export const fr: Record<MessageKey, string> = {
   "voice.close": "Fermer l’avis",
   "knobs.heading": "Entrée et affichage",
   "knobs.hideHeaderEntry": "Masquer le bouton supérieur",
-  "knobs.hideHeaderEntryHint": "Masque le bouton en haut à droite de la conversation ; le raccourci ouvre alors une fenêtre flottante centrée dans la zone principale",
+  "knobs.hideHeaderEntryHint": "Masque le bouton en haut à droite de la conversation au repos ; vous pouvez toujours ouvrir la fenêtre flottante via le raccourci ou le panneau global latéral",
+  "knobs.popoverPlacement": "Position de la fenêtre flottante",
+  "knobs.popoverPlacementHint": "« Haut droite » affiche aussi le bouton supérieur tant que la fenêtre flottante est ouverte (même masqué au repos) ; « Centrée » l’ouvre au centre de la zone principale",
+  "knobs.placementRight": "Haut droite",
+  "knobs.placementCenter": "Centrée",
   "item.insertNeedSession": "Ouvrez une conversation pour insérer cette note"
 }

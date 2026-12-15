@@ -24,8 +24,8 @@
   `conversation.session.header.utilities` 渲染可选的常规会话顶部入口、`conversation.input.right` 提供「发至边记部」、
   `shell.overlay` 渲染可选空白新会话角落入口、浮窗与全局 Toast）与 `locale`（注册字典、
   绑定 `t`，并订阅语言变化让已打开的面板与设置页就地换语言）。
-  提供 `shortcuts` 服务时，浏览器侧同时注册面板切换命令，由 DSH 管理键位和用户偏好；
-  顶部入口隐藏时快捷键在 `main` 主内容区中央打开或收起浮窗。
+  提供 `shortcuts` 服务时，浏览器侧同时注册面板切换命令，由 DSH 管理键位和用户偏好，
+  按浏览器偏好在右上角（默认，同时显露顶部入口按钮）或 `main` 主内容区中央打开或收起浮窗。
   宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
   存储服务缺失时路由返回 503，客户端据此不切换。
 - 总结由 owner 专用的 Connection 路由启动当前 Agent 的 `followup`。
@@ -35,11 +35,11 @@
   保存失败的摘要与原目标暂存在宿主内存，再次点击只重试保存。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
-- 顶部入口受浏览器本地开关 `dsh.aside-note.hide-header-entry` 控制，默认隐藏；
-  启用显示时常规会话通过官方 `conversation.session.header.utilities` 槽位以 React 组件声明式挂载，
-  空白新会话由 `shell.overlay` 向 header corner 退路 portal。
-  隐藏时通过 `sidebar.panellist` 进入主列全局面板，
-  或在会话中使用快捷键打开居中于 `main` 区域的浮窗（缩放把手随显示状态在左下角与右下角间动态切换）。
+- 顶部入口与浮窗位置受两个浏览器本地设置控制：`dsh.aside-note.hide-header-entry`（默认隐藏）
+  与 `dsh.aside-note.popover-placement`（`'right' | 'center'`，默认 `'right'`）。
+常显入口或右上角浮窗打开期间，常规会话通过官方 `conversation.session.header.utilities` 槽位挂载入口按钮，
+空白新会话由 `shell.overlay` 向 header corner 退路 portal；平时隐藏时可通过 `sidebar.panellist` 进入主列全局面板，
+或在会话中按快捷键按所选位置打开浮窗（缩放把手随显示状态在左下角与右下角间动态切换）。
 - 主列全局面板与浮窗共用同一套 `MemoPopover` 视图组件（`surface: 'main' | 'popover'`），不维护第二套便笺实现。
 
 ### 原生输入框接入
@@ -131,15 +131,15 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | 存储 | `storage/state.ts` / `host-client.ts` / `ops.ts` | 内存快照、同标签广播、同源 HTTP、按 key 串行与乐观/回滚策略 |
 | 存储 | `storage/legacy.ts` | 旧 `localStorage` 快照（迁移来源）、兼容上游的 `dsh.aside-note.storage-mode` 切换标记与 `dsh.aside-note.storage-notice` 提示去重 |
 | 范围 | `scope.ts` | 解析当前会话的工作区归属，区分列表筛选和新增便笺的写入目标 |
-| 存储 | `storage/prefs.ts` | 筛选选择在宿主模式写入 `global`，面板宽高、分区状态与顶部入口显隐开关留在设备本地 |
+| 存储 | `storage/prefs.ts` | 筛选选择在宿主模式写入 `global`，面板宽高、分区状态、顶部入口显隐开关与浮窗显示位置留在设备本地 |
 | UI 组件 | `ui/MemoPopover.ts` | 组合面板 hook 与组件，同时承载 `shell.overlay` 浮窗（右侧锚定或 `main` 区域居中，动态切换缩放把手角位）与 `main` 全局面板视图 |
-| UI 组件 | `ui/BundleSettings.tsx` | 插件详情页设置面板（`plugins.bundle.config`），基于 `@miorin/dsh-plugin-knobs-ui` 提供「隐藏顶部入口按钮」开关 |
+| UI 组件 | `ui/BundleSettings.tsx` | 插件详情页设置面板（`plugins.bundle.config`），基于 `@miorin/dsh-plugin-knobs-ui` 提供「隐藏顶部入口按钮」开关与「浮窗显示位置」分段选择 |
 | UI 组件 | `PanelHead` / `ScopeSwitch` / `ComposerForm` / `NoteList` / `ClearConfirm` / `TodoRow` / `EmptyState` | 纯展示，数据与回调由面板传入 |
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
 | UI 组件 | `ui/VoiceControls.tsx` | 待机麦克风、录音/转写条、一行提示；复用 `StateDot`、图标、Tooltip 与主题 token |
 | UI hooks | `ui/useVoiceDictation.ts` | 录音、转写、版本保护、280 字待确认、取消与资源释放 |
 | UI hooks | `useSessionMemoStore` / `usePanelGeometry` / `useSections` / `useComposerDraft` / `useNoteActions` / `useRowReorder` / `useClearConfirm` / `useListEdge` / `useOutsideDismiss` | 把状态与副作用从 JSX 里分离；每个 hook 只做一件事 |
-| UI 基础设施 | `primitives` / `position` / `toastSeat` / `headerEntry` | 共享图标、Switch 与 Tooltip、浮层定位（右侧/`main` 区域居中与动态缩放角位）与吸顶、跨面板 Toast、可选宿主 header 入口与侧栏图标 |
+| UI 基础设施 | `primitives` / `position` / `toastSeat` / `headerEntry` | 共享图标、Switch、SegmentedControl 与 Tooltip、浮层定位（右侧/`main` 区域居中与动态缩放角位）与吸顶、跨面板 Toast、可选宿主 header 入口与侧栏图标 |
 
 约定：`domain/` 与 `storage/` 不 import React；需要 React 的状态放 `ui/use*.ts`。
 浏览器半侧不碰 Node 内置模块与 `process`（契约测试会拦）。
@@ -166,7 +166,8 @@ docs/assets/             # README 截图（preview-* 与 features/）
   上游的 `scopeMode`、`sendShortcut`、`forwardPrefix` 与 `forwarded` 表保留在宿主格式中，供换回上游时继续使用。
   边记部界面按自己的快捷键与归档规则运行。
 - 浏览器在宿主之外仍保留设备本地状态（`localStorage`）：面板宽高、分区展开、
-  顶部入口显隐偏好（`dsh.aside-note.hide-header-entry`，默认隐藏）、首次打开标记、
+  顶部入口显隐偏好（`dsh.aside-note.hide-header-entry`，默认隐藏）、
+  浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
   未提交草稿（`dsh.aside-note.drafts`，按工作区/会话共享，全局视图与无会话浮窗落入 `ws:sideby-note:unassigned`）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；

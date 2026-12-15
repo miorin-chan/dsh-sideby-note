@@ -18,12 +18,14 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Registered **Sideby Note** as a top-left global panel in the sidebar (`sidebar.panellist`
   with trailing open-note count and a full-page global view in `main`).
 - 在左侧栏上方的全局面板栏注册「边记部」全局栏目（展开态行尾显示待续计数），点击可在主内容区打开全局便笺视图。
-- Added a **Hide top entry button** setting on the plugin detail page (enabled by default); when hidden,
-  pressing the toggle shortcut opens Sideby Note as a floating window centered in the `main` area
-  with a bottom-right resize handle (switching dynamically to bottom-left when right-anchored)
-  and restores focus on close.
-- 在插件详情页新增「隐藏顶部入口按钮」设置（默认隐藏）；隐藏后按快捷键在 `main` 主内容区中央打开或收起边记部浮窗，
-  缩放把手随显示状态在右下角（居中浮窗）与左下角（右侧锚定浮窗）间动态切换，关闭时归还焦点。
+- Added **Hide top entry button** (enabled by default) and **Floating window position** (**Top right** by default,
+  or **Centered** in the `main` area) settings on the plugin detail page; in **Top right** mode the top-right
+  header entry button is revealed simultaneously whenever the floating window is open even if hidden at rest,
+  the resize handle adapts dynamically (bottom-left when right-anchored, bottom-right when centered),
+  and closing restores focus cleanly.
+- 在插件详情页新增「隐藏顶部入口按钮」（默认隐藏）与「浮窗显示位置」（默认「右上角」，
+  可选「居中」于 `main` 主内容区）设置；设为「右上角」时，浮窗打开期间会同步显示右上角入口按钮（即使平时已隐藏），
+  缩放把手随显示状态在左下角与右下角间动态切换，关闭时归还焦点。
 - Dictate into the note composer through DSH's Voice input bundle.
   The transcript lands in the draft for review; a changed draft or the 280-character limit offers explicit insert,
   truncate, copy or discard actions.
