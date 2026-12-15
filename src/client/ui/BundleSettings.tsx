@@ -3,25 +3,61 @@ import React from 'react'
 import type { SegmentedControlOption } from '@deepseek-ai/dsh-client-ui-primitives'
 import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
 import type { LocaleLike } from '../i18n'
-import type { HeaderEntryPreference, PopoverPlacement, PopoverPlacementPreference } from '../storage/prefs'
+import type { EntryPreference, PopoverPlacement, PopoverPlacementPreference } from '../storage/prefs'
 import { Glyph, icon, SegmentedControl, Switch } from './primitives'
 
 export const PACKAGE_NAME = '@miorin/dsh-sideby-note'
 
 export interface BundleSettingsProps {
   view: 'summary' | 'page'
-  preference: HeaderEntryPreference
+  headerPreference: EntryPreference
+  composerPreference: EntryPreference
   placementPreference: PopoverPlacementPreference
   say: (key: string) => string
   locale?: LocaleLike
 }
 
-export function BundleSettings({ view, preference, placementPreference, say, locale }: BundleSettingsProps) {
+function HideEntryRow({ preference, label, description, ...attributes }: {
+  preference: EntryPreference
+  label: string
+  description: string
+}) {
+  const descriptionId = React.useId()
   const hidden = React.useSyncExternalStore(
     preference.subscribe,
     preference.getSnapshot,
     preference.getSnapshot,
   )
+  const toggle = () => { preference.setHidden(!hidden) }
+  const hideControl = Switch
+    ? <Switch checked={hidden} onChange={preference.setHidden} label={label} describedBy={descriptionId} />
+    : (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={hidden}
+          aria-label={label}
+          aria-describedby={descriptionId}
+          onClick={toggle}
+        />
+      )
+
+  return (
+    <KnobRow
+      {...attributes}
+      icon={icon('IconEyeOffOutlineMedium') ? <Glyph name="IconEyeOffOutlineMedium" size={16} /> : undefined}
+      title={label}
+      onTitleClick={toggle}
+      description={description}
+      descriptionId={descriptionId}
+      control={hideControl}
+    />
+  )
+}
+
+export function BundleSettings({
+  view, headerPreference, composerPreference, placementPreference, say, locale,
+}: BundleSettingsProps) {
   const placement = React.useSyncExternalStore(
     placementPreference.subscribe,
     placementPreference.getSnapshot,
@@ -46,20 +82,6 @@ export function BundleSettings({ view, preference, placementPreference, say, loc
   React.useSyncExternalStore(subscribeLocale, readLocaleRevision, () => 0)
 
   if (view !== 'page') return null
-
-  const label = say('knobs.hideHeaderEntry')
-  const toggle = () => { preference.setHidden(!hidden) }
-  const hideControl = Switch
-    ? <Switch checked={hidden} onChange={next => { preference.setHidden(next) }} label={label} />
-    : (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={hidden}
-          aria-label={label}
-          onClick={toggle}
-        />
-      )
 
   const placementLabel = say('knobs.popoverPlacement')
   const placementOptions: readonly SegmentedControlOption<PopoverPlacement>[] = [
@@ -125,13 +147,17 @@ export function BundleSettings({ view, preference, placementPreference, say, loc
       heading={say('knobs.heading')}
       data-dsh-sideby-note-knobs=""
     >
-      <KnobRow
+      <HideEntryRow
         data-dsh-sideby-note-hide-header=""
-        icon={icon('IconEyeOffOutlineMedium') ? <Glyph name="IconEyeOffOutlineMedium" size={16} /> : undefined}
-        title={label}
-        onTitleClick={toggle}
+        preference={headerPreference}
+        label={say('knobs.hideHeaderEntry')}
         description={say('knobs.hideHeaderEntryHint')}
-        control={hideControl}
+      />
+      <HideEntryRow
+        data-dsh-sideby-note-hide-composer=""
+        preference={composerPreference}
+        label={say('knobs.hideComposerEntry')}
+        description={say('knobs.hideComposerEntryHint')}
       />
       <KnobRow
         data-dsh-sideby-note-placement=""

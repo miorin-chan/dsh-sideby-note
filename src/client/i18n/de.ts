@@ -146,6 +146,8 @@ export const de: Record<MessageKey, string> = {
   "knobs.heading": "Einstieg & Anzeige",
   "knobs.hideHeaderEntry": "Obere Schaltfläche ausblenden",
   "knobs.hideHeaderEntryHint": "Blendet die Schaltfläche oben rechts im Gespräch im Ruhezustand aus; das schwebende Fenster lässt sich weiterhin per Tastenkürzel oder über das globale Seitenleisten-Panel öffnen",
+  "knobs.hideComposerEntry": "Schaltfläche „An Sideby Note senden“ ausblenden",
+  "knobs.hideComposerEntryHint": "Blendet die Schaltfläche rechts im Eingabefeld auch dann aus, wenn sie „In Sideby Note zusammenfassen“ anzeigt.",
   "knobs.popoverPlacement": "Position des schwebenden Fensters",
   "knobs.popoverPlacementHint": "„Oben rechts“ blendet beim Öffnen zugleich die obere Schaltfläche ein (auch wenn sie sonst ausgeblendet ist); „Zentriert“ öffnet das Fenster mittig im Hauptbereich",
   "knobs.placementRight": "Oben rechts",

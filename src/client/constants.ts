@@ -21,9 +21,10 @@ export const SCOPE_MODE_DEFAULT = 'workspace'
 export const SECTION_STATE_KEY = 'dsh.aside-note.sections'
 export const SECTION_STATE_DEFAULT = { open: true, done: false }
 export const SECTION_ORDER_KEY = 'dsh.aside-note.section-order'
-/** Whether the conversation-header button is hidden at rest (default true). */
+/** Independent visibility preferences for the header and composer buttons. */
 export const HIDE_HEADER_ENTRY_KEY = 'dsh.aside-note.hide-header-entry'
-export const HIDE_HEADER_ENTRY_DEFAULT = true
+export const HIDE_COMPOSER_ENTRY_KEY = 'dsh.aside-note.hide-composer-entry'
+export const HIDE_ENTRY_DEFAULT = true
 /** Preferred placement of the floating notes popover: top-right (default) or centered in main. */
 export const POPOVER_PLACEMENT_KEY = 'dsh.aside-note.popover-placement'
 export const POPOVER_PLACEMENT_DEFAULT = 'right'

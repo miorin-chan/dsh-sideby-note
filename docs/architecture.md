@@ -21,9 +21,9 @@
 - 浏览器侧用 `slots`（`main` 与 `sidebar.panellist` / `sidebar.panellist.trailing` 提供左侧栏全局面板入口、
   展开态行尾待续数与主列全局视图、`plugins.bundle.config` 渲染插件详情页设置、
   `conversation.composer.dock` 捕获当前会话、`conversation.hero.options` 捕获空白新会话、
-  `conversation.session.header.utilities` 渲染可选的常规会话顶部入口、`conversation.input.right` 提供「发至边记部」、
-  `shell.overlay` 渲染可选空白新会话角落入口、浮窗与全局 Toast）与 `locale`（注册字典、
-  绑定 `t`，并订阅语言变化让已打开的面板与设置页就地换语言）。
+  `conversation.session.header.utilities` 渲染可选的常规会话顶部入口、
+  `conversation.input.right` 提供可选的「发至边记部」按钮、`shell.overlay` 渲染可选空白新会话角落入口、
+  浮窗与全局 Toast）与 `locale`（注册字典、绑定 `t`，并订阅语言变化让已打开的面板与设置页就地换语言）。
   提供 `shortcuts` 服务时，浏览器侧同时注册面板切换命令，由 DSH 管理键位和用户偏好，
   按浏览器偏好在右上角（默认，同时显露顶部入口按钮）或 `main` 主内容区中央打开或收起浮窗。
   宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
@@ -166,8 +166,8 @@ docs/assets/             # README 截图（preview-* 与 features/）
   上游的 `scopeMode`、`sendShortcut`、`forwardPrefix` 与 `forwarded` 表保留在宿主格式中，供换回上游时继续使用。
   边记部界面按自己的快捷键与归档规则运行。
 - 浏览器在宿主之外仍保留设备本地状态（`localStorage`）：面板宽高、分区展开、
-  顶部入口显隐偏好（`dsh.aside-note.hide-header-entry`，默认隐藏）、
-  浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
+  顶部入口与会话输入框按钮显隐偏好（`dsh.aside-note.hide-header-entry` 与 `dsh.aside-note.hide-composer-entry`，
+  各自默认隐藏）、浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
   未提交草稿（`dsh.aside-note.drafts`，按工作区/会话共享，全局视图与无会话浮窗落入 `ws:sideby-note:unassigned`）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；

@@ -29,8 +29,14 @@ npx @miorin/dsh-sideby-note install
 ```
 
 Open **Sideby Note** from the top-left Global panels navigation in the sidebar, or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open the floating window over the current conversation, type a note, and press `Enter` to save. The top-right conversation header button is hidden at rest by default; on the plugin's detail page you can toggle its visibility and choose the **Floating window position** (**Top right** by default — revealing the top-right entry button while the floating window is open even when hidden at rest — or **Centered** in the main area).
+
+The **Send to Sideby Note** button on the right of the chat input is hidden by default.
+To show it, turn off **Hide the “Send to Sideby Note” button** under **Entry & display** on the plugin detail page.
+When the conversation is idle after a completed exchange and the input is empty,
+the same button offers **Summarize to Sideby Note**.
+
 Click **Insert** to append text and attachments to the chat input and archive the note, or **Rewind** to edit it again.
-Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, header-entry visibility, and panel size stay in the current browser.
+Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, button visibility, and panel size stay in the current browser.
 
 Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
 

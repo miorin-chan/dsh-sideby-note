@@ -40,6 +40,7 @@ async function setup(options = {}) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
   window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
+  if (options.showComposerEntry) window.localStorage.setItem('dsh.aside-note.hide-composer-entry', 'false')
   if (options.legacyNote) {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({
       version: 1,
@@ -294,7 +295,7 @@ test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t 
 test('从主输入框移入文本草稿并保留未保存内容', async t => {
   let storeResponse
   let writes = 0
-  const ctx = await setup({ beforeStoreWrite: op => {
+  const ctx = await setup({ showComposerEntry: true, beforeStoreWrite: op => {
     if (op.op === 'list.patch') {
       writes += 1
       return storeResponse
@@ -398,7 +399,7 @@ test('从主输入框移入文本草稿并保留未保存内容', async t => {
 test('空输入沿用原按钮发起原会话总结，不消费正在编辑的草稿', async t => {
   const result = Promise.withResolvers()
   const requests: { sessionId: string; retryOnly: boolean }[] = []
-  const ctx = await setup({ summarize: request => {
+  const ctx = await setup({ showComposerEntry: true, summarize: request => {
     requests.push(request)
     return requests.length === 1 ? result.promise : json(200, { outcome: 'saved' })
   } })

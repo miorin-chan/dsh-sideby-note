@@ -146,6 +146,8 @@ export const pt: Record<MessageKey, string> = {
   "knobs.heading": "Entrada e exibição",
   "knobs.hideHeaderEntry": "Ocultar botão superior",
   "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa quando fechado; ainda é possível abrir a janela flutuante pelo atalho ou pelo painel global na barra lateral",
+  "knobs.hideComposerEntry": "Ocultar o botão “Enviar ao Sideby Note”",
+  "knobs.hideComposerEntryHint": "Oculta o botão à direita do campo de mensagem, inclusive quando ele exibe “Resumir no Sideby Note”.",
   "knobs.popoverPlacement": "Posição da janela flutuante",
   "knobs.popoverPlacementHint": "“Superior direito” exibe também o botão superior enquanto a janela flutuante estiver aberta (mesmo quando oculto); “Centralizada” abre no centro da área principal",
   "knobs.placementRight": "Superior direito",

@@ -38,7 +38,7 @@ import {
   TODO_LISTENERS,
   notifyTodoChange,
 } from './storage/events'
-import { createHeaderEntryPreference, createPopoverPlacementPreference } from './storage/prefs'
+import { createEntryPreference, createPopoverPlacementPreference } from './storage/prefs'
 import { requestHostRefresh, storageMode } from './storage/state'
 import { migrateWorkspaceNotes, readVisibleNotes } from './storage/workspace'
 import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
@@ -154,7 +154,8 @@ export function apply(ctx: Context): void {
   })
 
   const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
-  const hideHeaderPref = createHeaderEntryPreference()
+  const hideHeaderPref = createEntryPreference('header')
+  const hideComposerPref = createEntryPreference('composer')
   const popoverPlacementPref = createPopoverPlacementPreference()
   let panelSequence = 0
   let activePopover: {
@@ -253,6 +254,7 @@ export function apply(ctx: Context): void {
 
   ctx.effect(() => {
     const detachHideStorage = hideHeaderPref.attachStorage()
+    const detachComposerStorage = hideComposerPref.attachStorage()
     const detachPlacementStorage = popoverPlacementPref.attachStorage()
     const unsubscribeHide = hideHeaderPref.subscribe(() => {
       if (hideHeaderPref.getSnapshot() && activePopover?.placement === 'center' && activePopover.anchorRef.current !== null) {
@@ -287,9 +289,10 @@ export function apply(ctx: Context): void {
       unsubscribePlacement()
       unsubscribeHide()
       detachPlacementStorage()
+      detachComposerStorage()
       detachHideStorage()
     }
-  }, 'dsh-sideby-note: header and placement preferences')
+  }, 'dsh-sideby-note: entry and placement preferences')
 
   ctx.effect(() => {
     const layout = ctx.get('layout') as { panelInfo?: { subscribe?: (listener: () => void) => () => void } } | undefined
@@ -733,6 +736,12 @@ export function apply(ctx: Context): void {
   )
 
   function ComposerNoteEntry(props: ComposerNoteSlotProps) {
+    const hidden = React.useSyncExternalStore(
+      hideComposerPref.subscribe,
+      hideComposerPref.getSnapshot,
+      hideComposerPref.getSnapshot,
+    )
+    if (hidden) return null
     return h(SendDraftToNotes, { ...props, getComposerInput, say: tr, showToast: toastSeat.showText })
   }
 
@@ -858,7 +867,8 @@ export function apply(ctx: Context): void {
   function SidebyNoteBundleConfig(props: Partial<PropsRuntime<'plugins.bundle.config'>>) {
     return h(BundleSettings, {
       view: props.view === 'page' ? 'page' : 'summary',
-      preference: hideHeaderPref,
+      headerPreference: hideHeaderPref,
+      composerPreference: hideComposerPref,
       placementPreference: popoverPlacementPref,
       say: tr,
       locale,

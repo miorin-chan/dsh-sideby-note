@@ -35,6 +35,10 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - 在有问答的空闲会话里，用「总结至边记部」让当前模型把结论和下一步写入同一工作区的「待续」。
 
 ### Changed
+- The **Send to Sideby Note** button is now hidden by default.
+  Its visibility setting on the plugin detail page also controls **Summarize to Sideby Note**.
+- 会话输入框的「发至边记部」按钮改为默认隐藏，可在插件详情页切换显隐。
+  「总结至边记部」共用此设置。
 - Unified the left width handle and bottom height handle into a single rounded resize handle at the bottom-left corner
   of the panel; drag diagonally to resize width and height together, or double-click / press `Home` to reset both.
 - 面板左侧宽度把手与底部高度把手合并为左下角圆角拖拽把手，可拖动同时调整宽高，双击或按 `Home` 一键复位。

@@ -146,6 +146,8 @@ export const es: Record<MessageKey, string> = {
   "knobs.heading": "Entrada y visualización",
   "knobs.hideHeaderEntry": "Ocultar botón superior",
   "knobs.hideHeaderEntryHint": "Oculta el botón superior de la conversación en reposo; aún puedes abrir la ventana flotante con el atajo o usar el panel global lateral",
+  "knobs.hideComposerEntry": "Ocultar el botón «Enviar a Sideby Note»",
+  "knobs.hideComposerEntryHint": "Oculta el botón a la derecha del campo de mensaje, incluso cuando muestra «Resumir en Sideby Note».",
   "knobs.popoverPlacement": "Posición de la ventana flotante",
   "knobs.popoverPlacementHint": "«Superior derecha» muestra también el botón superior mientras la ventana flotante está abierta (aunque esté oculto en reposo); «Centrada» la abre en el centro del área principal",
   "knobs.placementRight": "Superior derecha",

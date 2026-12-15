@@ -146,6 +146,8 @@ export const ja: Record<MessageKey, string> = {
   "knobs.heading": "入り口と表示",
   "knobs.hideHeaderEntry": "上部の入り口ボタンを隠す",
   "knobs.hideHeaderEntryHint": "通常時は会話右上のボタンを非表示にします。ショートカットでのフローティング表示や左サイドバーのグローバルパネルは引き続き利用できます",
+  "knobs.hideComposerEntry": "「Sideby Note に送る」ボタンを隠す",
+  "knobs.hideComposerEntryHint": "会話の入力欄の右側にあるボタンを、「要約を Sideby Note に保存」と表示されるときも非表示にします。",
   "knobs.popoverPlacement": "フローティング表示位置",
   "knobs.popoverPlacementHint": "「右上」では表示中に右上の入り口ボタンも同時表示します（通常時が非表示でも同様）。「中央」ではメイン領域の中央に開きます",
   "knobs.placementRight": "右上",

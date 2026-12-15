@@ -146,6 +146,8 @@ export const en: Record<MessageKey, string> = {
   "knobs.heading": "Entry & display",
   "knobs.hideHeaderEntry": "Hide top entry button",
   "knobs.hideHeaderEntryHint": "Hide the Sideby Note button in the conversation header when idle; you can still open the floating window with the shortcut or use the sidebar global panel",
+  "knobs.hideComposerEntry": "Hide the “Send to Sideby Note” button",
+  "knobs.hideComposerEntryHint": "Hide the button on the right of the chat input, including when it reads “Summarize to Sideby Note”.",
   "knobs.popoverPlacement": "Floating window position",
   "knobs.popoverPlacementHint": "Top right reveals the top-right entry button while the floating window is open (even if hidden at rest); Centered opens it in the middle of the main area",
   "knobs.placementRight": "Top right",

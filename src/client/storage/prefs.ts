@@ -1,6 +1,7 @@
 /** Panel geometry, list scope and section state. */
 import {
-  HIDE_HEADER_ENTRY_DEFAULT,
+  HIDE_COMPOSER_ENTRY_KEY,
+  HIDE_ENTRY_DEFAULT,
   HIDE_HEADER_ENTRY_KEY,
   PANEL_DEFAULT_WIDTH,
   PANEL_HEIGHT_KEY,
@@ -144,51 +145,45 @@ export function writeSectionOrders(patch: Partial<SectionOrders>) {
   }
 }
 
-/** Whether the conversation top-right entry button is hidden; hidden by default. */
-export function readHideHeaderEntry(): boolean {
-  try {
-    const raw = storage()?.getItem(HIDE_HEADER_ENTRY_KEY)
-    if (raw === 'false') return false
-    if (raw === 'true') return true
-  } catch {
-    /* fall through */
-  }
-  return HIDE_HEADER_ENTRY_DEFAULT
-}
-
-export function writeHideHeaderEntry(hidden: boolean): void {
-  try {
-    storage()?.setItem(HIDE_HEADER_ENTRY_KEY, hidden ? 'true' : 'false')
-  } catch {
-    /* storage is best effort */
-  }
-}
-
-export interface HeaderEntryPreference {
+export interface EntryPreference {
   getSnapshot: () => boolean
   subscribe: (listener: () => void) => () => void
   setHidden: (hidden: boolean) => void
   attachStorage: () => () => void
 }
 
-/** Reactive browser preference for hiding the conversation header entry button. */
-export function createHeaderEntryPreference(): HeaderEntryPreference {
-  let hidden = readHideHeaderEntry()
+/** Both entry buttons are opt-in, with independent browser preferences. */
+export function createEntryPreference(entry: 'header' | 'composer'): EntryPreference {
+  const key = entry === 'header' ? HIDE_HEADER_ENTRY_KEY : HIDE_COMPOSER_ENTRY_KEY
+  const readHidden = () => {
+    try {
+      const raw = storage()?.getItem(key)
+      if (raw === 'false' || raw === 'true') return raw === 'true'
+    } catch {
+      /* fall through */
+    }
+    return HIDE_ENTRY_DEFAULT
+  }
+  let hidden = readHidden()
   const listeners = new Set<() => void>()
   const emit = () => {
     for (const listener of [...listeners]) listener()
   }
   const setHidden = (next: boolean) => {
     const normalized = Boolean(next)
-    writeHideHeaderEntry(normalized)
+    try {
+      storage()?.setItem(key, String(normalized))
+    } catch {
+      /* storage is best effort */
+    }
     if (hidden === normalized) return
     hidden = normalized
     emit()
   }
   const attachStorage = () => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== HIDE_HEADER_ENTRY_KEY && event.key !== null) return
-      const next = readHideHeaderEntry()
+      if (event.key !== key && event.key !== null) return
+      const next = readHidden()
       if (next === hidden) return
       hidden = next
       emit()
