@@ -28,7 +28,7 @@ Install into your DSH profile from the command line (or enable via **Continuity 
 npx @miorin/dsh-sideby-note install
 ```
 
-Open **Sideby Note** from the top-left Global panels navigation in the sidebar, or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open a centered floating window over the current conversation, type a note, and press `Enter` to save. The top-right conversation header button is hidden by default and can be re-enabled from the plugin's detail page (when shown, clicking it or pressing the shortcut opens the popover anchored to the top right).
+Open **Sideby Note** from the top-left Global panels navigation in the sidebar, or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open a floating window centered in the main area over the current conversation, type a note, and press `Enter` to save. The top-right conversation header button is hidden by default and can be re-enabled from the plugin's detail page (when shown, clicking it or pressing the shortcut opens the popover anchored to the top right).
 Click **Insert** to append text and attachments to the chat input and archive the note, or **Rewind** to edit it again.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, header-entry visibility, and panel size stay in the current browser.
 

@@ -143,7 +143,7 @@ export const zh = {
   "voice.close": "关闭提示",
   "knobs.heading": "入口与显示",
   "knobs.hideHeaderEntry": "隐藏顶部入口按钮",
-  "knobs.hideHeaderEntryHint": "隐藏会话右上角的边记部按钮；隐藏后按快捷键将在屏幕中心打开浮窗",
+  "knobs.hideHeaderEntryHint": "隐藏会话右上角的边记部按钮；隐藏后按快捷键将在主区域中央打开浮窗",
   "item.insertNeedSession": "请先打开会话再填入便笺"
 } as const
 

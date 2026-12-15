@@ -145,6 +145,6 @@ export const ja: Record<MessageKey, string> = {
   "voice.close": "通知を閉じる",
   "knobs.heading": "入り口と表示",
   "knobs.hideHeaderEntry": "上部の入り口ボタンを隠す",
-  "knobs.hideHeaderEntryHint": "会話右上のボタンを非表示にします。非表示時はショートカットで画面中央にフローティングウィンドウを開きます",
+  "knobs.hideHeaderEntryHint": "会話右上のボタンを非表示にします。非表示時はショートカットでメイン領域の中央にフローティングウィンドウを開きます",
   "item.insertNeedSession": "このメモを挿入するには会話を開いてください"
 }

@@ -320,6 +320,7 @@ export function MemoPopover(props: MemoPopoverProps) {
   const panelRef = React.useRef<HTMLElement>(null)
   const {
     style,
+    resizeCorner,
     resetPanelSize,
     startPanelResize,
     onPanelResizeKeyDown,
@@ -692,7 +693,9 @@ export function MemoPopover(props: MemoPopoverProps) {
     )
   }
 
-  const showResizeHandle = props.placement === 'right' || props.placement === 'center'
+  const resizeCornerPath = resizeCorner === 'bottom-right'
+    ? 'M 21.73 7.49 C 20.76 16.62 16.62 20.76 7.49 21.73'
+    : 'M 6.27 7.49 C 7.24 16.62 11.38 20.76 20.51 21.73'
   const content = h(
     'div',
     {
@@ -703,9 +706,10 @@ export function MemoPopover(props: MemoPopoverProps) {
       'aria-label': say('popover.title'),
       'data-placement': props.placement,
     },
-    showResizeHandle
+    resizeCorner
       ? h('div', {
           className: 'dsh-an-resizeHandle',
+          'data-corner': resizeCorner,
           role: 'separator',
           'aria-label': say('resize.panel'),
           'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown Home',
@@ -724,7 +728,7 @@ export function MemoPopover(props: MemoPopoverProps) {
             'aria-hidden': 'true',
           },
             h('path', {
-              d: 'M 6.27 7.49 C 7.24 16.62 11.38 20.76 20.51 21.73',
+              d: resizeCornerPath,
               stroke: 'currentColor',
               strokeWidth: 3,
               strokeLinecap: 'round',

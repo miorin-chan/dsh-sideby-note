@@ -145,6 +145,6 @@ export const pt: Record<MessageKey, string> = {
   "voice.close": "Fechar aviso",
   "knobs.heading": "Entrada e exibição",
   "knobs.hideHeaderEntry": "Ocultar botão superior",
-  "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa; ao pressionar o atalho, abre uma janela flutuante no centro da tela",
+  "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa; ao pressionar o atalho, abre uma janela flutuante centralizada na área principal",
   "item.insertNeedSession": "Abra uma conversa para inserir esta nota"
 }

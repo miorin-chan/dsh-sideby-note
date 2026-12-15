@@ -145,6 +145,6 @@ export const de: Record<MessageKey, string> = {
   "voice.close": "Hinweis schließen",
   "knobs.heading": "Einstieg & Anzeige",
   "knobs.hideHeaderEntry": "Obere Schaltfläche ausblenden",
-  "knobs.hideHeaderEntryHint": "Blendet die Schaltfläche oben rechts im Gespräch aus; das Tastenkürzel öffnet stattdessen ein zentriertes schwebendes Fenster",
+  "knobs.hideHeaderEntryHint": "Blendet die Schaltfläche oben rechts im Gespräch aus; das Tastenkürzel öffnet stattdessen ein im Hauptbereich zentriertes schwebendes Fenster",
   "item.insertNeedSession": "Öffnen Sie ein Gespräch, um diese Notiz einzufügen"
 }

@@ -248,8 +248,19 @@ export function apply(ctx: Context): void {
   ctx.effect(() => {
     const detachStorage = hideHeaderPref.attachStorage()
     const unsubscribe = hideHeaderPref.subscribe(() => {
-      if (hideHeaderPref.getSnapshot() && activePopover?.placement === 'right') {
+      const hide = hideHeaderPref.getSnapshot()
+      if (hide && activePopover?.placement === 'right') {
         updatePanel({ ...activePopover, placement: 'center', anchorRef: { current: null } })
+      } else if (!hide && activePopover?.placement === 'center' && readActivePanelId() === null) {
+        const button = headerEntry.buttonForSession()
+        if (button) {
+          updatePanel({
+            ...activePopover,
+            sessionId: activePopover.sessionId || activeSessionId,
+            placement: 'right',
+            anchorRef: { current: button },
+          })
+        }
       }
       refreshHeaderEntry()
     })
@@ -524,7 +535,18 @@ export function apply(ctx: Context): void {
     onOpen: openMemoPopover,
     onAnchor: (sessionId, anchor) => {
       const panel = activePopover
-      if (!panel || panel.sessionId !== sessionId || panel.anchorRef.current === anchor) return
+      if (!panel) return
+      if (!hideHeaderPref.getSnapshot() && readActivePanelId() === null && panel.placement === 'center' && (!panel.sessionId || panel.sessionId === sessionId)) {
+        updatePanel({
+          ...panel,
+          sessionId: panel.sessionId || sessionId,
+          placement: 'right',
+          anchorRef: { current: anchor },
+        })
+        refreshHeaderEntry()
+        return
+      }
+      if (panel.sessionId !== sessionId || panel.anchorRef.current === anchor) return
       updatePanel({ ...panel, anchorRef: { current: anchor } })
     },
   })

@@ -145,6 +145,6 @@ export const ru: Record<MessageKey, string> = {
   "voice.close": "Закрыть уведомление",
   "knobs.heading": "Вход и отображение",
   "knobs.hideHeaderEntry": "Скрыть верхнюю кнопку",
-  "knobs.hideHeaderEntryHint": "Скрывает кнопку в заголовке диалога; сочетание клавиш открывает плавающее окно в центре экрана",
+  "knobs.hideHeaderEntryHint": "Скрывает кнопку в заголовке диалога; сочетание клавиш открывает плавающее окно по центру основной области",
   "item.insertNeedSession": "Откройте диалог, чтобы вставить эту заметку"
 }

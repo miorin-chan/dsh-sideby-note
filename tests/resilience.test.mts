@@ -697,24 +697,39 @@ test('顶部入口按钮默认隐藏，可在插件详情页实时切换并迁�
   const headerButton = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
   assert.ok(headerButton, 'header entry mounts when hiding is disabled')
 
-  // Opening via the header button anchors right; re-enabling hiding unmounts the
-  // button and transitions the open popover cleanly to centered placement.
+  // Opening via the header button anchors right with bottom-left handle; re-enabling
+  // hiding unmounts the button and transitions the open popover cleanly to centered
+  // placement with bottom-right handle, and disabling hiding transitions it back.
   await app.act(async () => { headerButton.click() })
   const popover = app.document.querySelector('.dsh-an-popover')
   assert.ok(popover)
   assert.equal(popover.getAttribute('data-placement'), 'right')
+  const rightHandle = popover.querySelector('.dsh-an-resizeHandle')
+  assert.equal(rightHandle?.getAttribute('data-corner'), 'bottom-left')
+  assert.match(rightHandle?.querySelector('path')?.getAttribute('d') ?? '', /^M 6\.27\b/)
 
   await app.act(async () => { toggle().click() })
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
   assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'true')
   assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
-  assert.equal(app.document.querySelector('.dsh-an-popover')?.getAttribute('data-placement'), 'center')
+  const centeredPopover = app.document.querySelector('.dsh-an-popover')
+  assert.equal(centeredPopover?.getAttribute('data-placement'), 'center')
+  const centeredHandle = centeredPopover?.querySelector('.dsh-an-resizeHandle')
+  assert.equal(centeredHandle?.getAttribute('data-corner'), 'bottom-right')
+  assert.match(centeredHandle?.querySelector('path')?.getAttribute('d') ?? '', /^M 21\.73\b/)
+
+  await app.act(async () => { toggle().click() })
+  assert.equal(toggle().getAttribute('aria-checked'), 'false')
+  assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'header entry remounts')
+  const restoredPopover = app.document.querySelector('.dsh-an-popover')
+  assert.equal(restoredPopover?.getAttribute('data-placement'), 'right')
+  assert.equal(restoredPopover?.querySelector('.dsh-an-resizeHandle')?.getAttribute('data-corner'), 'bottom-left')
 
   await app.act(async () => { settingsRoot.unmount() })
   await app.dispose()
 })
 
-test('隐藏顶部入口后按快捷键在屏幕中心开关浮窗，支持对称缩放、填入与焦点恢复', async t => {
+test('隐藏顶部入口后按快捷键在 main 区域中央开关浮窗，支持右下角对称缩放、侧栏跟随、填入与焦点恢复', async t => {
   let command
   let activePanelId = null
   const panelListeners = new Set()
@@ -739,6 +754,21 @@ test('隐藏顶部入口后按快捷键在屏幕中心开关浮窗，支持对�
   const app = await bootBundle(t, { defaultHeaderEntry: true, shortcuts, services: { layout } })
   Object.defineProperty(app.window, 'innerWidth', { value: 1200, configurable: true })
   Object.defineProperty(app.window, 'innerHeight', { value: 800, configurable: true })
+
+  // Mount realistic DSH frame columns: 280px sidebar + main area spanning x: 280..1200.
+  let mainRect = { left: 280, right: 1200, top: 0, bottom: 800, width: 920, height: 800 }
+  const sidebarCol = app.document.createElement('div')
+  const sidebarSlot = app.document.createElement('div')
+  sidebarSlot.setAttribute('data-slot', 'sidebar')
+  sidebarCol.appendChild(sidebarSlot)
+  const mainPanel = app.document.createElement('div')
+  mainPanel.getBoundingClientRect = () => mainRect
+  const mainSlot = app.document.createElement('div')
+  mainSlot.setAttribute('data-slot', 'main')
+  mainSlot.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 })
+  mainPanel.appendChild(mainSlot)
+  app.document.body.append(sidebarCol, mainPanel)
+
   assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
 
   // Rejection cases: modal active or currently on the Sideby Note global panel.
@@ -759,19 +789,27 @@ test('隐藏顶部入口后按快捷键在屏幕中心开关浮窗，支持对�
   const popover = app.document.querySelector('.dsh-an-popover')
   assert.ok(popover, 'shortcut opens a floating popover while header button is hidden')
   assert.equal(popover.getAttribute('data-placement'), 'center')
-  assert.equal(popover.style.left, `${Math.round((1200 - 360) / 2)}px`)
+  assert.equal(popover.style.left, '560px')
   assert.equal(popover.style.right, 'auto')
 
-  // Symmetrical drag resize via the bottom-left handle keeps the floating window centered.
+  // Symmetrical drag resize via the bottom-right handle keeps the floating window centered in main.
   const handle = popover.querySelector('.dsh-an-resizeHandle')
   assert.ok(handle)
+  assert.equal(handle.getAttribute('data-corner'), 'bottom-right')
   await app.act(async () => {
-    handle.dispatchEvent(new app.window.MouseEvent('pointerdown', { button: 0, clientX: 420, clientY: 500, bubbles: true }))
-    app.window.dispatchEvent(new app.window.MouseEvent('pointermove', { clientX: 380, clientY: 540, bubbles: true }))
+    handle.dispatchEvent(new app.window.MouseEvent('pointerdown', { button: 0, clientX: 920, clientY: 500, bubbles: true }))
+    app.window.dispatchEvent(new app.window.MouseEvent('pointermove', { clientX: 960, clientY: 540, bubbles: true }))
     app.window.dispatchEvent(new app.window.MouseEvent('pointerup', { bubbles: true }))
   })
   assert.equal(popover.style.width, '440px')
-  assert.equal(popover.style.left, `${Math.round((1200 - 440) / 2)}px`)
+  assert.equal(popover.style.left, '520px')
+
+  // Collapsing the left sidebar re-centers the floating window in the wider main region (56..1200).
+  mainRect = { left: 56, right: 1200, top: 0, bottom: 800, width: 1144, height: 800 }
+  await app.act(async () => {
+    mainPanel.dispatchEvent(new app.window.Event('transitionend'))
+  })
+  assert.equal(popover.style.left, '408px')
 
   // Adding a note and clicking Insert writes into the active conversation composer.
   const noteInput = popover.querySelector('.dsh-an-input')

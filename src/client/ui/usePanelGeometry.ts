@@ -7,10 +7,17 @@ import {
   PANEL_MIN_WIDTH,
 } from '../constants'
 import { readPanelHeight, readPanelWidth, writePanelHeight, writePanelWidth } from '../storage/prefs'
-import { memoPopoverStyle } from './position'
+import {
+  memoPopoverStyle,
+  resizeCornerForPlacement,
+  resolveMainAreaBounds,
+  resolveMainRegionElement,
+  type ResizeCorner,
+} from './position'
 
 export function usePanelGeometry(anchorRef, placement, panelRef) {
   const isMain = placement === 'main'
+  const resizeCorner: ResizeCorner | null = isMain ? null : resizeCornerForPlacement(placement, anchorRef.current)
   const [panelWidth, setPanelWidth] = React.useState(readPanelWidth)
   const [panelHeight, setPanelHeight] = React.useState(readPanelHeight)
   const [style, setStyle] = React.useState(() => (isMain ? {} : memoPopoverStyle(anchorRef.current, placement, panelWidth, panelHeight)))
@@ -52,7 +59,13 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
   }, [panelHeight])
 
   const clampPanelWidth = value => {
-    const max = Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, window.innerWidth - 32))
+    const margin = window.innerWidth <= 480 ? 12 : 16
+    const viewportCap = Math.max(PANEL_MIN_WIDTH, window.innerWidth - margin * 2)
+    let max = Math.min(PANEL_MAX_WIDTH, viewportCap)
+    if (placement === 'center') {
+      const areaCap = resolveMainAreaBounds(margin).width - margin * 2
+      if (areaCap >= PANEL_MIN_WIDTH) max = Math.min(max, areaCap)
+    }
     return Math.max(PANEL_MIN_WIDTH, Math.min(max, value))
   }
 
@@ -113,6 +126,9 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
   const startPanelResize = event => {
     if (event.button !== 0) return
     event.preventDefault()
+    const corner = resizeCornerForPlacement(placement, anchorRef.current) ?? 'bottom-left'
+    const cursor = corner === 'bottom-right' ? 'nwse-resize' : 'nesw-resize'
+    const horizontalSign = corner === 'bottom-right' ? 1 : -1
     const startX = event.clientX
     const startY = event.clientY
     const startWidth = panelWidthRef.current
@@ -125,7 +141,7 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
     const onMove = moveEvent => {
       if (Number.isFinite(moveEvent.clientX) && Number.isFinite(startX) && moveEvent.clientX !== startX) {
         widthMoved = true
-        const nextWidth = clampPanelWidth(startWidth + scale * (startX - moveEvent.clientX))
+        const nextWidth = clampPanelWidth(startWidth + scale * horizontalSign * (moveEvent.clientX - startX))
         panelWidthRef.current = nextWidth
         setPanelWidth(nextWidth)
       }
@@ -136,19 +152,21 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
         setPanelHeight(nextHeight)
       }
     }
-    beginPointerDrag('nesw-resize', onMove, () => {
+    beginPointerDrag(cursor, onMove, () => {
       if (widthMoved) writePanelWidth(panelWidthRef.current)
       if (heightMoved) writePanelHeight(panelHeightRef.current)
     })
   }
 
   const onPanelResizeKeyDown = event => {
+    const corner = resizeCornerForPlacement(placement, anchorRef.current) ?? 'bottom-left'
+    const stepSign = corner === 'bottom-right' ? 1 : -1
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
-      commitPanelWidth(panelWidthRef.current + 16)
+      commitPanelWidth(panelWidthRef.current - stepSign * 16)
     } else if (event.key === 'ArrowRight') {
       event.preventDefault()
-      commitPanelWidth(panelWidthRef.current - 16)
+      commitPanelWidth(panelWidthRef.current + stepSign * 16)
     } else if (event.key === 'ArrowDown') {
       event.preventDefault()
       const current = panelHeightRef.current || (panelRef.current ? panelRef.current.getBoundingClientRect().height : 0) || 360
@@ -181,10 +199,12 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
     const corner = anchor?.closest('[data-conversation-header-corner], [class*="_headerCorner"]') ?? null
     const rightbarPanel = document.querySelector('[data-sidebar-right-panel]')
     const rightbarCol = rightbarPanel?.parentElement ?? null
+    const mainRegion = resolveMainRegionElement() ?? document.querySelector('[data-slot="main"]')?.parentElement ?? null
+    const sidebarCol = document.querySelector('[data-slot="sidebar"]')?.parentElement ?? null
     const appFrame = anchor?.closest('[data-app-frame], [class*="_appFrame"]')
       ?? document.querySelector('[data-app-frame], [class*="_appFrame"]')
     const resizeTargets = Array.from(new Set(
-      [anchor, placement === 'center' ? panelRef.current : null, header, corner, rightbarPanel, rightbarCol, appFrame].filter((el): el is Element => Boolean(el)),
+      [anchor, placement === 'center' ? panelRef.current : null, header, corner, mainRegion, sidebarCol, rightbarPanel, rightbarCol, appFrame].filter((el): el is Element => Boolean(el)),
     ))
     let resizeObserver: ResizeObserver | undefined
     if (typeof ResizeObserver === 'function' && resizeTargets.length > 0) {
@@ -203,7 +223,9 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
         })
       }
     }
-    const transitionTargets = [appFrame, rightbarCol, header].filter((el): el is Element => Boolean(el))
+    const transitionTargets = Array.from(new Set(
+      [appFrame, mainRegion, sidebarCol, rightbarCol, header].filter((el): el is Element => Boolean(el)),
+    ))
     for (const target of transitionTargets) target.addEventListener('transitionend', updatePosition)
     const viewport = window.visualViewport
     viewport?.addEventListener('resize', updatePosition)
@@ -217,6 +239,7 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
 
   return {
     style,
+    resizeCorner,
     commitPanelWidth,
     commitPanelHeight,
     resetPanelSize,

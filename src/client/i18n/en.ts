@@ -145,6 +145,6 @@ export const en: Record<MessageKey, string> = {
   "voice.close": "Dismiss",
   "knobs.heading": "Entry & display",
   "knobs.hideHeaderEntry": "Hide top entry button",
-  "knobs.hideHeaderEntryHint": "Hide the Sideby Note button in the conversation header; pressing the shortcut opens a centered floating window instead",
+  "knobs.hideHeaderEntryHint": "Hide the Sideby Note button in the conversation header; pressing the shortcut opens a floating window centered in the main area instead",
   "item.insertNeedSession": "Open a conversation to insert this note"
 }

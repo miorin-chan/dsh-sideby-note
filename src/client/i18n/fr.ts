@@ -145,6 +145,6 @@ export const fr: Record<MessageKey, string> = {
   "voice.close": "Fermer l’avis",
   "knobs.heading": "Entrée et affichage",
   "knobs.hideHeaderEntry": "Masquer le bouton supérieur",
-  "knobs.hideHeaderEntryHint": "Masque le bouton en haut à droite de la conversation ; le raccourci ouvre alors une fenêtre flottante au centre de l’écran",
+  "knobs.hideHeaderEntryHint": "Masque le bouton en haut à droite de la conversation ; le raccourci ouvre alors une fenêtre flottante centrée dans la zone principale",
   "item.insertNeedSession": "Ouvrez une conversation pour insérer cette note"
 }
