@@ -303,7 +303,8 @@ export function MemoPopover(props: MemoPopoverProps) {
   const storageInUse = connectionError && failure?.code === 'STORE_IN_USE'
   const [retrying, setRetrying] = React.useState(false)
   const { sectionsRef, showOpen, showDone, toggleOpen, toggleDone, applySections } = useSections()
-  const changingBindings = React.useRef(new Set<string>())
+  /** Rows with a binding or archive write in flight; their other actions wait for it. */
+  const pendingWrites = React.useRef(new Set<string>())
   const inserting = React.useRef(new Map<string, AbortController>())
   const [insertingKeys, setInsertingKeys] = React.useState<ReadonlySet<string>>(() => new Set())
   React.useLayoutEffect(() => {
@@ -316,7 +317,7 @@ export function MemoPopover(props: MemoPopoverProps) {
   }, [sessionId])
   const canUpload = storeMode === 'host'
   const composerRef = React.useRef<MemoComposerHandle>(null)
-  const { archive, move, takeBack, setNoteBinding } = useNoteActions({ commit, moveNote, report })
+  const { setDone, move, takeBack, setNoteBinding } = useNoteActions({ commit, moveNote, report })
   const panelRef = React.useRef<HTMLElement>(null)
   const {
     style,
@@ -424,7 +425,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     const key = noteKey(item)
     const contentKey = noteContentKey(item)
     const partialKey = JSON.stringify([contentKey, sessionId])
-    if (inserting.current.has(key) || changingBindings.current.has(key)) return
+    if (inserting.current.has(key) || pendingWrites.current.has(key)) return
     const mode = storageMode()
     if (mode === 'probing' || mode === 'error') {
       report('saveFailed')
@@ -466,7 +467,7 @@ export function MemoPopover(props: MemoPopoverProps) {
         setArchiveRetry(contentKey, true)
       }
       const restoreFocus = document.activeElement === trigger
-      const ok = await archive(item).catch(() => false)
+      const ok = await setDone(item, true).catch(() => false)
       if (ok) {
         setArchiveRetry(contentKey, false)
         if (restoreFocus) requestAnimationFrame(() => {
@@ -474,7 +475,7 @@ export function MemoPopover(props: MemoPopoverProps) {
           panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')?.focus({ preventScroll: true })
         })
       }
-      const success = retryArchive ? 'archiveRetried' : item.attachments?.length ? 'insertedWithAttachments' : 'inserted'
+      const success = retryArchive ? 'archived' : item.attachments?.length ? 'insertedWithAttachments' : 'inserted'
       report(ok ? success : 'archiveFailed')
     } finally {
       operation.abort()
@@ -492,12 +493,50 @@ export function MemoPopover(props: MemoPopoverProps) {
    */
   const recallItem = (item: WorkspaceNote) => {
     const key = noteKey(item)
-    if (!inserting.current.has(key) && !changingBindings.current.has(key)) void composerRef.current?.recall(item, takeBack)
+    if (!inserting.current.has(key) && !pendingWrites.current.has(key)) void composerRef.current?.recall(item, takeBack)
   }
 
-  const cycleRowBinding = async (item: WorkspaceNote, hadFocus: boolean) => {
+  /**
+   * Archive an open note or reopen an archived one from the row's toggle.
+   * The row then leaves its section, so a keyboard user lands on the toggle
+   * of the row that took its place, or on the section head once it emptied.
+   */
+  const toggleArchive = async (item: WorkspaceNote, trigger: HTMLButtonElement) => {
     const key = noteKey(item)
-    const pending = changingBindings.current
+    if (inserting.current.has(key) || pendingWrites.current.has(key)) return
+    const mode = storageMode()
+    if (mode === 'probing' || mode === 'error') {
+      report('saveFailed')
+      return
+    }
+    const done = item.done !== true
+    const hadFocus = document.activeElement === trigger
+    const rows = trigger.closest('.dsh-an-rows')
+    const index = rows ? [...rows.children].findIndex(node => node.contains(trigger)) : -1
+    pendingWrites.current.add(key)
+    try {
+      const ok = await setDone(item, done).catch(() => false)
+      if (!ok) {
+        report('saveFailed')
+        return
+      }
+      if (done) setArchiveRetry(noteContentKey(item), false)
+      report(done ? 'archived' : 'unarchived')
+      if (hadFocus) requestAnimationFrame(() => {
+        if (document.activeElement !== document.body && document.activeElement !== trigger) return
+        const remaining = rows?.isConnected ? [...rows.children] : []
+        const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-archive')
+        const fallback = panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')
+        ;(next ?? fallback)?.focus({ preventScroll: true })
+      })
+    } finally {
+      pendingWrites.current.delete(key)
+    }
+  }
+
+  const cycleRowBinding = async (item: WorkspaceNote) => {
+    const key = noteKey(item)
+    const pending = pendingWrites.current
     if (inserting.current.has(key) || pending.has(key) || !countsAvailable) return false
     const ctx = bindingContextOf(workspaceId, getBindableSessionId())
     const current = classifyBinding(item.workspaceId, item.linkedSessionId)
@@ -510,7 +549,8 @@ export function MemoPopover(props: MemoPopoverProps) {
       if (!result.ok) return false
       const leftWorkspaceFilter = Boolean(workspaceFilter && target.workspaceId !== workspaceFilter)
       if (leftWorkspaceFilter) report('unlinkedGlobal')
-      if (movedAcrossWorkspaces && hadFocus) {
+      // A row that moved lists remounts and takes the menu trigger it handed focus back to.
+      if (movedAcrossWorkspaces) {
         const nextRowId = workspaceFilter
           ? (result.noteId ?? item.noteId)
           : JSON.stringify([target.workspaceId, result.noteId ?? item.noteId])
@@ -523,9 +563,7 @@ export function MemoPopover(props: MemoPopoverProps) {
           }
           const nextRow = [...(panelRef.current?.querySelectorAll<HTMLLIElement>('.dsh-an-row') ?? [])]
             .find(node => node.dataset.rowId === nextRowId)
-          const nextBtn = nextRow?.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding:not(:disabled)')
-            ?? nextRow?.querySelector<HTMLButtonElement>('.dsh-an-actions button:last-child')
-          nextBtn?.focus({ preventScroll: true })
+          nextRow?.querySelector<HTMLButtonElement>('.dsh-an-more')?.focus({ preventScroll: true })
         })
       }
       return true
@@ -554,7 +592,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       actionLevel: rowNext ? rowNext.level : 'session',
       label: rowNext ? say(bindingActionKey(rowBinding, rowNext)) : say('binding.toSession'),
       disabled: rowNext === null,
-      onCycle: (hadFocus: boolean) => cycleRowBinding(item, hadFocus),
+      onCycle: () => cycleRowBinding(item),
     } : undefined
     const showWorkspace = effectiveMode === 'global'
     const canOpenWorkspace = showWorkspace && owner !== UNASSIGNED_WORKSPACE
@@ -585,6 +623,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       onToast: report,
       onInsert: insertItem,
       onRecall: recallItem,
+      onToggleArchive: toggleArchive,
       dragProps: manualOrder && !item.done ? reorder.dragProps(item.id) : undefined,
       onReorderKey: manualOrder && !item.done ? reorder.reorderKey(item.id) : undefined,
     })

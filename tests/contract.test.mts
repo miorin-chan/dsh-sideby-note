@@ -132,7 +132,7 @@ test('host and browser entries use the package identity', () => {
   assert.ok(!exists('src/client/storage/forwarded.ts'), 'the forward-mark store is removed')
   assert.ok(!exists('src/client/ui/useForwardMarks.ts'), 'the forward-mark hook is removed')
   assert.doesNotMatch(client, /dsh-an-checkHalf|dsh-an-checkForwarded|HALF_DONE_|item\.pendingCountdown|settings\.halfCheck/)
-  assert.match(client, /h\(IconRewind, null\)/)
+  assert.match(client, /icon: h\(IconRewind\)/)
   assert.doesNotMatch(clientWithoutMigration, /settings\.forward(?:Check|Mark|Prefix)|forward\.prefix|FORWARD_PREFIX|readForwardPrefix/, 'the forward prefix prompt is gone')
   assert.match(client, /SECTION_STATE_KEY/)
   assert.match(client, /readSectionState/)
@@ -641,8 +641,9 @@ test('icon-only controls use the shared tooltip', () => {
   const client = read('src/client/index.ts') + read('src/client/ui/primitives.ts') + read('src/client/ui/TodoRow.ts')
   assert.match(client, /function withTooltip\(/)
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
-  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel)/g)]
-  assert.equal(iconButtons.length, 3, 'rewind, copy and insert or archive are icon actions')
+  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|moreLabel|archiveLabel)/g)]
+  assert.equal(iconButtons.length, 3, 'insert, the 更多 menu and the archive toggle are icon actions')
+  assert.match(client, /anchor: withTooltip\(moreLabel, [\s\S]*?\{ disabled: menuOpen \}\)/, 'the open menu hides its trigger tooltip')
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
 })
@@ -657,16 +658,25 @@ test('rewind is the product refresh arc flipped counter-clockwise', () => {
   assert.doesNotMatch(readCss(), /dsh-an-recall/, 'the text-button style is gone')
 })
 
-test('archived notes drop the insert action and keep rewind plus copy', () => {
+test('row actions are a 更多 menu and an outermost archive toggle', () => {
   const client = read('src/client/ui/TodoRow.ts')
   const start = client.indexOf("{ className: 'dsh-an-actions' }")
   assert.ok(start > 0, 'row actions missing')
   const actions = client.slice(start)
   assert.match(client.slice(0, start), /archived \? null : withTooltip\(insertLabel/)
-  assert.match(actions, /hasText \? withTooltip\(say\('item\.copy'\)/, 'copy appears when the note has text')
-  assert.match(actions, /withTooltip\(say\('item\.recall'\)/)
   assert.doesNotMatch(actions, /withTooltip\(insertLabel/)
-  assert.ok(actions.indexOf("withTooltip(say('item.copy')") < actions.indexOf("withTooltip(say('item.recall')"))
+  // The DSH session row keeps a menu trigger plus quick toggles; the note row follows it.
+  const menu = actions.indexOf('h(Menu, {')
+  const archive = actions.indexOf("className: 'dsh-an-iconBtn dsh-an-archive'")
+  assert.ok(menu > 0 && archive > menu, 'the archive toggle sits after the 更多 menu')
+  assert.match(actions, /align: 'end',\n\s+portal: true,/, 'the menu card leaves the clipped list and aligns to the row end')
+  const copy = actions.indexOf("hasText ? h(MenuItemButton, { key: 'copy'")
+  const recall = actions.indexOf("key: 'recall'")
+  const binding = actions.indexOf("key: 'binding'")
+  assert.ok(copy > menu && recall > copy && binding > recall && archive > binding, 'copy, rewind, then the binding step fill the menu')
+  assert.match(actions, /separatorBefore: true,\n\s+onSelect: choose\(bindingAction\.onCycle\)/)
+  assert.match(client, /const archiveLabel = say\(archived \? 'item\.unarchive' : 'item\.archive'\)/)
+  assert.match(actions, /archived \? h\(IconUnarchive\) : h\(IconArchive\)/)
   assert.doesNotMatch(actions, /item\.(?:edit|delete)|dsh-an-iconBtnDanger/, 'inline edit and delete are gone')
 })
 
@@ -831,10 +841,13 @@ test('rows are bare lines whose age gives way to the actions', () => {
   const rules = cssRules()
   const meta = rules.find(rule => rule.selector === '.dsh-an-meta' && rule.media.includes('hover:hover'))
   assert.ok(meta && /opacity:1/.test(meta.body), 'pointer devices show the age at rest')
-  const swap = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta')
-  const reveal = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions')
-  assert.ok(swap && /opacity:0/.test(swap.body), 'hover and visible keyboard focus hide the age behind the actions')
+  const swap = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta,.dsh-an-row[data-menu-open] .dsh-an-meta')
+  const reveal = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions,.dsh-an-row[data-menu-open] .dsh-an-actions')
+  assert.ok(swap && /opacity:0/.test(swap.body), 'hover, visible keyboard focus and an open menu hide the age behind the actions')
   assert.ok(reveal && /opacity:1;pointer-events:auto/.test(reveal.body), 'keyboard users can still see and use the actions')
+  // The menu card sits outside the row, so the row holds its hover look until the menu closes.
+  assert.match(css, /\.dsh-an-row\[data-menu-open\]\{background:var\(--an-hover\)\}/)
+  assert.match(css, /\.dsh-an-more\[aria-expanded="true"\]\{background:var\(--an-hover\)/)
   assert.doesNotMatch(css, /\.dsh-an-row:focus-within\s+\.dsh-an-(?:actions|meta)/,
     'a clicked link or row action must not hold the action bar open after the pointer leaves')
   // Archived notes only step down in ink; they are not struck through.
@@ -862,12 +875,14 @@ test('putting a note into the chat archives it in the same step', () => {
   assert.doesNotMatch(handler, /prefix|forward\.prefix|`- /)
   assert.match(handler, /await appendToConversation\(sessionId, item, props\.getComposerInput, operation\.signal, bindingIsCurrent\)/)
   assert.match(handler, /if \(result\.status !== 'inserted'\) \{\n\s+if \(result\.status !== 'cancelled'\) report\(result\.status\)\n\s+return\n\s+\}/)
-  assert.match(handler, /const ok = await archive\(item\)/)
+  assert.match(handler, /const ok = await setDone\(item, true\)/)
   assert.match(handler, /report\(ok \? success : 'archiveFailed'\)/)
-  assert.ok(handler.indexOf('appendToConversation') < handler.indexOf('archive(item)'), 'archive only after the complete note enters the draft')
+  assert.ok(handler.indexOf('appendToConversation') < handler.indexOf('setDone(item, true)'), 'archive only after the complete note enters the draft')
   const actions = read('src/client/ui/useNoteActions.ts')
-  assert.match(actions, /if \(candidate\.done\) return candidate/, 'archiving is one-way')
+  assert.match(actions, /if \(candidate\.done === done\) return candidate/, 'archiving an archived note keeps its stamp')
   assert.match(actions, /done: true, updatedAt: now, completedAt: now/)
+  assert.match(actions, /const \{ completedAt: _completedAt, \.\.\.open \} = candidate\n\s+return \{ \.\.\.open, done: false, updatedAt: now \}/,
+    'reopening drops the archive stamp')
 })
 
 test('moving a note reorders the open notes and leaves archived slots alone', () => {

@@ -6,6 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindingIssue, isWebBindingAllowed, normalizeBinding } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { bootBundle } from './testkit/bundle.mts'
+import { chooseRowAction } from './testkit/menu.mts'
 
 const note = (id, text, createdAt, extra = {}) => ({
   id, text, done: false, createdAt, updatedAt: createdAt, ...extra,
@@ -94,7 +95,7 @@ test('归档条目退回后可重新提交到待续区', async t => {
   assert.ok(archived.completedAt > 0, 'archiving stamps the completion time')
 
   await app.act(async () => { app.popover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click() })
-  await app.act(async () => { rowByText(app.popover, '甲').querySelector('button[aria-label="退回"]').click() })
+  await chooseRowAction(app.act, rowByText(app.popover, '甲'), '退回')
   assert.equal(app.popover.querySelector('.dsh-an-input').value, '甲')
   assert.equal(standaloneItems(app.window).some(item => item.id === 'a'), false, 'recall removes the archived row')
   await app.act(async () => { app.popover.querySelector('.dsh-an-addBtn').click() })
@@ -270,6 +271,59 @@ test('写入失败时读取不降级且保留输入', async t => {
     'the failure is visible at the bottom of the panel')
 
   assert.equal(standaloneItems({ localStorage: app.window.__realStorage }).length, 1, 'nothing half-written reached the store')
+
+  // Archiving by hand fails the same way: the note stays open and unstamped.
+  await app.act(async () => { rowByText(app.popover, '已经保存的').querySelector('.dsh-an-archive').click() })
+  await app.settle(20)
+  assert.equal(rowByText(app.popover, '已经保存的').classList.contains('dsh-an-rowArchived'), false, 'a failed archive keeps the row open')
+  const [kept] = standaloneItems({ localStorage: app.window.__realStorage })
+  assert.equal(kept.done, false)
+  assert.equal('completedAt' in kept, false)
+  await app.dispose()
+})
+
+test('行尾归档切换不经会话即可归档与取消归档，键盘焦点落到下一条', async t => {
+  const app = await bootBundle(t, {
+    prepare: window => seedSession(window, [note('a', '甲', 1), note('b', '乙', 2), note('c', '丙', 3)]),
+  })
+  await app.open()
+  const composer = app.window.document.querySelector('[data-composer-input]')
+  const openRows = () => [...app.popover.querySelectorAll('.dsh-an-rows:not(.dsh-an-doneRows) > .dsh-an-row')]
+  assert.deepEqual(openRows().map(textOf), ['丙', '乙', '甲'])
+
+  const first = openRows()[0].querySelector('.dsh-an-archive')
+  first.focus()
+  await app.act(async () => { first.click() })
+  await app.act(async () => { await new Promise(resolve => app.window.requestAnimationFrame(resolve)) })
+  const archived = standaloneItems(app.window).find(item => item.id === 'c')
+  assert.equal(archived.done, true)
+  assert.ok(archived.completedAt > 0, 'archiving by hand stamps the completion time')
+  assert.equal(composer.value, '', 'archiving by hand writes nothing into the conversation')
+  assert.deepEqual(openRows().map(textOf), ['乙', '甲'])
+  assert.equal(app.window.document.activeElement, openRows()[0].querySelector('.dsh-an-archive'),
+    'keyboard focus moves to the toggle of the row that took its place')
+  await app.settle(20)
+  assert.equal(app.button.querySelector('.dsh-an-headerCount').textContent, '2')
+
+  // The last open row hands focus to the section head once the list empties.
+  for (const text of ['乙', '甲']) {
+    const toggle = rowByText(app.popover, text).querySelector('.dsh-an-archive')
+    toggle.focus()
+    await app.act(async () => { toggle.click() })
+    await app.act(async () => { await new Promise(resolve => app.window.requestAnimationFrame(resolve)) })
+  }
+  assert.deepEqual(openRows(), [])
+  assert.ok(app.window.document.activeElement?.classList.contains('dsh-an-doneToggle'), 'focus lands on a section head')
+
+  await app.act(async () => { app.popover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click() })
+  const reopen = rowByText(app.popover, '乙').querySelector('.dsh-an-archive')
+  assert.equal(reopen.getAttribute('aria-label'), '取消归档')
+  await app.act(async () => { reopen.click() })
+  const reopened = standaloneItems(app.window).find(item => item.id === 'b')
+  assert.equal(reopened.done, false)
+  assert.equal('completedAt' in reopened, false, 'reopening drops the archive stamp')
+  assert.deepEqual(openRows().map(textOf), ['乙'])
+  assert.equal(rowByText(app.popover, '乙').querySelector('.dsh-an-archive').getAttribute('aria-label'), '归档')
   await app.dispose()
 })
 
@@ -1148,14 +1202,21 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
 
   // Recalling a workspace note preserves its original workspace on re-submit.
   const alphaRow = [...stage.querySelectorAll('.dsh-an-row')].find(row => row.textContent.includes('工作区 Alpha 第二条'))
-  const recallBtn = alphaRow.querySelector('button[aria-label="退回"]')
-  await app.act(async () => { recallBtn.click() })
+  await chooseRowAction(app.act, alphaRow, '退回')
   assert.equal(stage.querySelector('.dsh-an-input').value, '工作区 Alpha 第二条')
   await app.act(async () => {
     stage.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
   })
   const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces
   assert.ok(storedWorkspaces['ws-a'].items.some(item => item.text === '工作区 Alpha 第二条'))
+
+  // The global view has no conversation to fill, but it can still archive a note in its own workspace.
+  const resubmitted = [...stage.querySelectorAll('.dsh-an-row')].find(row => textOf(row) === '工作区 Alpha 第二条')
+  assert.equal(resubmitted.querySelector('.dsh-an-insert').getAttribute('aria-disabled'), 'true')
+  await app.act(async () => { resubmitted.querySelector('.dsh-an-archive').click() })
+  const archivedInStage = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces'))
+    .workspaces['ws-a'].items.find(item => item.text === '工作区 Alpha 第二条')
+  assert.equal(archivedInStage.done, true, 'archiving from the global view writes the note\'s own workspace')
 
   await app.act(async () => {
     mainRoot.unmount()

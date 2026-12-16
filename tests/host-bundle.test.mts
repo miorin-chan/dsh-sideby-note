@@ -6,6 +6,7 @@
  * (stay on localStorage), and already-switched-but-unavailable (error state,
  * no writes anywhere).
  */
+import { chooseRowAction, menuPrimitives } from './testkit/menu.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -147,6 +148,7 @@ async function setup(options = {}) {
     'react-dom': ReactDOM,
     'react-dom/client': ReactDOMClient,
     '@deepseek-ai/dsh-client-ui-primitives': {
+      ...menuPrimitives(React),
       ImageLightbox: ({ src, alt, labels, onClose }) => ReactDOM.createPortal(
         React.createElement('div', {
           role: 'dialog', 'aria-modal': 'true', 'aria-label': labels.dialog,
@@ -888,7 +890,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   if (archiveToggle.getAttribute('aria-expanded') === 'false') await act(async () => { archiveToggle.click() })
   const archive = panel().querySelector('.dsh-an-rowArchived')
   const archivedImageUrl = await checkSavedImage(archive)
-  await act(async () => { archive.querySelector('[aria-label="退回"]').click() })
+  await chooseRowAction(act, archive, '退回')
   assert.ok(ctx.revokedPreviews.includes(archivedImageUrl))
   assert.deepEqual(draftNames(), ['截图.png', '语音.wav', '录屏.mp4'])
   assert.equal(panel().querySelector('.dsh-an-input').placeholder, '', 'recalling attachment-only notes keeps the placeholder hidden')
@@ -1103,15 +1105,14 @@ test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选�
   let snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')
 
-  const rowLink = text => [...popover.querySelectorAll('.dsh-an-row')]
+  const rowOf = text => [...popover.querySelectorAll('.dsh-an-row')]
     .find(row => row.querySelector('.dsh-an-text')?.textContent === text)
-    ?.querySelector('.dsh-an-sessionBinding')
 
-  await act(async () => { rowLink('宿主工作区便笺').click() })
+  await chooseRowAction(act, rowOf('宿主工作区便笺'), '改为仅绑定工作区')
   snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, undefined)
 
-  await act(async () => { rowLink('宿主工作区便笺').click() })
+  await chooseRowAction(act, rowOf('宿主工作区便笺'), '解除绑定')
   assert.equal(toastText(), '已解除绑定，可在全局查看')
   snap = await store.snapshot()
   assert.deepEqual(snap.data.workspaces['ws-1'].items, [])
@@ -1119,7 +1120,7 @@ test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选�
 
   // Switch to Global and cycle none -> session: moves back to ws-1 with session-1 link.
   await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
-  await act(async () => { rowLink('宿主工作区便笺').click() })
+  await chooseRowAction(act, rowOf('宿主工作区便笺'), '绑定到当前会话')
   snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].text, '宿主工作区便笺')
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')

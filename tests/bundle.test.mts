@@ -6,6 +6,7 @@
  * and checks the two registrations, the injected stylesheet and the host-DOM
  * header entry. It is the P1 stand-in for the real-GUI smoke test.
  */
+import { chooseRowAction, menuPrimitives, openRowMenu, rowMenuItem } from './testkit/menu.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -79,7 +80,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': ReactDOM,
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const requireShim = id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -293,12 +294,45 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const archiveToggle = popover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle')
     assert.match(archiveToggle.textContent, /归档/)
     await act(async () => { archiveToggle.click() })
-    const archivedRow = popover.querySelector('.dsh-an-rowArchived')
+    let archivedRow = popover.querySelector('.dsh-an-rowArchived')
     assert.ok(archivedRow, 'the archived note renders in the archive')
     assert.equal(archivedRow.hasAttribute('data-sortable'), false, 'archived rows retain archive order')
     assert.ok(archivedRow.querySelector('.dsh-an-leading'), 'the text keeps the shared edge')
     assert.equal(archivedRow.querySelector('.dsh-an-insert'), null, 'an archived note cannot be inserted again')
-    assert.ok(archivedRow.querySelector('.dsh-an-iconBtn[aria-label="退回"]'), 'an archived note can still be taken back')
+    const more = archivedRow.querySelector('.dsh-an-more')
+    assert.equal(more.getAttribute('aria-haspopup'), 'menu')
+    assert.equal(more.getAttribute('aria-expanded'), 'false')
+    await act(async () => { openRowMenu(archivedRow) })
+    assert.equal(more.getAttribute('aria-expanded'), 'true')
+    assert.ok(archivedRow.hasAttribute('data-menu-open'), 'the row keeps its actions shown while the menu is open')
+    assert.ok(rowMenuItem(archivedRow, '复制'), 'an archived note can still be copied')
+    assert.ok(rowMenuItem(archivedRow, '退回'), 'an archived note can still be taken back')
+    await act(async () => { openRowMenu(archivedRow) })
+    assert.equal(rowMenuItem(archivedRow, '退回'), undefined, 'the trigger closes its own menu')
+    assert.equal(archivedRow.hasAttribute('data-menu-open'), false)
+
+    // The row's outermost toggle reopens an archived note and archives an open one by hand.
+    const reopen = archivedRow.querySelector('.dsh-an-archive')
+    assert.equal(reopen.getAttribute('aria-label'), '取消归档')
+    await act(async () => { reopen.click() })
+    const reopened = browserWorkspaceItems(window).find(item => item.text === '新的一条')
+    assert.equal(reopened.done, false, 'unarchiving moves the note back to the open list')
+    assert.equal('completedAt' in reopened, false, 'the archive stamp goes with it')
+    assert.deepEqual(openTexts(), ['新的一条', '旧便笺'], 'a manually ordered note returns to its slot')
+    assert.equal(popover.querySelector('.dsh-an-rowArchived'), null)
+    await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
+    assert.equal(document.querySelector('.dsh-an-headerCount').textContent, '2')
+    const archiveByHand = openRows().find(node => node.querySelector('.dsh-an-text').textContent === '新的一条')
+      .querySelector('.dsh-an-archive')
+    assert.equal(archiveByHand.getAttribute('aria-label'), '归档')
+    await act(async () => { archiveByHand.click() })
+    const archivedByHand = browserWorkspaceItems(window).find(item => item.text === '新的一条')
+    assert.equal(archivedByHand.done, true, 'the toggle archives an open note')
+    assert.ok(Number.isFinite(archivedByHand.completedAt), 'archiving by hand stamps the time')
+    assert.equal(composer.value, '新的一条', 'archiving by hand leaves the chat composer alone')
+    assert.deepEqual(openTexts(), ['旧便笺'])
+    archivedRow = popover.querySelector('.dsh-an-rowArchived')
+    assert.equal(archivedRow.querySelector('.dsh-an-text').textContent, '新的一条')
     const clearButton = popover.querySelector('.dsh-an-clear')
     assert.ok(clearButton, 'the archive must offer clear')
     assert.equal(clearButton.textContent, '清空归档')
@@ -313,13 +347,12 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   await t.test('退回顶部输入框后可续写并持久化', async () => {
     // 退回 is the only way back into the composer: it moves the remaining note
     // into the top input and clears the row. A non-empty draft is never replaced.
-    const recallButton = popover.querySelector('.dsh-an-iconBtn[aria-label="退回"]')
-    assert.ok(recallButton, 'the row must offer 退回')
+    const recallRow = popover.querySelector('.dsh-an-row')
     await act(async () => {
       valueSetter.call(addField, '未发送的草稿')
       addField.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
-    await act(async () => { recallButton.click() })
+    await chooseRowAction(act, recallRow, '退回')
     const blocked = browserWorkspaceItems(window)
     assert.equal(blocked.length, 1, 'a non-empty composer blocks 退回')
     assert.equal(addField.value, '未发送的草稿', 'the existing draft is left untouched')
@@ -327,7 +360,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
       valueSetter.call(addField, '')
       addField.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
-    await act(async () => { recallButton.click() })
+    await chooseRowAction(act, recallRow, '退回')
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     const afterRecall = browserWorkspaceItems(window)
     assert.equal(afterRecall.length, 0, '退回 removes the row')
@@ -439,7 +472,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     await clearDraft()
     for (const text of ['组合键提交', '回车提交', '改过的便笺']) {
       const row = openRows().find(node => node.querySelector('.dsh-an-text').textContent === text)
-      await act(async () => { row.querySelector('button[aria-label="退回"]').click() })
+      await chooseRowAction(act, row, '退回')
       assert.equal(addField.value, text)
       await clearDraft()
     }
@@ -600,7 +633,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -876,7 +909,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     await typeInto(composer, '')
     const seedRow = [...popover.querySelectorAll('.dsh-an-row')]
       .find(node => node.querySelector('.dsh-an-text')?.textContent === '会话一的事项')
-    await act(async () => { seedRow.querySelector('button[aria-label="退回"]').click() })
+    await chooseRowAction(act, seedRow, '退回')
     assert.equal(composer.value, '会话一的事项')
     await typeInto(composer, '会话一的事项 · 改')
     await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
@@ -1068,7 +1101,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => { secondPopover.querySelector('.dsh-an-clear').click() })
     assert.match(secondPopover.querySelector('.dsh-an-clearConfirm').textContent, /清空所有工作区中这 2 条归档便笺/)
     await act(async () => { secondPopover.querySelector('.dsh-an-clearConfirmActions button').click() })
-    await act(async () => { rowByText(otherText).querySelector('[aria-label="退回"]').click() })
+    await chooseRowAction(act, rowByText(otherText), '退回')
     assert.equal(inputOf(secondPopover).value, otherText)
     assert.equal(secondPopover.querySelector('.dsh-an-destination'), null)
     assert.equal(inputOf(secondPopover).placeholder, '')
@@ -1319,7 +1352,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': { Tooltip },
+    '@deepseek-ai/dsh-client-ui-primitives': { ...menuPrimitives(React), Tooltip },
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -1401,11 +1434,12 @@ test('a blank new session opens a usable notes panel from the header corner', as
     popover = document.querySelector('.dsh-an-popover')
     assert.ok(popover, 'the corner entry opens the panel')
     const composerBinding = popover.querySelector('form .dsh-an-sessionBinding')
-    const rowBinding = popover.querySelector('.dsh-an-row .dsh-an-sessionBinding')
+    const firstRow = popover.querySelector('.dsh-an-row')
     assert.equal(composerBinding.disabled, false)
     assert.equal(composerBinding.dataset.binding, 'workspace')
-    assert.equal(rowBinding.disabled, false)
-    assert.equal(rowBinding.dataset.bindingAction, 'none')
+    await act(async () => { openRowMenu(firstRow) })
+    assert.equal(rowMenuItem(firstRow, '解除绑定')?.disabled, false, 'the row menu offers to unlink a workspace note')
+    await act(async () => { openRowMenu(firstRow) })
     const composerTools = [...composerBinding.parentElement.children]
     const attachButton = composerTools.find(node => node.classList.contains('dsh-an-attachBtn')
       && !node.classList.contains('dsh-an-sessionBinding'))
@@ -1449,21 +1483,24 @@ test('a blank new session opens a usable notes panel from the header corner', as
     })
     const rows = () => [...popover.querySelectorAll('.dsh-an-row')]
     const rowFor = text => rows().find(row => row.querySelector('.dsh-an-text').textContent === text)
-    const unlinkRow = rowFor('新会话前的事项').querySelector('.dsh-an-sessionBinding')
-    assert.equal(unlinkRow.getAttribute('aria-label'), '改为仅绑定工作区')
-    assert.equal(unlinkRow.disabled, false)
-    unlinkRow.focus()
+    const linkedRow = rowFor('新会话前的事项')
+    await act(async () => { openRowMenu(linkedRow) })
+    const unlinkRow = rowMenuItem(linkedRow, '改为仅绑定工作区')
+    assert.equal(unlinkRow?.disabled, false)
     await act(async () => { unlinkRow.click() })
     await act(async () => { await new Promise(resolve => window.requestAnimationFrame(resolve)) })
     const unlinkedRow = browserWorkspaceItems(window, 'ws-new').find(item => item.id === 'seed-new')
     assert.equal(unlinkedRow.linkedSessionId, undefined)
     assert.equal(unlinkedRow.text, '新会话前的事项')
-    assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').disabled, false)
-    assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').dataset.bindingAction, 'none')
-    assert.equal(document.activeElement, rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding'))
+    const steppedRow = rowFor(unlinkedRow.text)
+    assert.equal(document.activeElement, steppedRow.querySelector('.dsh-an-more'), 'focus returns to the row menu trigger')
+    assert.equal(rowMenuItem(steppedRow, '改为仅绑定工作区'), undefined, 'choosing a row closes the menu')
+    await act(async () => { openRowMenu(steppedRow) })
+    assert.equal(rowMenuItem(steppedRow, '解除绑定')?.disabled, false, 'the next step unlinks the note')
+    await act(async () => { openRowMenu(steppedRow) })
 
     const recalledRow = rowFor('新会话里记一条')
-    await act(async () => { recalledRow.querySelector('button[aria-label="退回"]').click() })
+    await chooseRowAction(act, recalledRow, '退回')
     assert.equal(input.value, '新会话里记一条')
     assert.equal(composerBinding.dataset.binding, 'session')
     assert.equal(composerBinding.disabled, false)
@@ -1497,7 +1534,11 @@ test('a blank new session opens a usable notes panel from the header corner', as
     const composerBinding = popover.querySelector('form .dsh-an-sessionBinding')
     assert.equal(composerBinding.disabled, false)
     assert.equal(composerBinding.dataset.binding, 'session')
-    assert.equal(popover.querySelector('.dsh-an-row .dsh-an-sessionBinding').disabled, false)
+    const startedRow = popover.querySelector('.dsh-an-row')
+    await act(async () => { openRowMenu(startedRow) })
+    assert.equal(startedRow.querySelector('[role="separator"] + [role="menuitem"]')?.disabled, false,
+      'the row binding step stays available after the first turn')
+    await act(async () => { openRowMenu(startedRow) })
     assert.deepEqual(scopeButtons().map(node => node.dataset.scopeMode), ['global', 'workspace'])
     assert.equal(scopeButtons()[1].querySelector('.dsh-an-scopeName').textContent, '新会话工作区')
     assert.equal(scopeButtons()[0].getAttribute('aria-pressed'), 'true', 'Global stays selected across the first turn')
@@ -1561,7 +1602,7 @@ test('handing notes to chat joins them on new lines, without a prefix or list ma
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -1710,7 +1751,7 @@ test('a damaged note store is set aside before anything overwrites it', async t 
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -1807,7 +1848,7 @@ test('two tabs writing at once keep both sets of notes', async t => {
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -1885,7 +1926,7 @@ test('two tabs writing at once keep both sets of notes', async t => {
     writeFromOtherTab([note('d', '并发新增', 4), ...storedItems()])
     const row = [...popover.querySelectorAll('.dsh-an-row')]
       .find(node => node.querySelector('.dsh-an-text')?.textContent === '乙')
-    await act(async () => { row.querySelector('button[aria-label="退回"]').click() })
+    await chooseRowAction(act, row, '退回')
     assert.equal(popover.querySelector('.dsh-an-input').value, '乙')
     const ids = storedItems().map(item => item.id)
     assert.ok(!ids.includes('b'), 'the note deleted here stays deleted')
@@ -1927,7 +1968,7 @@ test('note text rules', async t => {
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)

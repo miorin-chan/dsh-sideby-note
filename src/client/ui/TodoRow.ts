@@ -1,10 +1,19 @@
-/** A note with a leading insert action and a trailing cell for its age and secondary actions. */
+/**
+ * A note with a leading insert action and a trailing cell for its age and row actions.
+ *
+ * The trailing actions follow the DSH session row: a 更多 menu for the less
+ * frequent actions and an archive toggle at the row's end, so the reserved
+ * cell stays two buttons wide however many actions the menu holds.
+ */
 import React from 'react'
 import type { BindingLevel } from '../domain/binding'
 import { copyText } from '../domain/clipboard'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
-import { BindingGlyph, Glyph, IconCopy, IconInsert, IconRewind, Tooltip, withTooltip } from './primitives'
+import {
+  BindingGlyph, Glyph, IconArchive, IconCopy, IconInsert, IconMore, IconRewind, IconUnarchive,
+  Menu, MenuItemButton, Tooltip, withTooltip,
+} from './primitives'
 import type { WorkspaceNote } from './useSessionMemoStore'
 
 const h = React.createElement
@@ -23,7 +32,7 @@ interface TodoRowProps {
     actionLevel: BindingLevel
     label: string
     disabled: boolean
-    onCycle: (hadFocus: boolean) => Promise<boolean | undefined>
+    onCycle: () => Promise<boolean | undefined>
   }
   rowRef?: React.Ref<HTMLLIElement>
   highlighted?: boolean
@@ -33,6 +42,7 @@ interface TodoRowProps {
   onToast?: (kind: 'copied' | 'copyFailed') => void
   onInsert: (item: WorkspaceNote, trigger: HTMLButtonElement) => void | Promise<void>
   onRecall: (item: WorkspaceNote) => void | Promise<void>
+  onToggleArchive: (item: WorkspaceNote, trigger: HTMLButtonElement) => void | Promise<void>
   dragProps?: React.DOMAttributes<HTMLLIElement>
   onReorderKey?: React.KeyboardEventHandler<HTMLButtonElement>
 }
@@ -41,7 +51,7 @@ export function TodoRow(props: TodoRowProps) {
   const {
     item, archived, insertPending, insertBlockedHint, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
     sessionLink, bindingAction, rowRef, highlighted,
-    say, renderFactorySlot, localeId, onToast, onInsert, onRecall, dragProps, onReorderKey,
+    say, renderFactorySlot, localeId, onToast, onInsert, onRecall, onToggleArchive, dragProps, onReorderKey,
   } = props
   const attachments = item.attachments ?? []
   const hasText = Boolean(item.text)
@@ -63,8 +73,9 @@ export function TodoRow(props: TodoRowProps) {
     className: 'dsh-an-workspaceName',
     title: workspaceLabel ? undefined : workspaceName,
   }, workspaceName)
-  const recallRef = React.useRef<HTMLButtonElement>(null)
-  const [copying, setCopying] = React.useState(false)
+  const moreLabel = say('item.more')
+  const archiveLabel = say(archived ? 'item.unarchive' : 'item.archive')
+  const [menuOpen, setMenuOpen] = React.useState(false)
   const mountedRef = React.useRef(true)
 
   React.useEffect(() => {
@@ -75,17 +86,16 @@ export function TodoRow(props: TodoRowProps) {
   }, [])
 
   const copy = async () => {
-    if (copying) return
-    setCopying(true)
-    let ok = false
-    try {
-      ok = await copyText(item.text)
-    } finally {
-      if (mountedRef.current) setCopying(false)
-    }
+    const ok = await copyText(item.text)
     if (!mountedRef.current) return
     // Settled outcome goes to the frame-wide toast, which outlives the panel.
     if (onToast) onToast(ok ? 'copied' : 'copyFailed')
+  }
+
+  /** Close the menu before the action runs; the menu itself hands focus back to its trigger. */
+  const choose = (action: () => unknown) => () => {
+    setMenuOpen(false)
+    void action()
   }
 
   return h(
@@ -95,6 +105,7 @@ export function TodoRow(props: TodoRowProps) {
       className: archived ? 'dsh-an-row dsh-an-rowArchived' : 'dsh-an-row',
       'data-row-id': item.id,
       'data-jump-highlight': highlighted ? '' : undefined,
+      'data-menu-open': menuOpen ? '' : undefined,
       tabIndex: rowRef ? -1 : undefined,
       'data-sortable': dragProps ? 'true' : undefined,
       ...dragProps,
@@ -152,46 +163,51 @@ export function TodoRow(props: TodoRowProps) {
       h(
         'div',
         { className: 'dsh-an-actions' },
-        hasText ? withTooltip(say('item.copy'), h(
-          'button',
-          {
+        h(Menu, {
+          open: menuOpen,
+          onClose: () => setMenuOpen(false),
+          align: 'end',
+          portal: true,
+          anchor: withTooltip(moreLabel, h('button', {
             type: 'button',
-            className: 'dsh-an-iconBtn',
-            'aria-label': say('item.copy'),
-            'aria-busy': copying,
-            'data-loading': copying ? 'true' : undefined,
-            onClick: copy,
-          },
-          h(IconCopy, null),
-        )) : null,
-        bindingAction && withTooltip(bindingAction.label, h('button', {
-          type: 'button',
-          className: 'dsh-an-iconBtn dsh-an-sessionBinding',
-          'aria-label': bindingAction.label,
-          'data-binding-action': bindingAction.actionLevel,
-          disabled: insertPending || bindingAction.disabled,
-          onClick: async (event: React.MouseEvent<HTMLButtonElement>) => {
-            const trigger = event.currentTarget
-            const hadFocus = document.activeElement === trigger
-            if (await bindingAction.onCycle(hadFocus) && hadFocus) requestAnimationFrame(() => {
-              if (!trigger.isConnected) return
-              if (!trigger.disabled || (document.activeElement !== trigger && document.activeElement !== document.body)) return
-              recallRef.current?.focus({ preventScroll: true })
-            })
-          },
-        }, h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }))),
+            className: 'dsh-an-iconBtn dsh-an-more',
+            'aria-label': moreLabel,
+            'aria-haspopup': 'menu',
+            'aria-expanded': menuOpen,
+            onClick: () => setMenuOpen(open => !open),
+          }, h(IconMore)), { disabled: menuOpen }),
+        },
+        hasText ? h(MenuItemButton, { key: 'copy', icon: h(IconCopy), onSelect: choose(copy), children: say('item.copy') }) : null,
         // Rewind moves the note back to the panel's editor.
-        withTooltip(say('item.recall'), h(
+        h(MenuItemButton, {
+          key: 'recall',
+          icon: h(IconRewind),
+          disabled: insertPending,
+          onSelect: choose(() => onRecall(item)),
+          children: say('item.recall'),
+        }),
+        bindingAction ? h(MenuItemButton, {
+          key: 'binding',
+          icon: h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }),
+          disabled: insertPending || bindingAction.disabled,
+          separatorBefore: true,
+          onSelect: choose(bindingAction.onCycle),
+          children: bindingAction.label,
+        }) : null,
+        ),
+        // The archive toggle stays outermost, where the session row keeps its own.
+        withTooltip(archiveLabel, h(
           'button',
           {
             type: 'button',
-            ref: recallRef,
-            className: 'dsh-an-iconBtn',
-            'aria-label': say('item.recall'),
+            className: 'dsh-an-iconBtn dsh-an-archive',
+            'aria-label': archiveLabel,
             'aria-disabled': insertPending || undefined,
-            onClick: () => onRecall(item),
+            onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+              if (!insertPending) void onToggleArchive(item, event.currentTarget)
+            },
           },
-          h(IconRewind, null),
+          archived ? h(IconUnarchive) : h(IconArchive),
         )),
       ),
     ),

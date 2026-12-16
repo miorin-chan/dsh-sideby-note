@@ -1,4 +1,4 @@
-/** Row actions: archive a note, reorder the open ones, take one back into the composer. */
+/** Row actions: archive or reopen a note, reorder the open ones, take one back into the composer. */
 import type { NoteBinding } from '../domain/binding'
 import { moveOpenItem } from '../domain/items'
 import type { Note } from '../domain/items'
@@ -12,18 +12,21 @@ function matchesNote(candidate: Note, item: WorkspaceNote) {
 
 export function useNoteActions({ commit, moveNote, report }) {
   /**
-   * Archive one note. There is no manual toggle: a note is archived when it
-   * has been put into the conversation, and only `takeBack` brings it back.
-   * The stored shape keeps `done` / `completedAt`, so existing lists read as-is.
+   * Archive a note (`done`) or move it back to the open list. Inserting
+   * archives on success, and the row's archive toggle flips it directly. The
+   * stored shape keeps `done` / `completedAt`, so existing lists read as-is;
+   * reopening drops `completedAt`, which only archived notes carry.
    */
-  const archive = async item => {
+  const setDone = async (item: WorkspaceNote, done: boolean) => {
     let matches = false
     const ok = await commit(item.workspaceId, currentItems => currentItems.map(candidate => {
       if (!matchesNote(candidate, item)) return candidate
       matches = true
-      if (candidate.done) return candidate
+      if (candidate.done === done) return candidate
       const now = Date.now()
-      return { ...candidate, done: true, updatedAt: now, completedAt: now }
+      if (done) return { ...candidate, done: true, updatedAt: now, completedAt: now }
+      const { completedAt: _completedAt, ...open } = candidate
+      return { ...open, done: false, updatedAt: now }
     }))
     return matches && ok
   }
@@ -80,5 +83,5 @@ export function useNoteActions({ commit, moveNote, report }) {
     return result
   }
 
-  return { archive, move, takeBack, setNoteBinding }
+  return { setDone, move, takeBack, setNoteBinding }
 }

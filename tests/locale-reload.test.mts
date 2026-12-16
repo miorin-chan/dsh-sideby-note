@@ -13,6 +13,7 @@
  * cutoff, so its label is formatted with `Intl.DateTimeFormat(localeId)` and
  * does not pass through `say` — making it a clean localeId probe.
  */
+import { menuPrimitives } from './testkit/menu.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -67,7 +68,7 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)

@@ -6,6 +6,7 @@
  * before the plugin boots (seed storage, break storage), `props` are passed to
  * the composer capture the shell would mount.
  */
+import { menuPrimitives } from './menu.mts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -58,7 +59,7 @@ export async function bootBundle(t, options = {}) {
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': ReactDOM,
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)

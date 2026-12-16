@@ -21,6 +21,8 @@ export const Tooltip = typeof PRIMITIVES.Tooltip === 'function' ? PRIMITIVES.Too
 export const Toast = typeof PRIMITIVES.Toast === 'function' ? PRIMITIVES.Toast : null
 export const Switch = typeof PRIMITIVES.Switch === 'function' ? PRIMITIVES.Switch : null
 export const SegmentedControl = typeof PRIMITIVES.SegmentedControl === 'function' ? PRIMITIVES.SegmentedControl : null
+/** The row's 更多 menu; every DSH this plugin supports seeds both, so no fallback renders the rows inline. */
+export const { Menu, MenuItemButton } = PRIMITIVES
 export const icon = (name: string): IconComponent | null => {
   const candidate = PRIMITIVE_TABLE[name]
   return typeof candidate === 'function' ? (candidate as IconComponent) : null
@@ -39,6 +41,9 @@ export function Glyph(props: { name: string; size?: number; className?: string }
 
 export const IconCopy = () => h(Glyph, { name: 'IconCopyOutlineRegular', size: 14 })
 export const IconInsert = () => h(Glyph, { name: 'IconListPenOutlineRegular', size: 14 })
+export const IconArchive = () => h(Glyph, { name: 'IconArchiveOutlineRegular', size: 14 })
+export const IconUnarchive = () => h(Glyph, { name: 'IconUnarchiveOutlineRegular', size: 14 })
+export const IconMore = () => h(Glyph, { name: 'IconEllipsisOutlineRegular', size: 14 })
 /**
  * Rewind is the product refresh arc mirrored to run counter-clockwise (↺):
  * the set has no undo glyph, and flipping keeps the shell's stroke and size.
@@ -67,7 +72,7 @@ export function BindingGlyph({ size, level }: { size: number; level: BindingLeve
 }
 
 /** Wrap one icon-only control in the shared tooltip; a bare button when absent. */
-export function withTooltip(label: string, node: React.ReactElement) {
+export function withTooltip(label: string, node: React.ReactElement, options: { disabled?: boolean } = {}) {
   if (!Tooltip) return node
-  return h(Tooltip, { label, side: 'top', portal: true, gap: 6, children: node as TooltipAnchor })
+  return h(Tooltip, { label, side: 'top', portal: true, gap: 6, disabled: options.disabled, children: node as TooltipAnchor })
 }
