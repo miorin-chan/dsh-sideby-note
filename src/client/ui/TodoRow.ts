@@ -1,9 +1,8 @@
 /**
  * A note with a leading insert action and a trailing cell for its age and row actions.
  *
- * The trailing actions follow the DSH session row: a 更多 menu for the less
- * frequent actions and an archive toggle at the row's end, so the reserved
- * cell stays two buttons wide however many actions the menu holds.
+ * The link step and 退回 stay one click away; the 更多 menu closes the row and
+ * holds copy and the archive toggle, the actions a note needs less often.
  */
 import React from 'react'
 import type { BindingLevel } from '../domain/binding'
@@ -32,7 +31,7 @@ interface TodoRowProps {
     actionLevel: BindingLevel
     label: string
     disabled: boolean
-    onCycle: () => Promise<boolean | undefined>
+    onCycle: (hadFocus: boolean) => Promise<boolean | undefined>
   }
   rowRef?: React.Ref<HTMLLIElement>
   highlighted?: boolean
@@ -74,7 +73,8 @@ export function TodoRow(props: TodoRowProps) {
     title: workspaceLabel ? undefined : workspaceName,
   }, workspaceName)
   const moreLabel = say('item.more')
-  const archiveLabel = say(archived ? 'item.unarchive' : 'item.archive')
+  const recallRef = React.useRef<HTMLButtonElement>(null)
+  const moreRef = React.useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = React.useState(false)
   const mountedRef = React.useRef(true)
 
@@ -163,6 +163,37 @@ export function TodoRow(props: TodoRowProps) {
       h(
         'div',
         { className: 'dsh-an-actions' },
+        bindingAction && withTooltip(bindingAction.label, h('button', {
+          type: 'button',
+          className: 'dsh-an-iconBtn dsh-an-sessionBinding',
+          'aria-label': bindingAction.label,
+          'data-binding-action': bindingAction.actionLevel,
+          disabled: insertPending || bindingAction.disabled,
+          onClick: async (event: React.MouseEvent<HTMLButtonElement>) => {
+            const trigger = event.currentTarget
+            const hadFocus = document.activeElement === trigger
+            // A step that disables the button hands its focus to 退回 beside it.
+            if (await bindingAction.onCycle(hadFocus) && hadFocus) requestAnimationFrame(() => {
+              if (!trigger.isConnected) return
+              if (!trigger.disabled || (document.activeElement !== trigger && document.activeElement !== document.body)) return
+              recallRef.current?.focus({ preventScroll: true })
+            })
+          },
+        }, h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }))),
+        // Rewind moves the note back to the panel's editor.
+        withTooltip(say('item.recall'), h(
+          'button',
+          {
+            type: 'button',
+            ref: recallRef,
+            className: 'dsh-an-iconBtn dsh-an-rewind',
+            'aria-label': say('item.recall'),
+            'aria-disabled': insertPending || undefined,
+            onClick: () => onRecall(item),
+          },
+          h(IconRewind),
+        )),
+        // The 更多 menu closes the row, holding copy and the archive toggle.
         h(Menu, {
           open: menuOpen,
           onClose: () => setMenuOpen(false),
@@ -170,6 +201,7 @@ export function TodoRow(props: TodoRowProps) {
           portal: true,
           anchor: withTooltip(moreLabel, h('button', {
             type: 'button',
+            ref: moreRef,
             className: 'dsh-an-iconBtn dsh-an-more',
             'aria-label': moreLabel,
             'aria-haspopup': 'menu',
@@ -178,37 +210,14 @@ export function TodoRow(props: TodoRowProps) {
           }, h(IconMore)), { disabled: menuOpen }),
         },
         hasText ? h(MenuItemButton, { key: 'copy', icon: h(IconCopy), onSelect: choose(copy), children: say('item.copy') }) : null,
-        // Rewind moves the note back to the panel's editor.
         h(MenuItemButton, {
-          key: 'recall',
-          icon: h(IconRewind),
+          key: 'archive',
+          icon: archived ? h(IconUnarchive) : h(IconArchive),
           disabled: insertPending,
-          onSelect: choose(() => onRecall(item)),
-          children: say('item.recall'),
+          onSelect: choose(() => moreRef.current && onToggleArchive(item, moreRef.current)),
+          children: say(archived ? 'item.unarchive' : 'item.archive'),
         }),
-        bindingAction ? h(MenuItemButton, {
-          key: 'binding',
-          icon: h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }),
-          disabled: insertPending || bindingAction.disabled,
-          separatorBefore: true,
-          onSelect: choose(bindingAction.onCycle),
-          children: bindingAction.label,
-        }) : null,
         ),
-        // The archive toggle stays outermost, where the session row keeps its own.
-        withTooltip(archiveLabel, h(
-          'button',
-          {
-            type: 'button',
-            className: 'dsh-an-iconBtn dsh-an-archive',
-            'aria-label': archiveLabel,
-            'aria-disabled': insertPending || undefined,
-            onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-              if (!insertPending) void onToggleArchive(item, event.currentTarget)
-            },
-          },
-          archived ? h(IconUnarchive) : h(IconArchive),
-        )),
       ),
     ),
   )

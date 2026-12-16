@@ -45,3 +45,15 @@ export async function chooseRowAction(act, row, label) {
   if (!item) throw new Error(`row menu has no ${label}`)
   await act(async () => { item.click() })
 }
+
+/** The row's inline action button labelled `label`, or undefined when the row shows none. */
+export function rowButton(row, label) {
+  return [...row.querySelectorAll('.dsh-an-actions button')].find(node => node.getAttribute('aria-label') === label)
+}
+
+/** Press the row's inline action labelled `label` under `act`. */
+export async function pressRowButton(act, row, label) {
+  const button = rowButton(row, label)
+  if (!button) throw new Error(`row has no ${label} button`)
+  await act(async () => { button.click() })
+}

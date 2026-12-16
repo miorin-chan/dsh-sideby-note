@@ -497,9 +497,10 @@ export function MemoPopover(props: MemoPopoverProps) {
   }
 
   /**
-   * Archive an open note or reopen an archived one from the row's toggle.
-   * The row then leaves its section, so a keyboard user lands on the toggle
-   * of the row that took its place, or on the section head once it emptied.
+   * Archive an open note or reopen an archived one from the row's 更多 menu.
+   * The menu hands focus back to its trigger, and the row then leaves its
+   * section, so focus lands on the 更多 of the row that took its place, or on
+   * the section head once it emptied.
    */
   const toggleArchive = async (item: WorkspaceNote, trigger: HTMLButtonElement) => {
     const key = noteKey(item)
@@ -510,7 +511,6 @@ export function MemoPopover(props: MemoPopoverProps) {
       return
     }
     const done = item.done !== true
-    const hadFocus = document.activeElement === trigger
     const rows = trigger.closest('.dsh-an-rows')
     const index = rows ? [...rows.children].findIndex(node => node.contains(trigger)) : -1
     pendingWrites.current.add(key)
@@ -522,10 +522,10 @@ export function MemoPopover(props: MemoPopoverProps) {
       }
       if (done) setArchiveRetry(noteContentKey(item), false)
       report(done ? 'archived' : 'unarchived')
-      if (hadFocus) requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
         if (document.activeElement !== document.body && document.activeElement !== trigger) return
         const remaining = rows?.isConnected ? [...rows.children] : []
-        const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-archive')
+        const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-more')
         const fallback = panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')
         ;(next ?? fallback)?.focus({ preventScroll: true })
       })
@@ -534,7 +534,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     }
   }
 
-  const cycleRowBinding = async (item: WorkspaceNote) => {
+  const cycleRowBinding = async (item: WorkspaceNote, hadFocus: boolean) => {
     const key = noteKey(item)
     const pending = pendingWrites.current
     if (inserting.current.has(key) || pending.has(key) || !countsAvailable) return false
@@ -549,8 +549,8 @@ export function MemoPopover(props: MemoPopoverProps) {
       if (!result.ok) return false
       const leftWorkspaceFilter = Boolean(workspaceFilter && target.workspaceId !== workspaceFilter)
       if (leftWorkspaceFilter) report('unlinkedGlobal')
-      // A row that moved lists remounts and takes the menu trigger it handed focus back to.
-      if (movedAcrossWorkspaces) {
+      // A row that moved lists remounts; a keyboard user follows it to its link step.
+      if (movedAcrossWorkspaces && hadFocus) {
         const nextRowId = workspaceFilter
           ? (result.noteId ?? item.noteId)
           : JSON.stringify([target.workspaceId, result.noteId ?? item.noteId])
@@ -563,7 +563,9 @@ export function MemoPopover(props: MemoPopoverProps) {
           }
           const nextRow = [...(panelRef.current?.querySelectorAll<HTMLLIElement>('.dsh-an-row') ?? [])]
             .find(node => node.dataset.rowId === nextRowId)
-          nextRow?.querySelector<HTMLButtonElement>('.dsh-an-more')?.focus({ preventScroll: true })
+          const nextBtn = nextRow?.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding:not(:disabled)')
+            ?? nextRow?.querySelector<HTMLButtonElement>('.dsh-an-rewind')
+          nextBtn?.focus({ preventScroll: true })
         })
       }
       return true
@@ -592,7 +594,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       actionLevel: rowNext ? rowNext.level : 'session',
       label: rowNext ? say(bindingActionKey(rowBinding, rowNext)) : say('binding.toSession'),
       disabled: rowNext === null,
-      onCycle: () => cycleRowBinding(item),
+      onCycle: (hadFocus: boolean) => cycleRowBinding(item, hadFocus),
     } : undefined
     const showWorkspace = effectiveMode === 'global'
     const canOpenWorkspace = showWorkspace && owner !== UNASSIGNED_WORKSPACE

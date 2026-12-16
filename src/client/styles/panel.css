@@ -157,7 +157,7 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-trail>*{grid-area:1/1}
 .dsh-an-meta{padding:0 var(--an-space-1);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity var(--an-dur-fast) var(--an-ease)}
 
-/* ── 7 行操作 · 「更多」菜单 + 归档切换，图标按钮 H24/R8，触摸端常显 ──── */
+/* ── 7 行操作 · 关联切换 / 退回 +「更多」菜单，图标按钮 H24/R8，触摸端常显 ── */
 .dsh-an-actions{display:flex;flex:none;gap:2px;transition:opacity var(--an-dur-fast) var(--an-ease)}
 /* While its menu is open the row keeps the hover look, so the trigger stays visible beside the card. */
 .dsh-an-row[data-menu-open]{background:var(--an-hover)}
@@ -165,7 +165,7 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-iconBtn{position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;cursor:pointer;transition:var(--an-transition)}
 .dsh-an-iconBtn:active{background:var(--an-active);color:var(--dsw-alias-label-primary);transform:scale(.94)}
 .dsh-an-iconBtn:disabled,.dsh-an-iconBtn[disabled]{color:var(--dsw-alias-label-tertiary);cursor:not-allowed;pointer-events:none}
-:is(.dsh-an-insert,.dsh-an-archive)[aria-disabled="true"]:not([data-loading]){background:transparent;color:var(--dsw-alias-label-tertiary);cursor:not-allowed;transform:none}
+.dsh-an-insert[aria-disabled="true"]:not([data-loading]){background:transparent;color:var(--dsw-alias-label-tertiary);cursor:not-allowed;transform:none}
 .dsh-an-glyphFlip{transform:scaleX(-1)}
 
 /* ── 7b 拖拽排序 · 抬起的行跟手，其余行用 transform 让位 ─────────────── */

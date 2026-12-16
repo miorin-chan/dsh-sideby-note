@@ -132,7 +132,7 @@ test('host and browser entries use the package identity', () => {
   assert.ok(!exists('src/client/storage/forwarded.ts'), 'the forward-mark store is removed')
   assert.ok(!exists('src/client/ui/useForwardMarks.ts'), 'the forward-mark hook is removed')
   assert.doesNotMatch(client, /dsh-an-checkHalf|dsh-an-checkForwarded|HALF_DONE_|item\.pendingCountdown|settings\.halfCheck/)
-  assert.match(client, /icon: h\(IconRewind\)/)
+  assert.match(client, /h\(IconRewind\)/)
   assert.doesNotMatch(clientWithoutMigration, /settings\.forward(?:Check|Mark|Prefix)|forward\.prefix|FORWARD_PREFIX|readForwardPrefix/, 'the forward prefix prompt is gone')
   assert.match(client, /SECTION_STATE_KEY/)
   assert.match(client, /readSectionState/)
@@ -641,8 +641,8 @@ test('icon-only controls use the shared tooltip', () => {
   const client = read('src/client/index.ts') + read('src/client/ui/primitives.ts') + read('src/client/ui/TodoRow.ts')
   assert.match(client, /function withTooltip\(/)
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
-  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|moreLabel|archiveLabel)/g)]
-  assert.equal(iconButtons.length, 3, 'insert, the 更多 menu and the archive toggle are icon actions')
+  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|moreLabel|bindingAction\.label)/g)]
+  assert.equal(iconButtons.length, 4, 'insert, the link step, 退回 and the 更多 menu are icon actions')
   assert.match(client, /anchor: withTooltip\(moreLabel, [\s\S]*?\{ disabled: menuOpen \}\)/, 'the open menu hides its trigger tooltip')
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
@@ -658,25 +658,25 @@ test('rewind is the product refresh arc flipped counter-clockwise', () => {
   assert.doesNotMatch(readCss(), /dsh-an-recall/, 'the text-button style is gone')
 })
 
-test('row actions are a 更多 menu and an outermost archive toggle', () => {
+test('row actions keep the link step and 退回 inline and close with the 更多 menu', () => {
   const client = read('src/client/ui/TodoRow.ts')
   const start = client.indexOf("{ className: 'dsh-an-actions' }")
   assert.ok(start > 0, 'row actions missing')
   const actions = client.slice(start)
   assert.match(client.slice(0, start), /archived \? null : withTooltip\(insertLabel/)
   assert.doesNotMatch(actions, /withTooltip\(insertLabel/)
-  // The DSH session row keeps a menu trigger plus quick toggles; the note row follows it.
+  const binding = actions.indexOf('bindingAction && withTooltip(bindingAction.label')
+  const recall = actions.indexOf("withTooltip(say('item.recall')")
   const menu = actions.indexOf('h(Menu, {')
-  const archive = actions.indexOf("className: 'dsh-an-iconBtn dsh-an-archive'")
-  assert.ok(menu > 0 && archive > menu, 'the archive toggle sits after the 更多 menu')
+  assert.ok(binding > 0 && recall > binding && menu > recall, 'the link step, then 退回, then the 更多 menu')
   assert.match(actions, /align: 'end',\n\s+portal: true,/, 'the menu card leaves the clipped list and aligns to the row end')
   const copy = actions.indexOf("hasText ? h(MenuItemButton, { key: 'copy'")
-  const recall = actions.indexOf("key: 'recall'")
-  const binding = actions.indexOf("key: 'binding'")
-  assert.ok(copy > menu && recall > copy && binding > recall && archive > binding, 'copy, rewind, then the binding step fill the menu')
-  assert.match(actions, /separatorBefore: true,\n\s+onSelect: choose\(bindingAction\.onCycle\)/)
-  assert.match(client, /const archiveLabel = say\(archived \? 'item\.unarchive' : 'item\.archive'\)/)
-  assert.match(actions, /archived \? h\(IconUnarchive\) : h\(IconArchive\)/)
+  const archive = actions.indexOf("key: 'archive'")
+  assert.ok(copy > menu && archive > copy, 'copy, then the archive toggle fill the menu')
+  assert.doesNotMatch(actions, /key: '(?:recall|binding)'/, 'the link step and 退回 stay out of the menu')
+  assert.match(actions, /icon: archived \? h\(IconUnarchive\) : h\(IconArchive\)/)
+  assert.match(actions, /children: say\(archived \? 'item\.unarchive' : 'item\.archive'\)/)
+  assert.doesNotMatch(client, /dsh-an-archive/, 'no inline archive toggle is left')
   assert.doesNotMatch(actions, /item\.(?:edit|delete)|dsh-an-iconBtnDanger/, 'inline edit and delete are gone')
 })
 

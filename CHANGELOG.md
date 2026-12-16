@@ -16,15 +16,14 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Added
 
-- Every note now has an **Archive** toggle at the end of its row, so a note can be archived
+- Every note's **More** menu now has **Archive**, so a note can be archived
   without inserting it into a chat, including from the global view.
   Archived notes show **Unarchive** in the same place and return to their slot in **Open**.
 
 ### Changed
 
-- Row actions follow the DSH session row: hovering a note shows **More** and the archive toggle.
-  **Copy**, **Rewind** and the link step moved into the **More** menu, where the link step is spelled out in words,
-  so the actions take two buttons' width instead of growing with each new action.
+- Hovering a note shows the link step, **Rewind** and a closing **More** menu.
+  **Copy** moved into **More**, next to **Archive**.
 
 ## 0.1.4 — 2026-12-15
 

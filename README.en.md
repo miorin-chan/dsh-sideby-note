@@ -35,7 +35,7 @@ To show it, turn off **Hide the “Send to Sideby Note” button** under **Entry
 When the conversation is idle after a completed exchange and the input is empty,
 the same button offers **Summarize to Sideby Note**.
 
-Click **Insert** to append text and attachments to the chat input and archive the note. Hover a note to archive it directly with the toggle at the row's end (**Unarchive** on archived notes); **Copy**, **Rewind** (edit again) and the link step live in the **⋯ More** menu.
+Click **Insert** to append text and attachments to the chat input and archive the note. Hovering a note shows the link step, **Rewind** (edit again) and **⋯ More** at the row's end; **Copy** and **Archive** (**Unarchive** on archived notes) live in the **⋯ More** menu.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, button visibility, and panel size stay in the current browser.
 
 Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
