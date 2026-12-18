@@ -33,7 +33,7 @@ Open **Sideby Note** from the top-left Global panels navigation in the sidebar, 
 The **Send to Sideby Note** button on the right of the chat input is hidden by default.
 To show it, turn off **Hide the “Send to Sideby Note” button** under **Entry & display** on the plugin detail page.
 When the conversation is idle after a completed exchange and the input is empty,
-the same button offers **Summarize to Sideby Note**.
+click **Summarize to Sideby Note** to save the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
 
 Click **Insert** to append text and attachments to the chat input and archive the note. Hovering a note shows the link step, **Rewind** (edit again) and **⋯ More** at the row's end; **Copy** and **Archive** (**Unarchive** on archived notes) live in the **⋯ More** menu.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, button visibility, and panel size stay in the current browser.

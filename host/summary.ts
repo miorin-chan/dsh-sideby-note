@@ -8,7 +8,13 @@ import { workspaceForSession, workspaceMembership } from './workspace-migration.
 
 export const SUMMARY_PATH = '/api/dsh-sideby-note/summary'
 const TOOL = 'save_sideby_summary'
-const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT).describe('Plain-text summary.') })
+const SUMMARY_PROMPT = [
+  '为本次请求前的对话写一个简短的待办标题。直接写用户关心的主题，任务写动作和具体对象，问答或讨论写问题本身。',
+  '主题明确就停，只有容易混淆时才在主题后补一个限定。不加前缀，不写状态、进度、结论或下一步。',
+  '沿用对话语言，中文尽量在 20 字以内。',
+  `只调用 ${TOOL} 保存到边记部，不继续执行原任务，不在聊天里重复正文。`,
+].join('')
+const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT).describe('One short, standalone title in plain text.') })
 const { $schema: _, ...parameters } = z.toJSONSchema(input, { target: 'draft-7', io: 'input' })
 type Agent = NonNullable<ReturnType<Context['agents']['get']>>
 type Message = Parameters<Agent['followup']>[0]
@@ -79,7 +85,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
   function registerSaveTool(run: Run): () => void {
     const definition: Parameters<Context['tools']['register']>[0] = {
       name: TOOL,
-      description: 'Save a short summary of this conversation in Sideby Note.',
+      description: 'Save the conversation topic to Sideby Note.',
       parameters,
       output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
       async execute(args, exec) {
@@ -150,7 +156,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
       run.offTool = registerSaveTool(run)
       agent.followup({
         id: messageId, role: 'user', source: { kind: 'user' },
-        content: [{ type: 'text', text: `请把当前会话的结论、进度和下一步总结成一条不超过 ${MAX_TEXT} 字符的便笺，使用 ${TOOL} 保存到边记部。沿用对话语言，不继续执行原任务，也不必在聊天里重复正文。` }],
+        content: [{ type: 'text', text: SUMMARY_PROMPT }],
       })
       await agent.whenIdle()
       return run.write ? await run.write : 'not-saved'

@@ -82,14 +82,14 @@ function fixture() {
   })
   const request = async (retryOnly = false) => (await gateway.fetch(makeRequest(retryOnly), connection.browserPeer)).json()
   const guest = () => gateway.fetch(makeRequest(), { principal: { kind: 'guest' } } as never)
-  const invoke = (subject = agent, text = '已确认需求，待做验收', admitted: boolean = true) => tool.execute({ text }, {
+  const invoke = (subject = agent, text = '修复订单 CSV 乱码', admitted: boolean = true) => tool.execute({ text }, {
     agent: subject, toolStep: admitted ? {} : undefined, signal: new AbortController().signal, concludeTurn: () => { ends++ },
   })
   const enter = async (messages, admitted = messages) => preStep({ agent, turn, messages }, async () => ({ kind: 'enter', messages: admitted }))
   return { agent, store, request, guest, invoke, enter, dispose,
     available: (subject = agent) => registered && source.get(tool.name, subject) === tool && source.getAll(subject).length === 1,
     registered: () => registered, registrations: () => registrations,
-    started: () => started.promise, delivered: () => delivered,
+    started: () => started.promise, delivered: () => delivered, tool: () => tool,
     counts: () => ({ follows, ends, attempt }),
     open: (id: number) => { turn = id; open = true },
     endTurn: () => { open = false; sessionEvent(session, { type: 'turn/end', data: { turn } }) },
@@ -97,6 +97,31 @@ function fixture() {
     workspace: value => { workspace = value }, fail: value => { fail = value }, failedHistory: () => { completed = false },
   }
 }
+
+test('the summary request asks for a standalone topic and keeps the note capacity separate', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  const request = f.request()
+  await f.started()
+  const prompt = f.delivered().content[0].text
+  assert.match(prompt, /主题/)
+  assert.match(prompt, /动作和具体对象/)
+  assert.match(prompt, /问题本身/)
+  assert.match(prompt, /不写状态、进度/)
+  assert.match(prompt, /沿用对话语言/)
+  assert.doesNotMatch(prompt, /280|结论、进度和下一步/)
+  assert.match(f.tool().description, /topic/i)
+  assert.match(f.tool().parameters.properties.text.description, /title/i)
+  assert.equal(f.tool().parameters.properties.text.maxLength, 280)
+
+  f.open(2)
+  await f.enter([f.delivered()])
+  const title = '修复订单 CSV 在 Windows 版 Excel 中的乱码'
+  assert.equal(await f.invoke(f.agent, title), 'Saved to Sideby Note.')
+  f.settle()
+  assert.deepEqual(await request, { outcome: 'saved' })
+  assert.equal((await f.store.snapshot()).data.workspaces.original.items[0].text, title)
+})
 
 test('only the exact admitted original agent and turn can save and conclude', async t => {
   const f = fixture()
@@ -144,7 +169,7 @@ test('only the exact admitted original agent and turn can save and conclude', as
   const snapshot = await f.store.snapshot()
   assert.deepEqual(Object.keys(snapshot.data.workspaces), ['original'])
   assert.deepEqual(snapshot.data.workspaces.original.items.map(({ text, done, linkedSessionId }) => ({ text, done, linkedSessionId })),
-    [{ text: '已确认需求，待做验收', done: false, linkedSessionId: f.agent.id }])
+    [{ text: '修复订单 CSV 乱码', done: false, linkedSessionId: f.agent.id }])
   assert.deepEqual(f.counts(), { follows: 1, ends: 2, attempt: 1 })
 })
 
@@ -168,7 +193,7 @@ test('a failed save including a lost commit acknowledgment retries without gener
   assert.deepEqual(f.counts(), { follows: 1, ends: 1, attempt: 2 })
   const { data } = await f.store.snapshot()
   assert.deepEqual(Object.keys(data.workspaces), ['original'])
-  assert.deepEqual(data.workspaces.original.items.map(note => [note.id, note.text]), [[id, '已确认需求，待做验收']])
+  assert.deepEqual(data.workspaces.original.items.map(note => [note.id, note.text]), [[id, '修复订单 CSV 乱码']])
 })
 
 test('plain assistant output is not mistaken for a saved note, and failed history cannot start', async t => {
