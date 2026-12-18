@@ -89,7 +89,6 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
   const draftText = draft.add
   const voice = useVoiceDictation({
     runtime: voiceRuntime,
-    say,
     report,
     getDraft: () => draftText,
     getRange: () => {
@@ -103,7 +102,6 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
         : { start, end }
     },
     insertText: insertDraftText,
-    focusDraft: () => addRef.current?.focus({ preventScroll: true }),
     onActiveChange: onVoiceActiveChange,
     disabled: draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending,
     sessionKey: String(options.draftKey),

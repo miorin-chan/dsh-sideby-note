@@ -349,10 +349,8 @@ export function useComposerDraft({
     if (!written.written) report('saveFailed')
     window.requestAnimationFrame(() => {
       const current = addRef.current
-      if (!current) return
-      if (document.activeElement === current || document.activeElement === document.body) {
-        current.focus({ preventScroll: true })
-      }
+      if (!current || current.value !== result.text) return
+      if (document.activeElement === document.body) focusOnDesktop(current)
       current.setSelectionRange(result.end, result.end)
       resizeAdd(current)
     })

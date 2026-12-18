@@ -59,7 +59,16 @@ export async function bootBundle(t, options = {}) {
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': ReactDOM,
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
+    '@deepseek-ai/dsh-client-ui-primitives': {
+      ...menuPrimitives(React),
+      Button: React.forwardRef(({ size, variant, ...props }, ref) => React.createElement('button', {
+        type: 'button', ref, 'data-test-button': size, ...props,
+      })),
+      StateDot: ({ state }) => React.createElement('span', { 'data-test-dot': state }),
+      IconMicrophoneOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'mic' }),
+      IconStopFillRegular: () => React.createElement('svg', { 'data-test-icon': 'stop' }),
+      IconCloseOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'close' }),
+    },
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)

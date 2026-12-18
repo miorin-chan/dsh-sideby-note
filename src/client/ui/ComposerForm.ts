@@ -5,7 +5,7 @@ import { MAX_TEXT } from '../constants'
 import type { BindingLevel } from '../domain/binding'
 import { AttachmentList } from './AttachmentList'
 import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
-import { VoiceStatus, VoiceTool } from './VoiceControls'
+import { VoiceTool } from './VoiceControls'
 import type { VoiceView } from './useVoiceDictation'
 
 const h = React.createElement
@@ -67,7 +67,6 @@ export function ComposerForm(props: ComposerFormProps) {
   const busy = isSubmitting || isRecalling
   const hasContent = draft.length > 0 || attachments.length > 0 || attachmentItems.length > 0
   const voiceBusy = Boolean(voice?.blocksSubmit)
-  const voiceCapture = Boolean(voice?.available && (voice.phase === 'requesting' || voice.phase === 'recording' || voice.phase === 'transcribing'))
   const acceptsDrop = (transfer: DataTransfer) => transfer.types.includes('Files') || transfer.types.includes(FILE_DRAG_TOKEN_TYPE)
   const focusPickerFromCard = () => {
     if (document.activeElement?.closest('.dsh-an-attachment')) attachRef.current?.focus({ preventScroll: true })
@@ -148,7 +147,11 @@ export function ComposerForm(props: ComposerFormProps) {
       placeholder: hasContent ? '' : placeholder,
       'aria-describedby': destination ? destinationId : undefined,
       'aria-label': say('add.placeholder'),
-      onChange: onDraftChange,
+      onChange: event => {
+        onDraftChange(event)
+        voice?.updateReview?.(event.currentTarget)
+      },
+      onSelect: event => voice?.updateReview?.(event.currentTarget),
       onCompositionStart,
       onCompositionEnd,
       onKeyDown: event => {
@@ -175,9 +178,8 @@ export function ComposerForm(props: ComposerFormProps) {
         if (files.length) takeFiles(files)
       },
     }),
-    voice?.available && h(VoiceStatus, { voice, say }),
-    voiceCapture ? h(VoiceTool, { voice, say }) : h('div', { className: 'dsh-an-composerTools' },
-    noteBinding && withTooltip(noteBinding.tooltip, h('button', {
+    h('div', { className: 'dsh-an-composerTools' },
+    !voice?.active && noteBinding && withTooltip(noteBinding.tooltip, h('button', {
       type: 'button',
       className: 'dsh-an-attachBtn dsh-an-sessionBinding',
       'aria-label': noteBinding.label,
@@ -187,7 +189,7 @@ export function ComposerForm(props: ComposerFormProps) {
       disabled: noteBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
       onClick: noteBinding.onCycle,
     }, h(BindingGlyph, { size: 16, level: noteBinding.level }))),
-    withTooltip(attachLabel, h('button', {
+    !voice?.active && withTooltip(attachLabel, h('button', {
       type: 'button',
       ref: attachRef,
       className: 'dsh-an-attachBtn',

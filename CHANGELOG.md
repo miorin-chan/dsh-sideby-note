@@ -22,6 +22,10 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
+- Dictation returns straight to the note draft after insertion.
+  Only issues that need attention appear in the toolbar.
+- 语音输入成功后直接回到便笺草稿，省去字数提示。
+  需要处理的问题在工具栏内显示。
 - **Summarize to Sideby Note** now asks for a short title that names the task or question and omits progress updates.
 - 「总结至边记部」改用短标题记录要做的事或讨论的问题，省略进度和后续步骤。
 - The summary tool now loads on demand and listens only during the requested conversation turn.

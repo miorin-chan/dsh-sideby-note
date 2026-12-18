@@ -8,21 +8,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = name => fs.readFileSync(path.join(root, name), 'utf8')
 const LOCALES = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
 const VOICE_KEYS = [
-  'voice.action', 'voice.start', 'voice.stop', 'voice.cancel', 'voice.requesting',
-  'voice.transcribing', 'voice.stillTranscribing', 'voice.inserted', 'voice.review',
+  'voice.action', 'voice.actionCloud', 'voice.start', 'voice.stop', 'voice.cancel', 'voice.requesting',
+  'voice.recording', 'voice.transcribing', 'voice.transcribingCloud', 'voice.review',
   'voice.insert', 'voice.truncateInsert', 'voice.copyFull', 'voice.overflow',
-  'voice.discard', 'voice.retry', 'voice.prepare', 'voice.notReady', 'voice.disconnected',
+  'voice.discard', 'voice.discardAudio', 'voice.retry', 'voice.prepare', 'voice.notReady', 'voice.disconnected',
   'voice.permission', 'voice.noDevice', 'voice.unsupported', 'voice.interrupted',
-  'voice.empty', 'voice.failed', 'voice.tooLarge', 'voice.copyFailed', 'voice.close',
+  'voice.empty', 'voice.failed', 'voice.tooLarge', 'voice.close',
 ]
 
 test('voice copy is complete in all eight DSH languages', () => {
   for (const locale of LOCALES) {
     const source = read(`src/client/i18n/${locale}.ts`)
     for (const key of VOICE_KEYS) assert.match(source, new RegExp(`"${key}":`), `${locale} is missing ${key}`)
-    for (const key of ['voice.inserted', 'voice.review', 'voice.overflow']) {
-      assert.match(source, new RegExp(`"${key}": "[^"]*\\{count\\}`), `${locale} lost {count} in ${key}`)
-    }
+    assert.match(source, /"voice\.overflow": "[^"]*\{count\}/, `${locale} must explain overflow`)
+    assert.doesNotMatch(source, /"voice\.inserted"|"voice\.review": "[^"]*\{count\}/)
   }
 })
 
@@ -34,8 +33,8 @@ test('the mic sits after the binding and attachment buttons and before Add', () 
   const mic = tools.indexOf('voice?.available && h(VoiceTool')
   const add = tools.indexOf('withTooltip(addLabel')
   assert.ok(binding >= 0 && attach > binding && mic > attach && add > mic, 'voice must lead the Add action')
-  assert.match(form, /voice\?\.available && h\(VoiceStatus/)
-  assert.match(form, /voiceCapture \? h\(VoiceTool[^)]*\) : h\('div'/)
+  assert.equal(form.match(/h\(VoiceTool,/g)?.length, 1, 'the same toolbar owns every voice phase')
+  assert.doesNotMatch(form, /VoiceStatus/)
 })
 
 test('the client consumes the mounted speech Remote without importing DSH internals', () => {
@@ -75,7 +74,9 @@ test('the voice row uses shared icons, pill radii and semantic tokens', () => {
   const controls = read('src/client/ui/VoiceControls.tsx')
   assert.match(controls, /IconMicrophoneOutlineRegular/)
   assert.match(controls, /IconStopFillRegular/)
-  assert.match(controls, /PRIMITIVES\.StateDot/)
+  assert.match(controls, /<StateDot state="ongoing"/)
+  assert.match(controls, /<Button type="button" size="sm"/)
+  assert.doesNotMatch(controls, /<button\b|h\('button'/)
   const css = read('src/client/styles/panel.css')
   const start = css.indexOf('── 4b 语音输入')
   const end = css.indexOf('── 5 分区与列表')

@@ -72,15 +72,16 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 
 ### 语音输入接入
 
-语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务：
-`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取命名空间
-服务（客户端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常），浏览器录音采集、
-WAV 编码、`VoiceRuntime` 桥接与中英文空格草稿插入由构建期内联共享包 `@miorin/dsh-voice-dictation` 提供；
-未挂载时麦克风不渲染，不新增 Host 路由。
+语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务，不新增 Host 路由。
+`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取服务。
+客户端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常。
+构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、`VoiceRuntime` 桥接及草稿插入规则。
 
-原生 `VoiceInput` 组件挂在 `conversation.input.activity`，该槽位由会话插件独占，没有跨插件可用的工厂；
-因此录音条布局由本插件 `ui/VoiceControls.tsx` 与 `ui/useVoiceDictation.ts` 补足，
-按钮、图标、`StateDot`、Tooltip 与色彩仍来自 DSH 原语。
+DSH `0.3.0-rc.4` 的原生 `VoiceInput` 挂在会话槽位 `conversation.input.activity`，通过会话的 `inputActions` 写草稿。
+宿主没有公开能绑定独立草稿的语音组件工厂，也未单独公开录音器和波形组件。
+边记部通过已有的原语入口使用 `Button`、图标、`StateDot`、`Tooltip` 和 `observeComposition`。
+相同操作优先取宿主 `voice-input` 词典，缺失时回落到本插件对应语言。
+`VoiceControls` 在同一工具栏内切换录音、转写和待处理操作，`useVoiceDictation` 管理取消、重试和便笺长度限制。
 `useComposerDraft.insertDraftText` 是语音文本唯一的落盘入口，与键盘输入共用 `saveAddDraft`。
 
 ## 2. 目录
@@ -138,7 +139,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | UI 组件 | `ui/BundleSettings.tsx` | 插件详情页设置面板（`plugins.bundle.config`），基于 `@miorin/dsh-plugin-knobs-ui` 提供「隐藏顶部入口按钮」开关与「浮窗显示位置」分段选择 |
 | UI 组件 | `PanelHead` / `ScopeSwitch` / `ComposerForm` / `NoteList` / `ClearConfirm` / `TodoRow` / `EmptyState` | 纯展示，数据与回调由面板传入 |
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
-| UI 组件 | `ui/VoiceControls.tsx` | 待机麦克风、录音/转写条、一行提示；复用 `StateDot`、图标、Tooltip 与主题 token |
+| UI 组件 | `ui/VoiceControls.tsx` | [语音工具栏](#语音输入接入)与实时电平 |
 | UI hooks | `ui/useVoiceDictation.ts` | 录音、转写、版本保护、280 字待确认、取消与资源释放 |
 | UI hooks | `useSessionMemoStore` / `usePanelGeometry` / `useSections` / `useComposerDraft` / `useNoteActions` / `useRowReorder` / `useClearConfirm` / `useListEdge` / `useOutsideDismiss` | 把状态与副作用从 JSX 里分离；每个 hook 只做一件事 |
 | UI 基础设施 | `primitives` / `position` / `toastSeat` / `headerEntry` | 共享图标、Switch、SegmentedControl 与 Tooltip、浮层定位（右侧/`main` 区域居中与动态缩放角位）与吸顶、跨面板 Toast、可选宿主 header 入口与侧栏图标 |
