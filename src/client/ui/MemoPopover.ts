@@ -8,7 +8,7 @@
 import React from 'react'
 import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { GLOBAL_DRAFT_KEY, SCOPE_MODE_KEY } from '../constants'
+import { NS, SCOPE_MODE_KEY } from '../constants'
 import {
   bindingActionKey,
   bindingContextOf,
@@ -104,7 +104,7 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
     insertText: insertDraftText,
     onActiveChange: onVoiceActiveChange,
     disabled: draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending,
-    sessionKey: String(options.draftKey),
+    sessionKey: NS,
   })
   React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
     recall: (item, takeBack) => {
@@ -282,7 +282,6 @@ export function MemoPopover(props: MemoPopoverProps) {
   const nameOfWorkspace = (id: string) => id === UNASSIGNED_WORKSPACE
     ? say('scope.unassigned')
     : workspaceById(id)?.title || id
-  const draftKey = GLOBAL_DRAFT_KEY
   const report = typeof props.onToast === 'function' ? props.onToast : () => {}
   const { allItems, syncError, commit, moveNote } = useMemoStore(workspaceFilter)
   const workspaceItems = React.useMemo(() => workspace
@@ -669,13 +668,11 @@ export function MemoPopover(props: MemoPopoverProps) {
       }, say(retrying ? 'storage.reconnecting' : 'storage.retry')),
     ),
     h(MemoComposer, {
-      key: draftKey,
       composerRef,
       voiceRuntime: props.voiceRuntime,
       onVoiceActiveChange: setVoiceActive,
       nameOfWorkspace,
       say,
-      draftKey,
       workspaceId,
       showBinding: Boolean(sessionId),
       sessionTitle: props.sessionTitle,

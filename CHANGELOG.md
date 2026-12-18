@@ -22,8 +22,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
-- The note composer draft is now shared globally across workspaces and sessions instead of being kept per workspace.
-- 边记部录入区草稿改为全局共用一份，切换工作区或会话不再各自保留一份。
+- The note composer draft is now one global record shared across workspaces and sessions;
+  old per-workspace drafts are no longer read.
+- 边记部录入区草稿改为单条全局记录，所有工作区和会话共用；旧版按工作区保存的草稿不再读取。
 - Dictation returns straight to the note draft after insertion.
   Only issues that need attention appear in the toolbar.
 - 语音输入成功后直接回到便笺草稿，省去字数提示。

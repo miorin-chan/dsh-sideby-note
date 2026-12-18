@@ -82,7 +82,7 @@ DSH `0.3.0-rc.4` 的原生 `VoiceInput` 挂在会话槽位 `conversation.input.a
 边记部通过已有的原语入口使用 `Button`、图标、`StateDot`、`Tooltip` 和 `observeComposition`。
 相同操作优先取宿主 `voice-input` 词典，缺失时回落到本插件对应语言。
 `VoiceControls` 在同一工具栏内切换录音、转写和待处理操作，`useVoiceDictation` 管理取消、重试和便笺长度限制。
-`useComposerDraft.insertDraftText` 是语音文本唯一的落盘入口，与键盘输入共用 `saveAddDraft`。
+`useComposerDraft.insertDraftText` 是语音文本唯一的落盘入口，与键盘输入共用 `saveDraft`。
 
 ## 2. 目录
 
@@ -171,7 +171,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 - 浏览器在宿主之外仍保留设备本地状态（`localStorage`）：面板宽高、分区展开、
   顶部入口与会话输入框按钮显隐偏好（`dsh.aside-note.hide-header-entry` 与 `dsh.aside-note.hide-composer-entry`，
   各自默认隐藏）、浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
-  未提交草稿（`dsh.aside-note.drafts`，全局共用一份，存放于 `global` 键；旧工作区/会话键迁移后退役）。
+  未提交草稿（`dsh.aside-note.drafts`，单条全局记录；旧的按工作区/会话分键格式不再读取）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；
   `text` 上限 280，**清单条数不设上限**。
@@ -236,12 +236,11 @@ docs/assets/             # README 截图（preview-* 与 features/）
   仅当整站存储被拒绝时 `storage()` 才返回 `null`，更常见的是写失败（配额/磁盘/profile 只读）返回 `false`。
   迁移到宿主后这一层只作为回退与恢复来源。
 
-录入区草稿全局共用 `GLOBAL_DRAFT_KEY` 一份（`storage/drafts.ts`），浮窗、
+录入区草稿在 `dsh.aside-note.drafts` 保存单条全局记录（`storage/drafts.ts`），浮窗、
 全局面板与各会话读写同一份记录，切换工作区、会话或列表筛选不会换一份草稿。
 有内容的草稿保存显式的目标工作区与可选的会话关联，切换上下文后保留，可通过关联按钮修改；
 空白草稿不固定归属，下一份草稿恢复当前上下文。
-升级后首次打开便笺时，`migrateDraftsToGlobal` 把旧的工作区/会话草稿并入全局键并清理旧副本：
-优先当前上下文对应的旧草稿，没有则取第一份非空旧草稿。
+升级前按工作区或会话分键保存的旧格式不再读取，新版本第一次写入草稿时覆盖旧格式。
 
 面板里只有顶部一个编辑区。行尾「退回」把便笺从所属清单移回录入区，带回正文与附件，桌面端自动聚焦。
 提交后重新加入原工作区。录入区已有内容时提示先处理当前草稿。

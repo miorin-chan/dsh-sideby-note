@@ -26,10 +26,9 @@ import CSS from './styles/panel.css?inline'
 import { attachmentCSS } from './ui/AttachmentList'
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
-import { bindWorkspace, syncWorkspaceCatalog, UNASSIGNED_WORKSPACE, workspaceById, workspaceCatalogReady, workspaceForSession, type NoteWorkspace } from './scope'
+import { bindWorkspace, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import type { ComposerInputForSession } from './domain/forward'
 import { bootStorage, retryStorage } from './storage/boot'
-import { migrateDraftsToGlobal } from './storage/drafts'
 import { disposeDraftUploads } from './storage/draftUploads'
 import {
   STORE_ERROR_LISTENERS,
@@ -369,14 +368,6 @@ export function apply(ctx: Context): void {
     }
   }
 
-  const prepareMemoSession = (sessionId: string) => {
-    const workspace = workspaceForSession(sessionId)
-    const owner = workspace ? workspace.workspaceId : workspaceCatalogReady() ? UNASSIGNED_WORKSPACE : null
-    migrateDraftsToGlobal(workspace
-      ? [`ws:${workspace.workspaceId}`, sessionId, ...workspace.sessionIds]
-      : [sessionId, `ws:${UNASSIGNED_WORKSPACE}`], owner)
-  }
-
   const getSessionList = () => (ctx.get('sessions') as ISessions | undefined)?.list
   const subscribeSessions = (listener: () => void) => getSessionList()?.subscribe(listener) ?? (() => {})
   const readSessionList = () => getSessionList()?.getSnapshot()
@@ -512,7 +503,6 @@ export function apply(ctx: Context): void {
     closeMemoPopover()
     if (storageMode() === 'host') requestHostRefresh()
     if (workspaceCatalog) void migrateWorkspaceNotes(workspaceCatalog)
-    prepareMemoSession(sessionId)
     updatePanel({
       id: ++panelSequence,
       containerRef: React.createRef(),
@@ -538,7 +528,6 @@ export function apply(ctx: Context): void {
     const existingButton = onConversation ? headerEntry.buttonForSession() : null
     if (storageMode() === 'host') requestHostRefresh()
     if (workspaceCatalog) void migrateWorkspaceNotes(workspaceCatalog)
-    if (sessionId) prepareMemoSession(sessionId)
     updatePanel({
       id: ++panelSequence,
       containerRef: React.createRef(),
@@ -665,7 +654,6 @@ export function apply(ctx: Context): void {
       bindWorkspace(sessionId, workspace, sessionReady, catalog)
       activeSessionId = sessionId
       if (panel && (sessionChanged || workspaceChanged)) {
-        prepareMemoSession(sessionId)
         updatePanel({
           ...panel,
           sessionId,
@@ -802,9 +790,6 @@ export function apply(ctx: Context): void {
       closeMemoPopover(false)
       if (storageMode() === 'host') requestHostRefresh()
     }, [])
-    React.useLayoutEffect(() => {
-      prepareMemoSession(activeSessionId)
-    }, [catalog])
     React.useEffect(() => {
       if (!hasWorkspaceHook) return
       workspaceCatalog = catalog

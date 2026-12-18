@@ -1194,8 +1194,9 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   const mainInput = stage.querySelector('.dsh-an-input')
   await typeInto(app, mainInput, '全局面板新草稿')
   const savedDrafts = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.drafts'))
-  assert.equal(savedDrafts.sessions.global.add, '全局面板新草稿')
-  assert.equal(savedDrafts.sessions.global.workspaceId, 'sideby-note:unassigned')
+  assert.equal(savedDrafts.add, '全局面板新草稿')
+  assert.equal(savedDrafts.workspaceId, 'sideby-note:unassigned')
+  assert.equal(savedDrafts.sessions, undefined)
 
   await app.act(async () => {
     stage.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))

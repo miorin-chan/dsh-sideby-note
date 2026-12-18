@@ -8,7 +8,7 @@ import {
   resolveDraftBinding,
   type NoteBinding,
 } from '../domain/binding'
-import { notifyDraftAttachments, readScopeDrafts, RESET_DRAFT_SESSION_LINK, saveAddDraft, subscribeDraftAttachments } from '../storage/drafts'
+import { notifyDraftAttachments, readDraft, RESET_DRAFT_SESSION_LINK, saveDraft, subscribeDraftAttachments } from '../storage/drafts'
 import { uid } from '../domain/id'
 import { PRIMITIVES } from './primitives'
 import { insertTranscript, type DraftRange, type InsertResult } from '@miorin/dsh-voice-dictation'
@@ -18,10 +18,10 @@ import {
 } from '../storage/draftUploads'
 
 // A write can outlive the composer when the panel follows a workspace jump.
-const actionsByDraft = new Map<string, 'submit' | 'recall'>()
-type DraftCleanup = { saved: ReturnType<typeof readScopeDrafts>; remainingText: string }
-const pendingCleanup = new Map<string, DraftCleanup>()
-const selectionsByDraft = new Map<string, { text: string; from: number; to: number; direction: 'forward' | 'backward' | 'none' }>()
+let activeAction: 'submit' | 'recall' | undefined
+type DraftCleanup = { saved: ReturnType<typeof readDraft>; remainingText: string }
+let pendingCleanup: DraftCleanup | undefined
+let savedSelection: { text: string; from: number; to: number; direction: 'forward' | 'backward' | 'none' } | undefined
 
 const focusOnDesktop = (node: HTMLTextAreaElement) => {
   if (PRIMITIVES.isMobileDevice?.()) return false
@@ -30,11 +30,10 @@ const focusOnDesktop = (node: HTMLTextAreaElement) => {
   return true
 }
 
-type Draft = ReturnType<typeof readScopeDrafts>
+type Draft = ReturnType<typeof readDraft>
 const sameDraftLocation = (a: Draft, b: Draft) => a.workspaceId === b.workspaceId && a.linkedSessionId === b.linkedSessionId
 
 export function useComposerDraft({
-  draftKey,
   workspaceId,
   getBindableSessionId,
   commit,
@@ -44,7 +43,6 @@ export function useComposerDraft({
   canUpload,
   focusOnMount,
 }: {
-  draftKey: string
   workspaceId: string | null
   getBindableSessionId?: () => string | undefined
   commit: (workspaceId: string, update: (items: any[]) => any[]) => Promise<boolean>
@@ -54,20 +52,18 @@ export function useComposerDraft({
   canUpload: boolean
   focusOnMount: boolean
 }) {
-  const key = draftKey ? String(draftKey) : ''
-  const [draft, setDraft] = React.useState(() => readScopeDrafts(key))
+  const [draft, setDraft] = React.useState(() => readDraft())
   const draftRef = React.useRef(draft)
-  const [uploadView, setUploadView] = React.useState(() => readDraftUploadView(key, draft))
-  const inheritedAction = React.useRef(actionsByDraft.get(key))
+  const [uploadView, setUploadView] = React.useState(() => readDraftUploadView(draft))
+  const inheritedAction = React.useRef(activeAction)
   const [action, setAction] = React.useState(inheritedAction.current)
   React.useLayoutEffect(() => {
-    const syncDraft = (changedKey: string) => {
-      if (changedKey && changedKey !== key) return
-      const pending = actionsByDraft.get(key)
+    const syncDraft = () => {
+      const pending = activeAction
       setAction(pending)
       if (pending) return
-      const saved = readScopeDrafts(key)
-      const uploads = readDraftUploadView(key, saved)
+      const saved = readDraft()
+      const uploads = readDraftUploadView(saved)
       setUploadView(uploads)
       const sameText = saved.add === draftRef.current.add.slice(0, MAX_TEXT)
       const next = inheritedAction.current ? saved : {
@@ -85,15 +81,15 @@ export function useComposerDraft({
       setDraft(next)
     }
     const unsubscribe = subscribeDraftAttachments(syncDraft)
-    syncDraft(key)
+    syncDraft()
     return unsubscribe
-  }, [key])
+  }, [])
   const isSubmitting = action === 'submit'
   const isRecalling = action === 'recall'
   const draftLocked = isRecalling || Boolean(inheritedAction.current)
   const finishAction = () => {
-    actionsByDraft.delete(key)
-    notifyDraftAttachments(key)
+    activeAction = undefined
+    notifyDraftAttachments()
   }
   const addRef = React.useRef<HTMLTextAreaElement>(null)
   const composingRef = React.useRef(false)
@@ -118,17 +114,17 @@ export function useComposerDraft({
     const node = addRef.current
     if (!node) return
     if (focusOnMount && focusOnDesktop(node)) {
-      const saved = selectionsByDraft.get(key)
+      const saved = savedSelection
       if (saved?.text === node.value) node.setSelectionRange(saved.from, saved.to, saved.direction)
       else node.setSelectionRange(node.value.length, node.value.length)
     }
     return () => {
-      if (!node.value) selectionsByDraft.delete(key)
-      else selectionsByDraft.set(key, {
+      if (!node.value) savedSelection = undefined
+      else savedSelection = {
         text: node.value, from: node.selectionStart, to: node.selectionEnd, direction: node.selectionDirection,
-      })
+      }
     }
-  }, [key, focusOnMount])
+  }, [focusOnMount])
 
   const hasContent = (value: typeof draft) => Boolean(value.add.trim() || value.attachments.length)
   const showDraft = (next: typeof draft) => {
@@ -142,12 +138,12 @@ export function useComposerDraft({
   const attachmentItems = uploadView?.items ?? attachedItems(draft.attachments)
   const hasUnresolvedAttachments = uploadView !== undefined
   const addFiles = (files: readonly File[]) => {
-    if (!key || !files.length || !canUpload || actionsByDraft.has(key)) return
-    if (!addDraftUploads(key, files)) {
+    if (!files.length || !canUpload || activeAction) return
+    if (!addDraftUploads(files)) {
       report('attachmentLimit')
       return
     }
-    const saved = readScopeDrafts(key)
+    const saved = readDraft()
     const context = currentContext()
     const finalOwner = saved.workspaceId ?? (workspaceId != null ? workspaceId : undefined)
     const pinOwner = saved.workspaceId === undefined && finalOwner !== undefined
@@ -156,34 +152,34 @@ export function useComposerDraft({
       const finalLink = saved.linkedSessionId === undefined ? context.sessionId : saved.linkedSessionId
       const savedOwner = pinOwner ? finalOwner : undefined
       const savedLink = pinLink ? context.sessionId : undefined
-      acceptDraftUploadBinding(key, finalOwner, finalLink)
-      if (!saveAddDraft(key, saved.add, undefined, savedOwner, savedLink)) report('saveFailed')
+      acceptDraftUploadBinding(finalOwner, finalLink)
+      if (!saveDraft(saved.add, undefined, savedOwner, savedLink)) report('saveFailed')
     }
   }
   const retryUpload = (id: string) => {
-    if (canUpload && !actionsByDraft.has(key)) retryDraftUpload(key, id)
+    if (canUpload && !activeAction) retryDraftUpload(id)
   }
   const resetLinkAfterRemovingLastFile = () => {
-    const saved = readScopeDrafts(key)
-    if (hasContent(saved) || hasContent(draftRef.current) || hasDraftUploads(key)) return
+    const saved = readDraft()
+    if (hasContent(saved) || hasContent(draftRef.current) || hasDraftUploads()) return
     if (saved.linkedSessionId === undefined && saved.workspaceId === undefined) return
-    if (!saveAddDraft(key, saved.add, undefined, null, RESET_DRAFT_SESSION_LINK)) report('saveFailed')
+    if (!saveDraft(saved.add, undefined, null, RESET_DRAFT_SESSION_LINK)) report('saveFailed')
   }
   const removeUpload = (id: string) => {
-    if (actionsByDraft.has(key)) return
-    removeDraftUpload(key, id)
+    if (activeAction) return
+    removeDraftUpload(id)
     resetLinkAfterRemovingLastFile()
   }
   const removeAttachment = (index: number) => {
-    if (actionsByDraft.has(key)) return
-    const error = removeDraftAttachment(key, index, draft)
+    if (activeAction) return
+    const error = removeDraftAttachment(index, draft)
     if (error) report(error)
     else resetLinkAfterRemovingLastFile()
   }
 
   const clearSavedAttachments = ({ remainingText }: DraftCleanup) => {
-    if (saveAddDraft(key, remainingText, [], null, RESET_DRAFT_SESSION_LINK)) {
-      pendingCleanup.delete(key)
+    if (saveDraft(remainingText, [], null, RESET_DRAFT_SESSION_LINK)) {
+      pendingCleanup = undefined
       showDraft({ add: remainingText, attachments: [], workspaceId: undefined })
     } else report('saveFailed')
   }
@@ -193,27 +189,27 @@ export function useComposerDraft({
     const text = submitted.add.trim().slice(0, MAX_TEXT)
     const { attachments } = submitted
     const targetWorkspace = submitted.workspaceId ?? workspaceId
-    if (!targetWorkspace || !hasContent(submitted) || actionsByDraft.has(key) || hasDraftUploads(key) || storageInUse) return
-    const latest = readScopeDrafts(key)
+    if (!targetWorkspace || !hasContent(submitted) || activeAction || hasDraftUploads() || storageInUse) return
+    const latest = readDraft()
     if (!sameAttachments(attachments, latest.attachments) || !sameDraftLocation(submitted, latest)) {
-      notifyDraftAttachments(key)
+      notifyDraftAttachments()
       report('attachmentDraftChanged')
       return
     }
-    const cleanup = pendingCleanup.get(key)
+    const cleanup = pendingCleanup
     if (cleanup && latest.add === submitted.add.slice(0, MAX_TEXT) && latest.add === cleanup.saved.add
       && sameDraftLocation(latest, cleanup.saved) && sameAttachments(latest.attachments, cleanup.saved.attachments)) {
       clearSavedAttachments(cleanup)
       return
     }
-    pendingCleanup.delete(key)
+    pendingCleanup = undefined
     if (attachments.length && !canUpload) {
       report('attachmentUploadFailed')
       return
     }
     const link = resolveDraftBinding(submitted, currentContext())?.sessionId
-    actionsByDraft.set(key, 'submit')
-    notifyDraftAttachments(key)
+    activeAction = 'submit'
+    notifyDraftAttachments()
     try {
       const now = Date.now()
       const item = {
@@ -227,7 +223,7 @@ export function useComposerDraft({
         return
       }
       onSavedTo?.(targetWorkspace)
-      const saved = readScopeDrafts(key)
+      const saved = readDraft()
       const current = draftRef.current
       if (!sameAttachments(saved.attachments, attachments) || !sameDraftLocation(saved, submitted)
         || saved.add !== current.add.slice(0, MAX_TEXT)) {
@@ -235,7 +231,7 @@ export function useComposerDraft({
         return
       }
       const cleanup = { saved, remainingText: current === submitted ? '' : current.add }
-      pendingCleanup.set(key, cleanup)
+      pendingCleanup = cleanup
       clearSavedAttachments(cleanup)
     } finally {
       finishAction()
@@ -249,29 +245,29 @@ export function useComposerDraft({
    * text lands here, where the user can change it and submit it again.
    */
   const recall = async (item, takeBack) => {
-    if (actionsByDraft.has(key) || hasDraftUploads(key) || hasContent(draftRef.current) || hasContent(readScopeDrafts(key))) {
+    if (activeAction || hasDraftUploads() || hasContent(draftRef.current) || hasContent(readDraft())) {
       report('recallBlocked')
       return
     }
-    actionsByDraft.set(key, 'recall')
-    notifyDraftAttachments(key)
+    activeAction = 'recall'
+    notifyDraftAttachments()
     const recalledText = String(item.text || '').slice(0, MAX_TEXT)
     try {
-      const before = readScopeDrafts(key)
+      const before = readDraft()
       const next = {
         add: recalledText,
         attachments: item.attachments ?? [],
         workspaceId: item.workspaceId,
         linkedSessionId: item.linkedSessionId ?? null,
       }
-      if (!saveAddDraft(key, next.add, next.attachments, next.workspaceId ?? null, next.linkedSessionId)) {
+      if (!saveDraft(next.add, next.attachments, next.workspaceId ?? null, next.linkedSessionId)) {
         report('saveFailed')
         return
       }
       if (!(await takeBack(item))) {
-        const saved = readScopeDrafts(key)
+        const saved = readDraft()
         if (saved.add === next.add && sameDraftLocation(saved, next) && sameAttachments(saved.attachments, next.attachments)) {
-          saveAddDraft(key, before.add, before.attachments, before.workspaceId ?? null, before.linkedSessionId === undefined ? RESET_DRAFT_SESSION_LINK : before.linkedSessionId)
+          saveDraft(before.add, before.attachments, before.workspaceId ?? null, before.linkedSessionId === undefined ? RESET_DRAFT_SESSION_LINK : before.linkedSessionId)
         }
         return
       }
@@ -289,20 +285,19 @@ export function useComposerDraft({
   }
 
   const cycleBinding = (): NoteBinding | null => {
-    if (!key || storageInUse || actionsByDraft.has(key)) return null
+    if (storageInUse || activeAction) return null
     const ctx = currentContext()
     const current = resolveDraftBinding(draftRef.current, ctx)
     const target = current ? nextBinding(current, ctx) : null
     if (!target) return null
-    const hasDraftContent = hasContent(draftRef.current) || hasDraftUploads(key)
+    const hasDraftContent = hasContent(draftRef.current) || hasDraftUploads()
     const patch = draftStorageForBinding(target, ctx, hasDraftContent)
     const storedLink = patch.linkedSessionId === 'reset' ? RESET_DRAFT_SESSION_LINK : patch.linkedSessionId
     const revertUploadBinding = acceptDraftUploadBinding(
-      key,
       patch.workspaceId ?? undefined,
       patch.linkedSessionId === 'reset' ? undefined : patch.linkedSessionId,
     )
-    const saved = saveAddDraft(key, draftRef.current.add, undefined, patch.workspaceId, storedLink)
+    const saved = saveDraft(draftRef.current.add, undefined, patch.workspaceId, storedLink)
     if (!saved) {
       revertUploadBinding()
       report('saveFailed')
@@ -313,8 +308,8 @@ export function useComposerDraft({
 
   /** Persist one draft value through the same path as typing and recall. */
   const writeDraftText = (value: string) => {
-    const saved = readScopeDrafts(key)
-    const uploads = readDraftUploadView(key, saved)
+    const saved = readDraft()
+    const uploads = readDraftUploadView(saved)
     const keepOwner = Boolean(value.trim() || saved.attachments.length)
     const hadContent = hasContent(draftRef.current)
     const keepsDraft = keepOwner || Boolean(uploads)
@@ -330,8 +325,8 @@ export function useComposerDraft({
     const next = { add: value, attachments: saved.attachments, workspaceId: owner, linkedSessionId }
     showDraft(next)
     if (uploads) setUploadView(uploads)
-    const written = saveAddDraft(key, value, undefined, storedOwner ?? null, linkedSessionId === undefined ? RESET_DRAFT_SESSION_LINK : linkedSessionId)
-    if (written && uploads) acceptDraftUploadText(key, value, storedOwner)
+    const written = saveDraft(value, undefined, storedOwner ?? null, linkedSessionId === undefined ? RESET_DRAFT_SESSION_LINK : linkedSessionId)
+    if (written && uploads) acceptDraftUploadText(value, storedOwner)
     if (!written && (owner !== saved.workspaceId || linkedSessionId !== saved.linkedSessionId)) {
       showDraft({ add: value, attachments: saved.attachments, workspaceId: saved.workspaceId, linkedSessionId: saved.linkedSessionId })
     }
@@ -352,7 +347,7 @@ export function useComposerDraft({
     text: string,
     options: { range?: DraftRange; truncate?: boolean } = {},
   ): InsertResult | { kind: 'blocked' } => {
-    if (!key || draftLocked || actionsByDraft.has(key) || storageInUse) return { kind: 'blocked' }
+    if (draftLocked || activeAction || storageInUse) return { kind: 'blocked' }
     const node = addRef.current
     const range = options.range ?? {
       start: typeof node?.selectionStart === 'number' ? node.selectionStart : draftRef.current.add.length,

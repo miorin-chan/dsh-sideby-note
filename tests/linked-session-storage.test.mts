@@ -14,8 +14,8 @@ const resolver = registerHooks({
     return next(specifier, context)
   },
 })
-const { DRAFT_STORAGE_KEY, GLOBAL_DRAFT_KEY, SESSION_STORAGE_KEY, WORKSPACE_STORAGE_KEY } = await import('../src/client/constants.ts')
-const { clearAddDraft, migrateDraftsToGlobal, readScopeDrafts, saveAddDraft, subscribeDraftAttachments } = await import('../src/client/storage/drafts.ts')
+const { DRAFT_STORAGE_KEY, SESSION_STORAGE_KEY, WORKSPACE_STORAGE_KEY } = await import('../src/client/constants.ts')
+const { clearDraft, readDraft, saveDraft, subscribeDraftAttachments } = await import('../src/client/storage/drafts.ts')
 const { hydrateHost, setStorageMode, storageFailure } = await import('../src/client/storage/state.ts')
 const { migrateWorkspaceNotes, moveWorkspaceNote, readVisibleNotes, readWorkspaceRecord, updateWorkspaceNotes } = await import('../src/client/storage/workspace.ts')
 resolver.deregister()
@@ -81,88 +81,52 @@ test('浏览器便笺会话关联在本地和宿主模式往返', async t => {
   assert.equal(local.getItem(WORKSPACE_STORAGE_KEY), localRaw, 'Host mode leaves the local copy untouched')
 })
 
-test('浏览器草稿会话关联与目标归属支持保留和清除', t => {
+test('浏览器全局草稿会话关联与目标归属支持保留和清除', t => {
   let unsubscribe: (() => void) | undefined
   t.after(() => unsubscribe?.())
   const local = setup(t)
-  const key = GLOBAL_DRAFT_KEY
   const link = 'session:next'
   const next = 'session:changed'
-  const changes: string[] = []
-  unsubscribe = subscribeDraftAttachments(changed => changes.push(changed))
-  assert.equal(saveAddDraft(key, 'typed', [], 'ws-1', link), true)
-  assert.deepEqual(readScopeDrafts(key), { add: 'typed', attachments: [], workspaceId: 'ws-1', linkedSessionId: link })
-  assert.equal(changes.at(-1), key)
-  assert.equal(saveAddDraft(key, 'typed', undefined, undefined, '  '), true)
-  assert.equal(readScopeDrafts(key).linkedSessionId, link, 'a blank value does not remove an existing link')
-  assert.equal(saveAddDraft(key, 'typed', undefined, undefined, next), true)
-  assert.equal(readScopeDrafts(key).linkedSessionId, next)
-  assert.equal(changes.at(-1), key, 'changing the session link notifies listeners')
-  assert.equal(saveAddDraft(key, 'typed', undefined, undefined, null), true)
-  assert.deepEqual(readScopeDrafts(key), { add: 'typed', attachments: [], workspaceId: 'ws-1', linkedSessionId: null })
-  assert.equal(saveAddDraft(key, 'typed', undefined, null, null), true)
-  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], { add: 'typed', linkedSessionId: null })
-  assert.equal(changes.at(-1), key, 'clearing workspaceId notifies listeners')
-  assert.equal(saveAddDraft(key, '', undefined, 'sideby-note:unassigned', null), true)
-  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], {
-    workspaceId: 'sideby-note:unassigned', linkedSessionId: null,
+  let changes = 0
+  unsubscribe = subscribeDraftAttachments(() => { changes += 1 })
+  assert.equal(saveDraft('typed', [], 'ws-1', link), true)
+  assert.deepEqual(readDraft(), { add: 'typed', attachments: [], workspaceId: 'ws-1', linkedSessionId: link })
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!), {
+    version: 1, add: 'typed', workspaceId: 'ws-1', linkedSessionId: link,
   })
-  assert.equal(clearAddDraft(key), true)
-  assert.equal(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions[key], undefined)
+  assert.equal(changes, 1)
+  assert.equal(saveDraft('typed', undefined, undefined, '  '), true)
+  assert.equal(readDraft().linkedSessionId, link, 'a blank value does not remove an existing link')
+  assert.equal(changes, 1, 'an unchanged draft does not notify listeners')
+  assert.equal(saveDraft('typed', undefined, undefined, next), true)
+  assert.equal(readDraft().linkedSessionId, next)
+  assert.equal(changes, 2, 'changing the session link notifies listeners')
+  assert.equal(saveDraft('typed', undefined, undefined, null), true)
+  assert.deepEqual(readDraft(), { add: 'typed', attachments: [], workspaceId: 'ws-1', linkedSessionId: null })
+  assert.equal(saveDraft('typed', undefined, null, null), true)
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!), {
+    version: 1, add: 'typed', linkedSessionId: null,
+  })
+  assert.equal(changes, 4, 'clearing workspaceId notifies listeners')
+  assert.equal(saveDraft('', undefined, 'sideby-note:unassigned', null), true)
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!), {
+    version: 1, workspaceId: 'sideby-note:unassigned', linkedSessionId: null,
+  })
+  assert.equal(clearDraft(), true)
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!), { version: 1 })
 })
 
-test('旧工作区与会话草稿并入全局键并退役副本', t => {
-  let unsubscribe: (() => void) | undefined
-  t.after(() => unsubscribe?.())
+test('旧版按工作区或会话分键的草稿不再读取', t => {
   const local = setup(t)
-  const changes: string[] = []
-  unsubscribe = subscribeDraftAttachments(changed => changes.push(changed))
   local.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, sessions: {
-    old: { add: 'old text', edits: { n1: 'obsolete' } },
-    malformed: { add: 'readable', linkedSessionId: 3 },
-    'ws:original': { add: 'workspace text', linkedSessionId: 'session:original', edits: { n1: 'obsolete' } },
-    'ws:other': { add: 'other text' },
-    empty: { edits: { n1: 'only edits' } },
+    'ws:w1': { add: '旧工作区草稿' },
+    session: { add: '旧会话草稿' },
   } }))
-  assert.deepEqual(readScopeDrafts('old'), { add: 'old text', attachments: [], workspaceId: undefined })
-  assert.equal(readScopeDrafts('malformed').linkedSessionId, undefined)
-
-  // The first preferred key with content wins; every legacy copy is retired.
-  assert.equal(migrateDraftsToGlobal(['ws:missing', 'ws:original', 'old']), true)
-  assert.deepEqual(changes, [GLOBAL_DRAFT_KEY])
-  assert.deepEqual(Object.keys(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions), [GLOBAL_DRAFT_KEY])
-  assert.deepEqual(readScopeDrafts(GLOBAL_DRAFT_KEY), {
-    add: 'workspace text', attachments: [], workspaceId: 'original', linkedSessionId: 'session:original',
+  assert.deepEqual(readDraft(), { add: '', attachments: [], workspaceId: undefined })
+  assert.equal(saveDraft('新的全局草稿', [], 'ws-2'), true)
+  assert.deepEqual(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!), {
+    version: 1, add: '新的全局草稿', workspaceId: 'ws-2',
   })
-  assert.equal(migrateDraftsToGlobal(['ws:other']), false, 'a global draft never gets replaced by an old copy')
-
-  // A session key pins an unassigned owner and drops malformed link metadata.
-  local.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, sessions: {
-    'session-a': { add: 'session text', linkedSessionId: 3 },
-    'ws:other': { add: 'other text' },
-  } }))
-  assert.equal(migrateDraftsToGlobal(['session-a']), true)
-  assert.deepEqual(readScopeDrafts(GLOBAL_DRAFT_KEY), {
-    add: 'session text', attachments: [], workspaceId: 'sideby-note:unassigned',
-  })
-
-  // Without a preferred hit, the first non-empty legacy key in key order wins.
-  local.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, sessions: {
-    'ws:b': { add: 'b' },
-    'ws:a': { add: 'a' },
-  } }))
-  assert.equal(migrateDraftsToGlobal(['ws:missing']), true)
-  assert.equal(readScopeDrafts(GLOBAL_DRAFT_KEY).add, 'a')
-  assert.equal(readScopeDrafts(GLOBAL_DRAFT_KEY).workspaceId, 'a')
-
-  // An existing global draft stays authoritative while stale legacy keys retire.
-  local.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, sessions: {
-    [GLOBAL_DRAFT_KEY]: { add: 'global text', workspaceId: 'ws-global' },
-    'ws:a': { add: 'stale' },
-  } }))
-  assert.equal(migrateDraftsToGlobal(['ws:a']), true)
-  assert.deepEqual(Object.keys(JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!).sessions), [GLOBAL_DRAFT_KEY])
-  assert.equal(readScopeDrafts(GLOBAL_DRAFT_KEY).add, 'global text')
 })
 
 test('moveWorkspaceNote 在本地和宿主模式原子跨工作区迁移并避免同 ID 覆盖', async t => {

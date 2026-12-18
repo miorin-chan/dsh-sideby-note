@@ -612,10 +612,8 @@ test('workspace notes share a list and global actions preserve ownership', async
   }))
   window.localStorage.setItem('dsh.aside-note.drafts', JSON.stringify({
     version: 1,
-    sessions: {
-      'session-1': { add: '会话一的旧草稿', edits: { 'seed-1': '旧编辑草稿' } },
-      'session-2': { add: '会话二的旧草稿' },
-    },
+    add: '会话一的旧草稿',
+    edits: { 'seed-1': '旧编辑草稿' },
   }))
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
   window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
@@ -764,18 +762,11 @@ test('workspace notes share a list and global actions preserve ownership', async
     })
   }
 
-  await t.test('旧工作区与会话草稿并入全局键并退役旧副本', async () => {
-    // The legacy drafts are folded under the single global key on first open;
-    // the per-session copies are retired so they cannot reappear later.
-    const migrated = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
-    assert.deepEqual(Object.keys(migrated.sessions), ['global'])
-    assert.equal(migrated.sessions.global.add, '会话一的旧草稿')
-    assert.equal(migrated.sessions.global.workspaceId, 'ws-1')
-    assert.equal(migrated.sessions.global.edits, undefined,
-      'retired inline edit drafts are not carried into the top composer')
-    assert.equal(migrated.sessions['session-1'], undefined, 'the legacy session draft is retired')
-    assert.equal(migrated.sessions['session-2'], undefined, 'member-session copies are retired too')
-    assert.equal(inputOf(popover).value, '会话一的旧草稿', 'the shared draft starts from the legacy text')
+  await t.test('全局草稿从单条记录恢复', async () => {
+    const stored = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
+    assert.equal(stored.add, '会话一的旧草稿')
+    assert.equal(stored.sessions, undefined, 'the draft is stored as one record, not a keyed map')
+    assert.equal(inputOf(popover).value, '会话一的旧草稿', 'the global draft restores its text')
   })
 
   await t.test('排序默认按时间，工作区排序将本工作区的当前会话便笺置顶', async () => {
@@ -897,10 +888,10 @@ test('workspace notes share a list and global actions preserve ownership', async
     // The one global draft stays available across both filters.
     await typeInto(inputOf(popover), '工作区草稿')
     const sharedDrafts = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
-    assert.equal(sharedDrafts.sessions.global.add, '工作区草稿')
-    assert.equal(sharedDrafts.sessions.global.workspaceId, 'ws-1')
-    assert.equal(sharedDrafts.sessions['session-1'], undefined,
-      'the global draft never duplicates onto a session key')
+    assert.equal(sharedDrafts.add, '工作区草稿')
+    assert.equal(sharedDrafts.workspaceId, 'ws-1')
+    assert.equal(sharedDrafts.sessions, undefined, 'the global draft stays a single record')
+    assert.equal(sharedDrafts.edits, undefined, 'retired inline edit drafts are dropped on write')
     await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(inputOf(popover).value, '工作区草稿', 'the draft survives the scope switch')
     await act(async () => { popover.querySelector('[data-scope-mode="workspace"]').click() })
@@ -934,7 +925,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(afterAdd.workspaces['ws-1'].items.length, 3)
     const sessionAfterAdd = JSON.parse(window.localStorage.getItem('dsh.aside-note'))
     assert.deepEqual(sessionAfterAdd.sessions, {}, 'the removed session rows stay removed')
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions.global, undefined,
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')), { version: 1 },
       'submitting the global draft consumes it')
     assert.equal(inputOf(popover).value, '')
     assert.equal(inputOf(popover).placeholder, '关于共享工作区...')
@@ -944,7 +935,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     // Leave an unsaved draft behind before the conversation switch.
     await typeInto(inputOf(popover), '跨会话草稿')
     assert.equal(
-      JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions.global.add,
+      JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).add,
       '跨会话草稿',
       'the last typing lives in the global buffer',
     )
@@ -1065,7 +1056,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     const secondInput = inputOf(secondPopover)
     await typeInto(secondInput, '第二个会话的草稿')
     const sharedAgain = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
-    assert.equal(sharedAgain.sessions.global.add, '第二个会话的草稿',
+    assert.equal(sharedAgain.add, '第二个会话的草稿',
       'session-2 types into the single global draft')
     const otherBefore = browserWorkspaceItems(window, 'ws-2')
     await act(async () => { secondPopover.querySelector('[data-scope-mode="global"]').click() })
@@ -1075,7 +1066,7 @@ test('workspace notes share a list and global actions preserve ownership', async
       'the shared draft keeps the link set when typing started, even when saved in session-2')
     assert.deepEqual(browserWorkspaceItems(window, 'ws-2'), otherBefore)
     assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note')).sessions, {})
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions.global, undefined,
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')), { version: 1 },
       'the global draft is consumed by the save')
     assert.equal(document.getElementById(secondInput.getAttribute('aria-describedby'))?.textContent, '记到 共享工作区')
   })
@@ -1233,10 +1224,10 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(targetInput.placeholder, '关于另一工作区...')
     await typeInto(targetInput, '目标工作区的新草稿')
     assert.equal(targetInput.placeholder, '')
-    const saved = JSON.parse(window.localStorage.getItem(draftsKey)).sessions
-    assert.deepEqual(Object.keys(saved), ['global'])
-    assert.equal(saved.global.add, '目标工作区的新草稿')
-    assert.equal(saved.global.workspaceId, 'ws-2')
+    const saved = JSON.parse(window.localStorage.getItem(draftsKey))
+    assert.equal(saved.add, '目标工作区的新草稿')
+    assert.equal(saved.workspaceId, 'ws-2')
+    assert.equal(saved.sessions, undefined)
     await act(async () => { expireHighlight() })
     assert.deepEqual(highlightedRows(), [], 'the outline disappears after the reveal interval')
     assert.equal(list.scrollTop, 252, 'clearing the outline does not scroll again')

@@ -1,7 +1,7 @@
 import { MAX_TEXT } from '../constants'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, uploadAttachment, type NoteAttachment } from '../domain/attachments'
 import { uid } from '../domain/id'
-import { notifyDraftAttachments, readScopeDrafts, RESET_DRAFT_SESSION_LINK, saveAddDraft } from './drafts'
+import { notifyDraftAttachments, readDraft, RESET_DRAFT_SESSION_LINK, saveDraft } from './drafts'
 
 export type DraftUploadError = 'attachmentUploadFailed' | 'attachmentDraftChanged' | 'attachmentLimit' | 'saveFailed'
 
@@ -29,19 +29,18 @@ interface UploadEntry {
 }
 
 type DraftEntry = NoteAttachment | UploadEntry
-type SavedDraft = ReturnType<typeof readScopeDrafts>
+type SavedDraft = ReturnType<typeof readDraft>
 
 interface DraftUploads {
-  key: string
   entries: DraftEntry[]
   saved: SavedDraft
   workspaceId?: string
   revision: number
 }
 
-// The page owns unresolved files so closing or changing the panel leaves the
-// requests and their original draft keys intact. Each completed ref is saved.
-const uploadsByDraft = new Map<string, DraftUploads>()
+// The page owns unresolved files so closing the panel or switching context
+// leaves the requests and the draft intact. Each completed ref is saved.
+let uploads: DraftUploads | undefined
 const isUpload = (entry: DraftEntry): entry is UploadEntry => 'item' in entry
 
 export function sameAttachments(a: readonly NoteAttachment[], b: readonly NoteAttachment[]) {
@@ -59,8 +58,8 @@ export function attachedItems(attachments: readonly NoteAttachment[]): ComposerA
   })
 }
 
-function syncQueue(key: string, saved: SavedDraft) {
-  const queue = uploadsByDraft.get(key)
+function syncQueue(saved: SavedDraft) {
+  const queue = uploads
   if (!queue) return undefined
   const sameFiles = sameAttachments(saved.attachments, queue.saved.attachments)
   const sameOwner = saved.workspaceId === queue.saved.workspaceId
@@ -76,8 +75,8 @@ function syncQueue(key: string, saved: SavedDraft) {
   return queue
 }
 
-export function readDraftUploadView(key: string, saved: SavedDraft) {
-  const queue = syncQueue(key, saved)
+export function readDraftUploadView(saved: SavedDraft) {
+  const queue = syncQueue(saved)
   if (!queue || !queue.entries.some(isUpload)) return undefined
   const attached = attachedItems(saved.attachments)
   const hasRoom = saved.attachments.length < MAX_ATTACHMENTS
@@ -89,25 +88,24 @@ export function readDraftUploadView(key: string, saved: SavedDraft) {
   return { items, workspaceId: queue.workspaceId }
 }
 
-export function hasDraftUploads(key: string) {
-  return uploadsByDraft.has(key)
+export function hasDraftUploads() {
+  return uploads !== undefined
 }
 
 /** Keep the queue's guard in sync with text entered in this composer. */
-export function acceptDraftUploadText(key: string, value: string, workspaceId: string | undefined) {
-  const queue = uploadsByDraft.get(key)
-  if (!queue) return
+export function acceptDraftUploadText(value: string, workspaceId: string | undefined) {
+  if (!uploads) return
+  const queue = uploads
   const add = value.slice(0, MAX_TEXT)
   queue.saved = { ...queue.saved, add, workspaceId: add || queue.saved.attachments.length ? workspaceId : undefined }
 }
 
 /** Keep the queue's owner guard in sync when this composer cycles its own binding. */
 export function acceptDraftUploadBinding(
-  key: string,
   workspaceId: string | undefined,
   linkedSessionId: string | null | undefined,
 ): () => void {
-  const queue = uploadsByDraft.get(key)
+  const queue = uploads
   if (!queue) return () => {}
   const previousWorkspaceId = queue.workspaceId
   const previousSaved = queue.saved
@@ -129,12 +127,12 @@ function saveEntries(queue: DraftUploads, entries: DraftEntry[]) {
   const add = queue.saved.add.slice(0, MAX_TEXT)
   const workspaceId = (add.trim() || attachments.length || unresolved) ? queue.workspaceId : undefined
   const { saved: previousSaved, entries: previousEntries } = queue
-  // saveAddDraft notifies listeners synchronously. They should see the matching
+  // saveDraft notifies listeners synchronously. They should see the matching
   // queue and persisted refs, including when a later file finishes first.
   queue.entries = entries
   queue.saved = { ...previousSaved, add, attachments, workspaceId }
-  if (saveAddDraft(queue.key, add, attachments, workspaceId ?? null)) {
-    if (!unresolved) uploadsByDraft.delete(queue.key)
+  if (saveDraft(add, attachments, workspaceId ?? null)) {
+    if (!unresolved) uploads = undefined
     return true
   }
   queue.entries = previousEntries
@@ -145,7 +143,7 @@ function saveEntries(queue: DraftUploads, entries: DraftEntry[]) {
 function markFailed(queue: DraftUploads, entry: UploadEntry, error: DraftUploadError) {
   entry.attempt = undefined
   entry.item = { ...entry.item, status: 'failed', retryable: true, error }
-  notifyDraftAttachments(queue.key)
+  notifyDraftAttachments()
 }
 
 async function startUpload(queue: DraftUploads, entry: UploadEntry) {
@@ -159,7 +157,7 @@ async function startUpload(queue: DraftUploads, entry: UploadEntry) {
     attachment = 'attachment' in source ? source.attachment : await uploadAttachment(source.file, attempt.signal, progress => {
       if (entry.attempt !== attempt) return
       entry.item = { ...entry.item, ...progress }
-      notifyDraftAttachments(queue.key)
+      notifyDraftAttachments()
     })
     if (entry.attempt !== attempt) return
     // A failed local save keeps the successful ref for retry without another POST.
@@ -168,8 +166,8 @@ async function startUpload(queue: DraftUploads, entry: UploadEntry) {
     if (entry.attempt === attempt) markFailed(queue, entry, 'attachmentUploadFailed')
     return
   }
-  const latest = readScopeDrafts(queue.key)
-  syncQueue(queue.key, latest)
+  const latest = readDraft()
+  syncQueue(latest)
   if (revision !== queue.revision) {
     markFailed(queue, entry, 'attachmentDraftChanged')
     return
@@ -184,14 +182,13 @@ async function startUpload(queue: DraftUploads, entry: UploadEntry) {
 }
 
 /** Reject the selection as a unit before starting any byte requests. */
-export function addDraftUploads(key: string, files: readonly File[]) {
+export function addDraftUploads(files: readonly File[]) {
   if (!files.length) return true
-  if (!key) return false
-  const saved = readScopeDrafts(key)
-  const current = syncQueue(key, saved)
+  const saved = readDraft()
+  const current = syncQueue(saved)
   if (files.length + (current?.entries.length ?? saved.attachments.length) > MAX_ATTACHMENTS
     || files.some(file => file.size < 1 || file.size > MAX_ATTACHMENT_BYTES)) return false
-  const queue = current ?? { key, entries: saved.attachments, saved, workspaceId: saved.workspaceId, revision: 0 }
+  const queue = current ?? { entries: saved.attachments, saved, workspaceId: saved.workspaceId, revision: 0 }
   const entries = files.map((file): UploadEntry => ({
     item: {
       kind: 'upload', id: uid(), name: file.name, size: file.size, type: file.type,
@@ -200,15 +197,15 @@ export function addDraftUploads(key: string, files: readonly File[]) {
     source: { file },
   }))
   queue.entries = [...queue.entries, ...entries]
-  uploadsByDraft.set(key, queue)
+  uploads = queue
   for (const entry of entries) void startUpload(queue, entry)
-  notifyDraftAttachments(key)
+  notifyDraftAttachments()
   return true
 }
 
-export function retryDraftUpload(key: string, id: string) {
-  const saved = readScopeDrafts(key)
-  const queue = syncQueue(key, saved)
+export function retryDraftUpload(id: string) {
+  const saved = readDraft()
+  const queue = syncQueue(saved)
   const entry = queue?.entries.find((candidate): candidate is UploadEntry => isUpload(candidate) && candidate.item.id === id)
   if (!queue || entry?.item.status !== 'failed') return
   if (saved.attachments.length >= MAX_ATTACHMENTS) {
@@ -216,26 +213,26 @@ export function retryDraftUpload(key: string, id: string) {
     return
   }
   void startUpload(queue, entry)
-  notifyDraftAttachments(key)
+  notifyDraftAttachments()
 }
 
-export function removeDraftUpload(key: string, id: string) {
-  const queue = syncQueue(key, readScopeDrafts(key))
+export function removeDraftUpload(id: string) {
+  const queue = syncQueue(readDraft())
   const entry = queue?.entries.find((candidate): candidate is UploadEntry => isUpload(candidate) && candidate.item.id === id)
   if (!queue || !entry) return
   const attempt = entry.attempt
   entry.attempt = undefined
   queue.entries = queue.entries.filter(candidate => candidate !== entry)
-  if (!queue.entries.some(isUpload)) uploadsByDraft.delete(key)
+  if (!queue.entries.some(isUpload)) uploads = undefined
   attempt?.abort()
-  notifyDraftAttachments(key)
+  notifyDraftAttachments()
 }
 
-export function removeDraftAttachment(key: string, index: number, rendered: SavedDraft): DraftUploadError | undefined {
-  const saved = readScopeDrafts(key)
-  const queue = syncQueue(key, saved)
+export function removeDraftAttachment(index: number, rendered: SavedDraft): DraftUploadError | undefined {
+  const saved = readDraft()
+  const queue = syncQueue(saved)
   if (!sameAttachments(saved.attachments, rendered.attachments) || saved.workspaceId !== rendered.workspaceId) {
-    notifyDraftAttachments(key)
+    notifyDraftAttachments()
     return 'attachmentDraftChanged'
   }
   if (!saved.attachments[index]) return
@@ -245,8 +242,7 @@ export function removeDraftAttachment(key: string, index: number, rendered: Save
   } else {
     const remaining = saved.attachments.filter((_, position) => position !== index)
     const keepsDraft = Boolean(saved.add.trim() || remaining.length)
-    if (!saveAddDraft(
-      key,
+    if (!saveDraft(
       saved.add,
       remaining,
       keepsDraft ? saved.workspaceId : null,
@@ -256,13 +252,13 @@ export function removeDraftAttachment(key: string, index: number, rendered: Save
 }
 
 export function disposeDraftUploads() {
-  for (const [key, queue] of uploadsByDraft) {
-    uploadsByDraft.delete(key)
-    for (const entry of queue.entries.filter(isUpload)) {
-      const attempt = entry.attempt
-      entry.attempt = undefined
-      attempt?.abort()
-    }
-    notifyDraftAttachments(key)
+  const queue = uploads
+  uploads = undefined
+  if (!queue) return
+  for (const entry of queue.entries.filter(isUpload)) {
+    const attempt = entry.attempt
+    entry.attempt = undefined
+    attempt?.abort()
   }
+  notifyDraftAttachments()
 }

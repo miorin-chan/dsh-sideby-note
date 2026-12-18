@@ -112,7 +112,7 @@ test('host and browser entries use the package identity', () => {
   assert.doesNotMatch(client, /add\.shortcut/)
   assert.match(client, /data-sidebar-right-panel\]\[data-sidebar-right-open\]/)
   assert.match(client, /DRAFT_STORAGE_KEY/)
-  assert.match(client, /saveAddDraft/)
+  assert.match(client, /saveDraft/)
   const composer = read('src/client/ui/useComposerDraft.ts')
   const recall = composer.slice(composer.indexOf('const recall ='), composer.indexOf('const onDraftChange'))
   assert.ok(recall.includes('if (!(await takeBack(item)))'))

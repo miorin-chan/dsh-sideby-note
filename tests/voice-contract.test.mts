@@ -64,7 +64,7 @@ test('voice text only reaches the draft through the existing persistence path', 
   assert.match(draft, /insertDraftText/)
   assert.match(draft, /insertTranscript\(draftRef\.current\.add, text, range, MAX_TEXT/)
   assert.match(draft, /writeDraftText\(result\.text\)/)
-  assert.match(draft, /saveAddDraft\(key, value/)
+  assert.match(draft, /saveDraft\(value/)
   const form = read('src/client/ui/ComposerForm.ts')
   assert.match(form, /voiceBusy && event\.key === 'Enter'/)
   assert.match(form, /destinationPending \|\| storageInUse \|\| busy \|\| voiceBusy/)

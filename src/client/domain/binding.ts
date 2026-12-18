@@ -81,7 +81,7 @@ export function nextBinding(current: NoteBinding, ctx: BindingContext): NoteBind
   }
 }
 
-/** Map a target binding to the minimal ScopeDraft override fields. */
+/** Map a target binding to the minimal composer draft override fields. */
 export function draftStorageForBinding(
   target: NoteBinding,
   ctx: BindingContext,
