@@ -88,7 +88,11 @@ export function draftStorageForBinding(
   hasContent: boolean,
 ): DraftBindingPatch {
   const defaultOwner = ctx.workspaceId ?? UNASSIGNED_WORKSPACE
-  const workspaceId = target.workspaceId === defaultOwner ? null : target.workspaceId
+  // A draft with content remembers its destination across context switches;
+  // an empty draft only stores overrides and follows the current context.
+  const workspaceId = hasContent
+    ? target.workspaceId
+    : target.workspaceId === defaultOwner ? null : target.workspaceId
   if (target.level === 'session') {
     return {
       workspaceId,

@@ -118,7 +118,7 @@ test('draftStorageForBinding writes minimal overrides and preserves defaults cle
   )
   assert.deepEqual(
     draftStorageForBinding({ level: 'session', workspaceId: 'ws-1', sessionId: 's-1' }, normalWs, true),
-    { workspaceId: null, linkedSessionId: 's-1' },
+    { workspaceId: 'ws-1', linkedSessionId: 's-1' },
   )
   // Foreign workspace override stays preserved when stepping down from session to workspace.
   assert.deepEqual(
@@ -134,7 +134,7 @@ test('draftStorageForBinding writes minimal overrides and preserves defaults cle
   )
   assert.deepEqual(
     draftStorageForBinding({ level: 'workspace', workspaceId: 'ws-1', sessionId: undefined }, blankWs, true),
-    { workspaceId: null, linkedSessionId: null },
+    { workspaceId: 'ws-1', linkedSessionId: null },
   )
 })
 

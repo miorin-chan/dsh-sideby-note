@@ -1,17 +1,17 @@
 /**
  * The unsaved composer draft, so closing the panel never loses text.
  *
- * Records are keyed by draft scope, not by conversation: inside a workspace
- * every member session shares one buffer (`ws:<workspaceId>`), so switching
- * conversations or filters never strands half-typed text.
- * A session outside a workspace keeps its own key. Recalled notes remember
- * their original workspace. The map field stays `sessions` so the existing
- * store keeps its shape.
+ * Every workspace, session and panel surface reads the same `global` record,
+ * so switching context never swaps or strands half-typed text. Legacy
+ * per-workspace and per-session records are folded into it by
+ * `migrateDraftsToGlobal` and retired. The map field stays `sessions` so the
+ * existing store keeps its shape.
  */
-import { DRAFT_STORAGE_KEY, MAX_TEXT } from '../constants'
+import { DRAFT_STORAGE_KEY, GLOBAL_DRAFT_KEY, MAX_TEXT } from '../constants'
 import { setAsideUnreadable, storage } from './codec'
 import { normalizeAttachments, type NoteAttachment } from '../domain/attachments'
 import { normalizeLinkedSessionId } from '../domain/id'
+import { UNASSIGNED_WORKSPACE } from '../scope'
 
 export interface ScopeDraft {
   add: string
@@ -155,39 +155,69 @@ export function clearAddDraft(key: string) {
   return saveAddDraft(key, '', [], null, RESET_DRAFT_SESSION_LINK)
 }
 
-/**
- * Move a conversation's pre-workspace draft under the shared workspace key.
- *
- * Runs once per workspace: the draft the user is looking at becomes the shared
- * buffer, and the workspace members' per-session copies are retired so that
- * clearing the buffer cannot resurrect them. A no-op outside a workspace, once
- * the shared key exists, or when the legacy record has no draft to keep.
- */
-export function ensureDraftScope(key, sessionId, sessionIds) {
-  const target = keyOf(key)
-  const source = keyOf(sessionId)
-  if (!target || !source || target === source) return false
-  const members = (Array.isArray(sessionIds) ? sessionIds : []).map(keyOf).filter(Boolean)
-  const store = readDraftStore()
-  if (store.sessions[target]) return false
-  const legacy = store.sessions[source]
-  if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return false
+const hasContent = record => {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return false
+  const add = typeof record.add === 'string' && record.add.length > 0
+  const attachments = normalizeAttachments(record.attachments).length > 0
+  const workspaceId = typeof record.workspaceId === 'string' && record.workspaceId.length > 0
+  return add || attachments || workspaceId || readDraftSessionLink(record.linkedSessionId) !== undefined
+}
 
+/** The destination an old per-workspace or per-session key stood for. */
+function legacyOwner(key: string) {
+  return key.startsWith('ws:') && key.length > 3 ? key.slice(3) : UNASSIGNED_WORKSPACE
+}
+
+/**
+ * Fold all legacy per-workspace/per-session drafts into the single global key.
+ *
+ * Runs before the composer reads its draft. The draft matching the active
+ * context (first found in `preferredKeys`) wins; otherwise the first non-empty
+ * legacy record in key order is kept. Every legacy copy is then retired so a
+ * later workspace switch cannot resurrect or replace the global draft.
+ */
+export function migrateDraftsToGlobal(preferredKeys: readonly string[] = [], preferredOwner?: string | null) {
+  const store = readDraftStore()
+  const legacyKeys = Object.keys(store.sessions).filter(key => key !== GLOBAL_DRAFT_KEY)
+  const existing = store.sessions[GLOBAL_DRAFT_KEY]
+  if (existing) {
+    let changed = legacyKeys.length > 0
+    for (const key of legacyKeys) delete store.sessions[key]
+    // A draft migrated while its workspace was still resolving takes the
+    // destination as soon as the context becomes known.
+    if (preferredOwner && hasContent(existing) && !existing.workspaceId) {
+      existing.workspaceId = preferredOwner
+      changed = true
+    }
+    if (!changed) return false
+    const written = writeDraftStore(store)
+    if (written) notifyDraftAttachments(GLOBAL_DRAFT_KEY)
+    return written
+  }
+  const candidates = legacyKeys.filter(key => hasContent(store.sessions[key]))
+  if (candidates.length === 0) return false
+  const preferred = preferredKeys.map(keyOf).find(key => candidates.includes(key))
+  const source = preferred ?? [...candidates].sort()[0]
+  const legacy = store.sessions[source]
   const add = typeof legacy.add === 'string' ? legacy.add.slice(0, MAX_TEXT) : ''
   const attachments = normalizeAttachments(legacy.attachments)
   const linkedSessionId = readDraftSessionLink(legacy.linkedSessionId)
-  const workspaceId = typeof legacy.workspaceId === 'string' && legacy.workspaceId ? legacy.workspaceId : undefined
-  if (!add && attachments.length === 0 && !workspaceId && linkedSessionId === undefined) return false
-
-  store.sessions[target] = {
-    ...(add ? { add } : {}),
-    ...(attachments.length ? { attachments } : {}),
-    ...(workspaceId ? { workspaceId } : {}),
-    ...(linkedSessionId === undefined ? {} : { linkedSessionId }),
+  const explicitOwner = typeof legacy.workspaceId === 'string' && legacy.workspaceId ? legacy.workspaceId : undefined
+  const contextOwner = preferred
+    ? (source.startsWith('ws:')
+      ? (preferredOwner ?? legacyOwner(source))
+      : preferredOwner === undefined ? UNASSIGNED_WORKSPACE : preferredOwner ?? undefined)
+    : legacyOwner(source)
+  const workspaceId = explicitOwner ?? contextOwner
+  store.sessions = {
+    [GLOBAL_DRAFT_KEY]: {
+      ...(add ? { add } : {}),
+      ...(attachments.length ? { attachments } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(linkedSessionId === undefined ? {} : { linkedSessionId }),
+    },
   }
-  for (const member of members) delete store.sessions[member]
-  // A stale workspace binding may not list the source; retire it regardless so
-  // it cannot seed the shared key a second time.
-  delete store.sessions[source]
-  return writeDraftStore(store)
+  const written = writeDraftStore(store)
+  if (written) notifyDraftAttachments(GLOBAL_DRAFT_KEY)
+  return written
 }

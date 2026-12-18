@@ -26,10 +26,10 @@ import CSS from './styles/panel.css?inline'
 import { attachmentCSS } from './ui/AttachmentList'
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
-import { bindWorkspace, draftKeyForSession, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
+import { bindWorkspace, syncWorkspaceCatalog, UNASSIGNED_WORKSPACE, workspaceById, workspaceCatalogReady, workspaceForSession, type NoteWorkspace } from './scope'
 import type { ComposerInputForSession } from './domain/forward'
 import { bootStorage, retryStorage } from './storage/boot'
-import { ensureDraftScope } from './storage/drafts'
+import { migrateDraftsToGlobal } from './storage/drafts'
 import { disposeDraftUploads } from './storage/draftUploads'
 import {
   STORE_ERROR_LISTENERS,
@@ -371,7 +371,10 @@ export function apply(ctx: Context): void {
 
   const prepareMemoSession = (sessionId: string) => {
     const workspace = workspaceForSession(sessionId)
-    if (workspace) ensureDraftScope(draftKeyForSession(sessionId), sessionId, workspace.sessionIds)
+    const owner = workspace ? workspace.workspaceId : workspaceCatalogReady() ? UNASSIGNED_WORKSPACE : null
+    migrateDraftsToGlobal(workspace
+      ? [`ws:${workspace.workspaceId}`, sessionId, ...workspace.sessionIds]
+      : [sessionId, `ws:${UNASSIGNED_WORKSPACE}`], owner)
   }
 
   const getSessionList = () => (ctx.get('sessions') as ISessions | undefined)?.list
@@ -799,6 +802,9 @@ export function apply(ctx: Context): void {
       closeMemoPopover(false)
       if (storageMode() === 'host') requestHostRefresh()
     }, [])
+    React.useLayoutEffect(() => {
+      prepareMemoSession(activeSessionId)
+    }, [catalog])
     React.useEffect(() => {
       if (!hasWorkspaceHook) return
       workspaceCatalog = catalog

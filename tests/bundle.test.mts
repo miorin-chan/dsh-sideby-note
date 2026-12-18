@@ -764,12 +764,14 @@ test('workspace notes share a list and global actions preserve ownership', async
     })
   }
 
-  await t.test('会话草稿并入工作区键并退役旧副本', async () => {
-    // The pre-workspace draft is folded under the shared workspace key on first
-    // open; the per-session copies are retired so they cannot reappear later.
+  await t.test('旧工作区与会话草稿并入全局键并退役旧副本', async () => {
+    // The legacy drafts are folded under the single global key on first open;
+    // the per-session copies are retired so they cannot reappear later.
     const migrated = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
-    assert.equal(migrated.sessions['ws:ws-1'].add, '会话一的旧草稿')
-    assert.equal(migrated.sessions['ws:ws-1'].edits, undefined,
+    assert.deepEqual(Object.keys(migrated.sessions), ['global'])
+    assert.equal(migrated.sessions.global.add, '会话一的旧草稿')
+    assert.equal(migrated.sessions.global.workspaceId, 'ws-1')
+    assert.equal(migrated.sessions.global.edits, undefined,
       'retired inline edit drafts are not carried into the top composer')
     assert.equal(migrated.sessions['session-1'], undefined, 'the legacy session draft is retired')
     assert.equal(migrated.sessions['session-2'], undefined, 'member-session copies are retired too')
@@ -892,12 +894,13 @@ test('workspace notes share a list and global actions preserve ownership', async
   })
 
   await t.test('草稿在范围切换后保留', async () => {
-    // The workspace draft stays available across both filters.
+    // The one global draft stays available across both filters.
     await typeInto(inputOf(popover), '工作区草稿')
     const sharedDrafts = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
-    assert.equal(sharedDrafts.sessions['ws:ws-1'].add, '工作区草稿')
+    assert.equal(sharedDrafts.sessions.global.add, '工作区草稿')
+    assert.equal(sharedDrafts.sessions.global.workspaceId, 'ws-1')
     assert.equal(sharedDrafts.sessions['session-1'], undefined,
-      'the workspace draft never falls back to the session key')
+      'the global draft never duplicates onto a session key')
     await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(inputOf(popover).value, '工作区草稿', 'the draft survives the scope switch')
     await act(async () => { popover.querySelector('[data-scope-mode="workspace"]').click() })
@@ -931,19 +934,19 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(afterAdd.workspaces['ws-1'].items.length, 3)
     const sessionAfterAdd = JSON.parse(window.localStorage.getItem('dsh.aside-note'))
     assert.deepEqual(sessionAfterAdd.sessions, {}, 'the removed session rows stay removed')
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions['ws:ws-1'], undefined,
-      'submitting the shared draft consumes it')
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions.global, undefined,
+      'submitting the global draft consumes it')
     assert.equal(inputOf(popover).value, '')
     assert.equal(inputOf(popover).placeholder, '关于共享工作区...')
   })
 
-  await t.test('未提交草稿留在工作区缓冲', async () => {
+  await t.test('未提交草稿留在全局缓冲', async () => {
     // Leave an unsaved draft behind before the conversation switch.
     await typeInto(inputOf(popover), '跨会话草稿')
     assert.equal(
-      JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions['ws:ws-1'].add,
+      JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions.global.add,
       '跨会话草稿',
-      'the last typing lives in the workspace buffer',
+      'the last typing lives in the global buffer',
     )
   })
 
@@ -967,12 +970,12 @@ test('workspace notes share a list and global actions preserve ownership', async
 
   await t.test('草稿跨会话与跨范围可见', async () => {
     // The draft typed in session-1 is visible from session-2 in both scopes: the
-    // workspace owns the buffer, so switching conversations never strands it.
+    // single global buffer never strands it across conversations.
     assert.equal(inputOf(secondPopover).value, '跨会话草稿',
       'the unsaved draft stays visible after switching conversations')
     await act(async () => { secondPopover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(inputOf(secondPopover).value, '跨会话草稿',
-      'the shared draft stays visible in Global too')
+      'the global draft stays visible in Global too')
     assert.equal(window.localStorage.getItem('dsh.aside-note.scope-mode'), 'global')
     await act(async () => { secondPopover.querySelector('[data-scope-mode="workspace"]').click() })
     assert.equal(secondPopover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails'), null)
@@ -1062,8 +1065,8 @@ test('workspace notes share a list and global actions preserve ownership', async
     const secondInput = inputOf(secondPopover)
     await typeInto(secondInput, '第二个会话的草稿')
     const sharedAgain = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
-    assert.equal(sharedAgain.sessions['ws:ws-1'].add, '第二个会话的草稿',
-      'session-2 types into the shared workspace draft')
+    assert.equal(sharedAgain.sessions.global.add, '第二个会话的草稿',
+      'session-2 types into the single global draft')
     const otherBefore = browserWorkspaceItems(window, 'ws-2')
     await act(async () => { secondPopover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(secondInput.value, '第二个会话的草稿', 'the draft follows the workspace across conversations')
@@ -1072,8 +1075,8 @@ test('workspace notes share a list and global actions preserve ownership', async
       'the shared draft keeps the link set when typing started, even when saved in session-2')
     assert.deepEqual(browserWorkspaceItems(window, 'ws-2'), otherBefore)
     assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note')).sessions, {})
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions['ws:ws-1'], undefined,
-      'the shared draft is consumed by the save')
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).sessions.global, undefined,
+      'the global draft is consumed by the save')
     assert.equal(document.getElementById(secondInput.getAttribute('aria-describedby'))?.textContent, '记到 共享工作区')
   })
 
@@ -1154,15 +1157,12 @@ test('workspace notes share a list and global actions preserve ownership', async
       return setTimeout(callback, 60000, ...args)
     })
 
-    await typeInto(inputOf(secondPopover), '原工作区的草稿')
     const draftsKey = 'dsh.aside-note.drafts'
-    const drafts = JSON.parse(window.localStorage.getItem(draftsKey))
-    const targetDraft = '目标工作区的草稿\n第二行'
-    drafts.sessions['ws:ws-2'] = { add: targetDraft }
+    const originalDraft = '原工作区的草稿\n第二行'
     t.mock.getter(window.Element.prototype, 'scrollHeight', function () {
-      return this.matches('.dsh-an-input') && this.value === targetDraft ? 118 : 0
+      return this.matches('.dsh-an-input') && this.value === originalDraft ? 118 : 0
     })
-    window.localStorage.setItem(draftsKey, JSON.stringify(drafts))
+    await typeInto(inputOf(secondPopover), originalDraft)
     const fieldBeforeJump = inputOf(secondPopover)
     const list = secondPopover.querySelector('.dsh-an-listArea')
     const listRect = list.getBoundingClientRect()
@@ -1178,7 +1178,7 @@ test('workspace notes share a list and global actions preserve ownership', async
       jump.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 0 }))
     })
     assert.equal(document.querySelector('.dsh-an-popover'), secondPopover)
-    assert.equal(fieldBeforeJump.value, '原工作区的草稿')
+    assert.equal(fieldBeforeJump.value, originalDraft)
     assert.deepEqual(highlightedRows(), [])
     assert.equal(list.scrollTop, 32, 'the source list stays in place until the target session appears')
 
@@ -1199,11 +1199,12 @@ test('workspace notes share a list and global actions preserve ownership', async
     })
     assert.equal(document.querySelector('.dsh-an-popover'), secondPopover, 'the same panel stays open while the header is absent')
     assert.equal(secondPopover.querySelector('.dsh-an-listArea'), list)
-    assert.equal(list.scrollTop, 252, 'the note is centered in the space left after the destination draft grows')
-    assert.equal(inputOf(secondPopover).value, targetDraft)
+    assert.equal(list.scrollTop, 252, 'the note is centered in the space left after the draft grows')
+    assert.equal(inputOf(secondPopover).value, originalDraft,
+      'the global draft follows the panel across the workspace jump')
     assert.equal(document.activeElement, targetRow, 'keyboard activation moves focus to the revealed note')
-    assert.equal(secondPopover.querySelector('.dsh-an-destination'), null,
-      'the global composer does not repeat the current workspace shown in the scope switch')
+    assert.equal(document.getElementById(inputOf(secondPopover).getAttribute('aria-describedby'))?.textContent,
+      '记到 共享工作区', 'the draft keeps the destination from when typing started')
     assert.equal(jump.getAttribute('aria-current'), 'location')
     assert.equal(openList().firstElementChild.querySelector('.dsh-an-workspaceJump').getAttribute('aria-current'), 'location',
       'the target workspace moves to the front as soon as the panel follows the jump')
@@ -1233,8 +1234,9 @@ test('workspace notes share a list and global actions preserve ownership', async
     await typeInto(targetInput, '目标工作区的新草稿')
     assert.equal(targetInput.placeholder, '')
     const saved = JSON.parse(window.localStorage.getItem(draftsKey)).sessions
-    assert.equal(saved['ws:ws-1'].add, '原工作区的草稿')
-    assert.equal(saved['ws:ws-2'].add, '目标工作区的新草稿')
+    assert.deepEqual(Object.keys(saved), ['global'])
+    assert.equal(saved.global.add, '目标工作区的新草稿')
+    assert.equal(saved.global.workspaceId, 'ws-2')
     await act(async () => { expireHighlight() })
     assert.deepEqual(highlightedRows(), [], 'the outline disappears after the reveal interval')
     assert.equal(list.scrollTop, 252, 'clearing the outline does not scroll again')
@@ -1266,7 +1268,7 @@ test('workspace notes share a list and global actions preserve ownership', async
       secondRoot.render(React.createElement(capture, { sessionId: 'session-5', useWorkspaces: confirmedWorkspaces }))
     })
     assert.equal(document.querySelector('.dsh-an-popover'), secondPopover, 'a new session in the same workspace keeps the panel open')
-    assert.equal(inputOf(secondPopover).value, '原工作区的草稿')
+    assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
     assert.deepEqual(highlightedRows(), [sameWorkspaceRow])
 
     await act(async () => { secondPopover.querySelector('button[aria-label="在 另一工作区 打开新会话"]').click() })
@@ -1292,7 +1294,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(document.activeElement, sessionEntry, 'switching sessions does not pull focus into the panel')
     assert.deepEqual(highlightedRows(), [], 'an unrelated switch clears the previous note reveal')
     await selectSession('session-2')
-    assert.equal(inputOf(secondPopover).value, '原工作区的草稿')
+    assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
 
     await selectSession('session-4', 1)
     assert.equal(document.querySelector('.dsh-an-popover'), null, 'clicking a session outside the panel dismisses it')

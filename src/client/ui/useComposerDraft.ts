@@ -148,16 +148,26 @@ export function useComposerDraft({
       return
     }
     const saved = readScopeDrafts(key)
-    const sessionLink = currentContext().sessionId
-    if (saved.linkedSessionId === undefined && sessionLink && !saveAddDraft(key, saved.add, undefined, undefined, sessionLink)) report('saveFailed')
+    const context = currentContext()
+    const finalOwner = saved.workspaceId ?? (workspaceId != null ? workspaceId : undefined)
+    const pinOwner = saved.workspaceId === undefined && finalOwner !== undefined
+    const pinLink = saved.linkedSessionId === undefined && context.sessionId !== undefined
+    if (pinOwner || pinLink) {
+      const finalLink = saved.linkedSessionId === undefined ? context.sessionId : saved.linkedSessionId
+      const savedOwner = pinOwner ? finalOwner : undefined
+      const savedLink = pinLink ? context.sessionId : undefined
+      acceptDraftUploadBinding(key, finalOwner, finalLink)
+      if (!saveAddDraft(key, saved.add, undefined, savedOwner, savedLink)) report('saveFailed')
+    }
   }
   const retryUpload = (id: string) => {
     if (canUpload && !actionsByDraft.has(key)) retryDraftUpload(key, id)
   }
   const resetLinkAfterRemovingLastFile = () => {
     const saved = readScopeDrafts(key)
-    if (!saved.linkedSessionId || hasContent(saved) || hasContent(draftRef.current) || hasDraftUploads(key)) return
-    if (!saveAddDraft(key, saved.add, undefined, undefined, RESET_DRAFT_SESSION_LINK)) report('saveFailed')
+    if (hasContent(saved) || hasContent(draftRef.current) || hasDraftUploads(key)) return
+    if (saved.linkedSessionId === undefined && saved.workspaceId === undefined) return
+    if (!saveAddDraft(key, saved.add, undefined, null, RESET_DRAFT_SESSION_LINK)) report('saveFailed')
   }
   const removeUpload = (id: string) => {
     if (actionsByDraft.has(key)) return
@@ -251,7 +261,7 @@ export function useComposerDraft({
       const next = {
         add: recalledText,
         attachments: item.attachments ?? [],
-        workspaceId: item.workspaceId === workspaceId ? undefined : item.workspaceId,
+        workspaceId: item.workspaceId,
         linkedSessionId: item.linkedSessionId ?? null,
       }
       if (!saveAddDraft(key, next.add, next.attachments, next.workspaceId ?? null, next.linkedSessionId)) {
@@ -307,10 +317,13 @@ export function useComposerDraft({
     const uploads = readDraftUploadView(key, saved)
     const keepOwner = Boolean(value.trim() || saved.attachments.length)
     const hadContent = hasContent(draftRef.current)
-    const keepLocation = keepOwner || Boolean(uploads) || !hadContent
-    const owner = keepLocation ? saved.workspaceId ?? uploads?.workspaceId : undefined
-    const storedOwner = (keepOwner || !hadContent) ? owner : undefined
     const keepsDraft = keepOwner || Boolean(uploads)
+    const keepLocation = keepsDraft || !hadContent
+    const currentOwner = workspaceId != null ? workspaceId : undefined
+    const owner = keepLocation
+      ? saved.workspaceId ?? uploads?.workspaceId ?? (keepsDraft ? currentOwner : undefined)
+      : undefined
+    const storedOwner = (keepsDraft || !hadContent) ? owner : undefined
     const linkedSessionId = keepsDraft
       ? (saved.linkedSessionId === undefined ? currentContext().sessionId : saved.linkedSessionId)
       : !hadContent ? saved.linkedSessionId : undefined
@@ -319,7 +332,9 @@ export function useComposerDraft({
     if (uploads) setUploadView(uploads)
     const written = saveAddDraft(key, value, undefined, storedOwner ?? null, linkedSessionId === undefined ? RESET_DRAFT_SESSION_LINK : linkedSessionId)
     if (written && uploads) acceptDraftUploadText(key, value, storedOwner)
-    if (!written && linkedSessionId !== saved.linkedSessionId) showDraft({ ...next, linkedSessionId: saved.linkedSessionId })
+    if (!written && (owner !== saved.workspaceId || linkedSessionId !== saved.linkedSessionId)) {
+      showDraft({ add: value, attachments: saved.attachments, workspaceId: saved.workspaceId, linkedSessionId: saved.linkedSessionId })
+    }
     return { written, saved, linkedSessionId }
   }
 

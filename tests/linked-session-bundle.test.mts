@@ -155,11 +155,11 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     await f.click(composerLink())
     await f.click(composerLink())
     assert.equal(composerLink().dataset.binding, 'session')
-    assert.equal(JSON.parse(f.app.window.localStorage.getItem(DRAFTS) ?? '{"sessions":{}}').sessions[`ws:${workspaceId}`], undefined)
+    assert.equal(JSON.parse(f.app.window.localStorage.getItem(DRAFTS) ?? '{"sessions":{}}').sessions.global, undefined)
 
     // Recall preserves all three binding states across panel close/reopen.
     await pressRowButton(f.app.act, f.row('绑定便笺'), '退回')
-    assert.equal(JSON.parse(f.app.window.localStorage.getItem(DRAFTS)).sessions[`ws:${workspaceId}`].linkedSessionId, 'session-1')
+    assert.equal(JSON.parse(f.app.window.localStorage.getItem(DRAFTS)).sessions.global.linkedSessionId, 'session-1')
     await f.click(f.app.button)
     await f.app.open()
     assert.equal(f.field().value, '绑定便笺')
@@ -220,7 +220,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     await f.app.act(async () => {
       const storage = f.app.window.localStorage
       const drafts = JSON.parse(storage.getItem(DRAFTS))
-      drafts.sessions[`ws:${workspaceId}`] = { add: '另一标签页的草稿', linkedSessionId: 'session-1' }
+      drafts.sessions.global = { add: '另一标签页的草稿', linkedSessionId: 'session-1' }
       storage.setItem(DRAFTS, JSON.stringify(drafts))
       f.app.window.dispatchEvent(new f.app.window.StorageEvent('storage', { key: DRAFTS }))
     })

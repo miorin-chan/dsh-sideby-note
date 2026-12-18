@@ -171,7 +171,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 - 浏览器在宿主之外仍保留设备本地状态（`localStorage`）：面板宽高、分区展开、
   顶部入口与会话输入框按钮显隐偏好（`dsh.aside-note.hide-header-entry` 与 `dsh.aside-note.hide-composer-entry`，
   各自默认隐藏）、浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
-  未提交草稿（`dsh.aside-note.drafts`，按工作区/会话共享，全局视图与无会话浮窗落入 `ws:sideby-note:unassigned`）。
+  未提交草稿（`dsh.aside-note.drafts`，全局共用一份，存放于 `global` 键；旧工作区/会话键迁移后退役）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；
   `text` 上限 280，**清单条数不设上限**。
@@ -190,7 +190,8 @@ docs/assets/             # README 截图（preview-* 与 features/）
 点击链接按钮按 `session → workspace → none → session` 循环，
 自动跳过当前上下文不可用的层级（如空白工作区会话在 `workspace` 与 `none` 间切换，
 独立会话在 `session` 与 `none` 间切换）。
-新草稿在开始录入时按当前状态落盘，手动切换的结果在会话切换、附件上传和重开面板期间保留；提交后下一份新草稿恢复默认。
+新草稿在开始录入或添加附件时按当前状态记录目标工作区与会话关联，手动切换、
+退回或上下文切换的结果在附件上传和重开面板期间保留；空白草稿跟随当前上下文，提交后下一份新草稿恢复默认。
 退回编辑时草稿保留原归属与绑定状态，也可继续切换。
 已有条目在同一工作区内调整 `linkedSessionId` 时沿用 `list.patch`；
 跨工作区（工作区 ↔ 未分配工作区）变更时走宿主原子操作 `list.move`（按 `opId` 幂等去重、
@@ -235,9 +236,12 @@ docs/assets/             # README 截图（preview-* 与 features/）
   仅当整站存储被拒绝时 `storage()` 才返回 `null`，更常见的是写失败（配额/磁盘/profile 只读）返回 `false`。
   迁移到宿主后这一层只作为回退与恢复来源。
 
-草稿按 `draftKey` 存放：会话属于工作区时，整个工作区共用一份新增草稿，切换会话或列表筛选时保留草稿。
-没有工作区的会话按会话保存草稿，提交新增便笺时写入未分配工作区。
-升级后首次打开工作区，会把当前会话的旧草稿并入共享键并清理成员会话的旧副本。
+录入区草稿全局共用 `GLOBAL_DRAFT_KEY` 一份（`storage/drafts.ts`），浮窗、
+全局面板与各会话读写同一份记录，切换工作区、会话或列表筛选不会换一份草稿。
+有内容的草稿保存显式的目标工作区与可选的会话关联，切换上下文后保留，可通过关联按钮修改；
+空白草稿不固定归属，下一份草稿恢复当前上下文。
+升级后首次打开便笺时，`migrateDraftsToGlobal` 把旧的工作区/会话草稿并入全局键并清理旧副本：
+优先当前上下文对应的旧草稿，没有则取第一份非空旧草稿。
 
 面板里只有顶部一个编辑区。行尾「退回」把便笺从所属清单移回录入区，带回正文与附件，桌面端自动聚焦。
 提交后重新加入原工作区。录入区已有内容时提示先处理当前草稿。

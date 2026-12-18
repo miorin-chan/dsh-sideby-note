@@ -8,7 +8,7 @@
 import React from 'react'
 import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { SCOPE_MODE_KEY } from '../constants'
+import { GLOBAL_DRAFT_KEY, SCOPE_MODE_KEY } from '../constants'
 import {
   bindingActionKey,
   bindingContextOf,
@@ -18,7 +18,7 @@ import {
 } from '../domain/binding'
 import type { LocaleLike } from '../i18n'
 import type { MessageKey } from '../i18n/zh'
-import { bindableSessionId, draftKeyForSession, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
+import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
 import { STORE_READY_LISTENERS, TODO_LISTENERS, notifyTodoChange } from '../storage/events'
 import { retryStorage } from '../storage/boot'
 import { readScopeMode, readSectionOrders, writeScopeMode, writeSectionOrders } from '../storage/prefs'
@@ -282,7 +282,7 @@ export function MemoPopover(props: MemoPopoverProps) {
   const nameOfWorkspace = (id: string) => id === UNASSIGNED_WORKSPACE
     ? say('scope.unassigned')
     : workspaceById(id)?.title || id
-  const draftKey = draftKeyForSession(sessionId)
+  const draftKey = GLOBAL_DRAFT_KEY
   const report = typeof props.onToast === 'function' ? props.onToast : () => {}
   const { allItems, syncError, commit, moveNote } = useMemoStore(workspaceFilter)
   const workspaceItems = React.useMemo(() => workspace

@@ -1190,11 +1190,12 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   await app.act(async () => { wsJump.click() })
   assert.deepEqual(openedWorkspaces, ['ws-b'])
 
-  // Typing in the Global Panel persists drafts under ws:sideby-note:unassigned and updates trailing count on submit.
+  // Typing in the Global Panel persists the single global draft and updates the trailing count on submit.
   const mainInput = stage.querySelector('.dsh-an-input')
   await typeInto(app, mainInput, '全局面板新草稿')
   const savedDrafts = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.drafts'))
-  assert.equal(savedDrafts.sessions['ws:sideby-note:unassigned'].add, '全局面板新草稿')
+  assert.equal(savedDrafts.sessions.global.add, '全局面板新草稿')
+  assert.equal(savedDrafts.sessions.global.workspaceId, 'sideby-note:unassigned')
 
   await app.act(async () => {
     stage.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))

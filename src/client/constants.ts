@@ -14,6 +14,8 @@ export const SESSION_STORAGE_KEY = 'dsh.aside-note'
 export const WORKSPACE_STORAGE_KEY = 'dsh.aside-note.workspaces'
 /** Unsaved composer drafts, restored when the panel is reopened. */
 export const DRAFT_STORAGE_KEY = 'dsh.aside-note.drafts'
+/** The one composer draft shared by every workspace, session and panel surface. */
+export const GLOBAL_DRAFT_KEY = 'global'
 /** Last chosen list scope: the workspace list or the session list. */
 export const SCOPE_MODE_KEY = 'dsh.aside-note.scope-mode'
 export const SCOPE_MODE_DEFAULT = 'workspace'
