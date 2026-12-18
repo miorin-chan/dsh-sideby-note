@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import { createStore } from '../host/store.js'
-import { registerSummary, SUMMARY_PATH } from '../host/summary.js'
 import { fakeCtx, fakeDomain } from './fake-store.mts'
 
-function fixture() {
+const startupImports = new Set<string>()
+const hooks = registerHooks({ resolve(specifier, context, next) {
+  startupImports.add(specifier)
+  return next(specifier, context)
+} })
+await import('../index.js')
+const { registerSummary, SUMMARY_PATH } = await import('../host/summary.js')
+hooks.deregister()
+
+function fixture({ beforeReady = async () => {}, failRegistration = false } = {}) {
   let workspace = 'original'
   let open = false
   let turn = 1
@@ -18,7 +27,7 @@ function fixture() {
   let ends = 0
   let attempt = 0
   let fail = false
-  let tool: any, source: any, preStep: any, sessionEvent: any
+  let tool: any, source: any
   let registered = false
   let registrations = 0
   const connection = new HostConnectionService(new Context(), ['localhost'], {} as never)
@@ -33,17 +42,19 @@ function fixture() {
       { type: 'turn/end', data: { turn: 1, reason: { kind: completed ? 'completed' : 'error' } } },
     ],
   }
+  const ctx = new Context()
+  ctx.provide('tools', { include(registry: any) {
+    assert.equal(registered, false)
+    registrations++
+    if (failRegistration) throw new Error('registration failed')
+    registered = true
+    source = registry
+    tool = registry.getAll()[0]
+    assert.ok(tool !== undefined)
+    return () => { assert.equal(registered, true); registered = false }
+  } })
   const agent = {
-    id: 'session-1', session, status: 'idle', inbox: { nextTurn: [], nextStep: [] },
-    ctx: { tools: { include(registry: any) {
-      assert.equal(registered, false)
-      registrations++
-      registered = true
-      source = registry
-      tool = registry.getAll()[0]
-      assert.ok(tool !== undefined)
-      return () => { assert.equal(registered, true); registered = false }
-    } } },
+    id: 'session-1', session, status: 'idle', inbox: { nextTurn: [], nextStep: [] }, ctx,
     followup(message) {
       assert.equal(registered, true, 'tools are resolved before the pre-step hook')
       follows++
@@ -54,23 +65,18 @@ function fixture() {
   }
   const host = {
     connection,
-    agents: { turnBoundaryOf: () => ({ lastTurn: turn, openTurnStartSeq: open ? 1 : null }) },
+    agents: { get: () => agent, turnBoundaryOf: () => ({ lastTurn: turn, openTurnStartSeq: open ? 1 : null }) },
     sessionController: { resolveAgent: async () => ({ agent }) },
     tools: {
       register() { assert.fail('summary tools must never be registered globally') },
       include() { assert.fail('summary tools must never be included globally') },
     },
-    on(event, handler) {
-      if (event === 'agent/pre-step') preStep = handler
-      else if (event === 'session/event') sessionEvent = handler
-      else assert.fail(`Unexpected event ${event}`)
-      return () => {}
-    },
+    on(event) { assert.fail(`summary must not listen globally for ${event}`) },
     get: () => ({ list: () => [{ id: workspace, sessionIds: [agent.id] }] }),
     logger: { warn: () => {} },
   }
   const dispose = registerSummary(host as never, {
-    ready: () => store.ready(),
+    ready: async () => { await beforeReady(); await store.ready() },
     async insertNote(key, note) {
       attempt++
       await store.insertNote(key, note)
@@ -85,18 +91,89 @@ function fixture() {
   const invoke = (subject = agent, text = '修复订单 CSV 乱码', admitted: boolean = true) => tool.execute({ text }, {
     agent: subject, toolStep: admitted ? {} : undefined, signal: new AbortController().signal, concludeTurn: () => { ends++ },
   })
-  const enter = async (messages, admitted = messages) => preStep({ agent, turn, messages }, async () => ({ kind: 'enter', messages: admitted }))
+  const enter = async (messages, admitted = messages) => ctx.waterfall('agent/pre-step', { agent, turn, messages },
+    async () => ({ kind: 'enter', messages: admitted }))
   return { agent, store, request, guest, invoke, enter, dispose,
+    listeners: () => [
+      ctx.events.dispatch('waterfall', ['agent/pre-step']).length,
+      ctx.events.dispatch('emit', ['session/event']).length,
+    ],
     available: (subject = agent) => registered && source.get(tool.name, subject) === tool && source.getAll(subject).length === 1,
     registered: () => registered, registrations: () => registrations,
     started: () => started.promise, delivered: () => delivered, tool: () => tool,
     counts: () => ({ follows, ends, attempt }),
     open: (id: number) => { turn = id; open = true },
-    endTurn: () => { open = false; sessionEvent(session, { type: 'turn/end', data: { turn } }) },
+    endTurn: () => { open = false; ctx.emit('session/event', session, { type: 'turn/end', data: { turn } }) },
     settle: () => { open = false; idle.resolve(); idle = Promise.withResolvers<void>(); started = Promise.withResolvers<void>() },
-    workspace: value => { workspace = value }, fail: value => { fail = value }, failedHistory: () => { completed = false },
+    workspace: value => { workspace = value }, fail: value => { fail = value }, history: value => { completed = value },
   }
 }
+
+test('startup and ineligible requests leave the summary tool unloaded', async t => {
+  assert.equal(startupImports.has('zod'), false, 'plugin startup must not pull in the schema library')
+  assert.equal(startupImports.has('./summary-tool.js'), false)
+  const f = fixture()
+  t.after(f.dispose)
+  const loads: string[] = []
+  const probe = registerHooks({ load(url, context, next) {
+    if (url.endsWith('/host/summary-tool.js')) loads.push(url)
+    return next(url, context)
+  } })
+  t.after(() => probe.deregister())
+  assert.deepEqual(f.listeners(), [0, 0])
+  assert.deepEqual(await f.request(true), { outcome: 'unavailable' })
+  f.agent.status = 'running'
+  assert.deepEqual(await f.request(), { outcome: 'busy' })
+  f.agent.status = 'idle'
+  f.history(false)
+  assert.deepEqual(await f.request(), { outcome: 'unavailable' })
+  assert.equal(f.registrations(), 0)
+  assert.equal(loads.length, 0)
+
+  f.history(true)
+  for (const turn of [2, 3]) {
+    const valid = f.request()
+    await f.started()
+    assert.equal(loads.length, 1, 'reuse the loaded module across turns')
+    assert.deepEqual(f.listeners(), [1, 1])
+    f.open(turn)
+    assert.equal(f.available(), true)
+    f.endTurn()
+    assert.deepEqual(f.listeners(), [0, 0])
+    assert.equal(f.registered(), false)
+    f.settle()
+    assert.deepEqual(await valid, { outcome: 'not-saved' })
+  }
+})
+
+for (const state of ['running', 'completed', 'unloaded'] as const) {
+  test(`a late summary cannot start after the runtime changed during preparation (${state})`, async t => {
+    const preparing = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const f = fixture({ beforeReady: () => { preparing.resolve(); return resume.promise } })
+    t.after(f.dispose)
+    const request = f.request()
+    await preparing.promise
+    assert.deepEqual(f.listeners(), [0, 0])
+    assert.deepEqual(await f.request(), { outcome: 'busy' }, 'a double click shares the reservation')
+    if (state === 'running') f.agent.status = 'running'
+    if (state === 'completed') { f.open(2); f.endTurn() }
+    if (state === 'unloaded') await f.dispose()
+    resume.resolve()
+    assert.deepEqual(await request, { outcome: state === 'unloaded' ? 'unavailable' : 'busy' })
+    assert.equal(f.registrations(), 0)
+    assert.deepEqual(f.counts(), { follows: 0, ends: 0, attempt: 0 })
+  })
+}
+
+test('failed tool registration rolls back the temporary listeners', async t => {
+  const f = fixture({ failRegistration: true })
+  t.after(f.dispose)
+  assert.deepEqual(await f.request(), { outcome: 'unavailable' })
+  assert.equal(f.registrations(), 1)
+  assert.deepEqual(f.listeners(), [0, 0])
+  assert.deepEqual(f.counts(), { follows: 0, ends: 0, attempt: 0 })
+})
 
 test('the summary request asks for a standalone topic and keeps the note capacity separate', async t => {
   const f = fixture()
@@ -120,6 +197,7 @@ test('the summary request asks for a standalone topic and keeps the note capacit
   assert.equal(await f.invoke(f.agent, title), 'Saved to Sideby Note.')
   f.settle()
   assert.deepEqual(await request, { outcome: 'saved' })
+  assert.deepEqual(f.listeners(), [0, 0], 'idle cleanup also covers a missing turn-end event')
   assert.equal((await f.store.snapshot()).data.workspaces.original.items[0].text, title)
 })
 
@@ -190,6 +268,7 @@ test('a failed save including a lost commit acknowledgment retries without gener
   assert.deepEqual(await f.request(true), { outcome: 'saved' })
   assert.equal(f.registrations(), 1, 'a persistence-only retry never registers a model tool')
   assert.equal(f.registered(), false)
+  assert.deepEqual(f.listeners(), [0, 0])
   assert.deepEqual(f.counts(), { follows: 1, ends: 1, attempt: 2 })
   const { data } = await f.store.snapshot()
   assert.deepEqual(Object.keys(data.workspaces), ['original'])
@@ -205,7 +284,7 @@ test('plain assistant output is not mistaken for a saved note, and failed histor
   await f.enter([f.delivered()])
   f.settle()
   assert.deepEqual(await request, { outcome: 'not-saved' })
-  f.failedHistory()
+  f.history(false)
   assert.deepEqual(await f.request(), { outcome: 'unavailable' })
   assert.deepEqual(f.counts(), { follows: 1, ends: 0, attempt: 0 })
 })
@@ -219,6 +298,7 @@ test('unloading the plugin revokes the active summary tool', async () => {
   assert.equal(f.available(), true)
   await f.dispose()
   assert.equal(f.registered(), false)
+  assert.deepEqual(f.listeners(), [0, 0])
   await assert.rejects(f.invoke(), /No authorized/)
   f.settle()
   assert.deepEqual(await request, { outcome: 'not-saved' })

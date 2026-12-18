@@ -416,11 +416,13 @@ test('空输入沿用原按钮发起原会话总结，不消费正在编辑的�
     snapshot = { ...snapshot, draft, draftRev: snapshot.draftRev + 1 }
     listeners.forEach(listener => listener())
   })
+  let historyChecks = 0
+  let running = false
   const { reactRoot } = await ctx.openPanel({
     sessionId,
-    useSession: select => select({ openState: 'open', pendingSubmissions: [] }),
+    useSession: select => select({ openState: 'open', pendingSubmissions: [], running }),
     useConversation: select => select({ views: new Map([['chat', {
-      navigation: { items: () => [{ turn: 1, prompt: '问题', response: '回答' }] },
+      navigation: { items: () => { historyChecks++; return [{ turn: 1, prompt: '问题', response: '回答' }] } },
       timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
     }]]) }),
     useInput: select => React.useSyncExternalStore(state.subscribe, () => select(snapshot)),
@@ -432,10 +434,19 @@ test('空输入沿用原按钮发起原会话总结，不消费正在编辑的�
   })
   const button = window.document.querySelector<HTMLButtonElement>('.dsh-an-sendDraft')!
   assert.equal(button.getAttribute('aria-label'), '总结至边记部')
+  assert.ok(historyChecks > 0)
+  historyChecks = 0
   await edit(' ')
   assert.equal(button.getAttribute('aria-label'), '发至边记部')
   assert.equal(button.disabled, true)
+  assert.equal(historyChecks, 0, 'editing a draft does not need conversation history')
+  running = true
   await edit('')
+  assert.equal(historyChecks, 0, 'skip history checks during generation')
+  await edit(' ')
+  running = false
+  await edit('')
+  assert.equal(button.getAttribute('aria-label'), '总结至边记部')
   await act(async () => { button.click(); button.click() })
   assert.deepEqual(requests, [{ sessionId, retryOnly: false }])
   await edit('顺手写的新草稿')

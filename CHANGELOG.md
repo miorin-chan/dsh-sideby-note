@@ -24,6 +24,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 - **Summarize to Sideby Note** now asks for a short title that names the task or question and omits progress updates.
 - 「总结至边记部」改用短标题记录要做的事或讨论的问题，省略进度和后续步骤。
+- The summary tool now loads on demand and listens only during the requested conversation turn.
+- 「总结至边记部」按需加载保存工具，只在发起总结的回合监听会话事件。
 - Hovering a note shows the link step, **Rewind** and a closing **More** menu.
   **Copy** moved into **More**, next to **Archive**.
 

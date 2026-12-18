@@ -68,8 +68,7 @@ export function SendDraftToNotes({ sessionId, useInput, inputActions, useSession
   const empty = useInput(summaryInputEmpty)
   const idle = useSession(session => session.openState === 'open' && !session.blank && !session.removed
     && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
-  const completed = useConversation(hasExchange)
-  const summary = idle && completed && empty
+  const summary = useConversation(conversation => idle && empty && hasExchange(conversation))
   const [savingSession, setSavingSession] = React.useState<string>()
   const summaryState = React.useSyncExternalStore(subscribeSummary, () => summaryRequests.get(sessionId))
   const saving = savingSession === sessionId || summaryState === 'running'

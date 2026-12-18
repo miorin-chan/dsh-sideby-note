@@ -28,11 +28,13 @@
   按浏览器偏好在右上角（默认，同时显露顶部入口按钮）或 `main` 主内容区中央打开或收起浮窗。
   宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
   存储服务缺失时路由返回 503，客户端据此不切换。
-- 总结由 owner 专用的 Connection 路由启动当前 Agent 的 `followup`。
-  宿主在 `followup` 唤醒 Agent 前临时注册作用域内的保存工具，因为 DSH 在 `agent/pre-step` 前解析工具。
-  只有目标回合能将工具提供给模型，`agent/pre-step` 确认摘要请求确实进入回合后才允许保存。
-  回合结束或流程退出时撤销注册。工具复用笔记存储，不拦截会话输出。
-  保存失败的摘要与原目标暂存在宿主内存，再次点击只重试保存。
+- 总结入口仅在会话空闲、输入框为空时检查是否有成功问答。
+  宿主启动时只为总结注册 owner 专用的 Connection 路由。
+  请求通过检查后，`host/summary.ts` 按需加载 `host/summary-tool.ts`，首次加载时创建提示词和工具参数。
+  如果等待期间出现新回合、待处理消息或 Agent 更换，本次请求不再唤醒会话。
+  DSH 在 `agent/pre-step` 前解析工具，因此在 `followup` 前将保存工具和两个监听一起挂到目标 Agent。
+  `agent/pre-step` 核对进入回合的请求，`session/event` 在目标回合结束时立即撤销这组注册。
+  流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次点击只重试存储，不注册工具。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
 - 顶部入口与浮窗位置受两个浏览器本地设置控制：`dsh.aside-note.hide-header-entry`（默认隐藏）
