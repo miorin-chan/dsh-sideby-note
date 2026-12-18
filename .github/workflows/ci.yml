@@ -16,13 +16,13 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: '11'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
 
@@ -50,9 +50,7 @@ jobs:
             .map(file => `host/${file.slice(0, -3)}.js`)
           const paths = files.map(file => file.path)
           assert.deepEqual(paths.filter(path => path.endsWith('.js')).sort(), ['index.js', 'client/client.js', ...hostModules].sort())
-          assert.deepEqual(paths.filter(path => path.endsWith('.ts')).sort(), [
-            'host/attachment-metadata.ts', 'host/attachment-route.ts', 'host/workspace-migration.ts',
-          ])
+          assert.deepEqual(paths.filter(path => path.endsWith('.ts')), [])
           assert.deepEqual(files.filter(({ path }) => path.endsWith('.mjs')).map(({ path, mode }) => [path, mode]), [
             ['scripts/install.mjs', 0o755],
           ])
