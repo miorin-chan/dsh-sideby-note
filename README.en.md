@@ -9,35 +9,54 @@
 > - Keeps `dsh.aside-note.*` storage keys and migrates legacy session notes automatically; screenshots below show this fork.
 
 Sideby Note is a lightweight workspace notes panel for DeepSeek Harness (DSH).
-Jot down follow-ups and attachments (up to 10 files, 25 MiB each) beside the conversation, filter by **Workspace** or **Global**, and click **Insert** to append a note to the active chat draft and archive it.
+Jot down follow-ups and attachments (up to 10 files, 25 MiB each) beside the conversation,
+filter by **Workspace** or **Global**, and click **Insert** to append a note to the active chat draft and archive it.
 
 ## Screenshots
 
 English docs show the English interface; [README.md](README.md) shows the Chinese interface.
 
-| | Light | Dark |
-| --- | --- | --- |
-| Notes panel | ![Light Sideby Note panel with open and archived notes](docs/assets/screenshots/main-en-light.png) | ![Dark Sideby Note panel with open and archived notes](docs/assets/screenshots/main-en-dark.png) |
-| Top-right button | ![Light Sideby Note button with the open count](docs/assets/screenshots/entry-en-light.png) | ![Dark Sideby Note button with the open count](docs/assets/screenshots/entry-en-dark.png) |
+**Notes panel**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-en-dark.png"> <img
+width="330" alt="Sideby Note panel with open and archived notes" src="docs/assets/screenshots/main-en-light.png">
+</picture>
+
+**Top-right button**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-en-dark.png"> <img
+width="35" alt="Sideby Note button with the open count" src="docs/assets/screenshots/entry-en-light.png"> </picture>
 
 ## Install and use
 
-Install into your DSH profile from the command line (or enable via **Continuity Modular Improvement Plan**; re-run the command to upgrade from unscoped `dsh-sideby-note`):
+Install into your DSH profile from the command line (or enable via **Continuity Modular Improvement Plan**;
+re-run the command to upgrade from unscoped `dsh-sideby-note`):
 
 ```sh
 npx @miorin/dsh-sideby-note install
 ```
 
-Open **Sideby Note** from the top-left Global panels navigation in the sidebar, or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open the floating window over the current conversation, type a note, and press `Enter` to save. The top-right conversation header button is hidden at rest by default; on the plugin's detail page you can toggle its visibility and choose the **Floating window position** (**Top right** by default — revealing the top-right entry button while the floating window is open even when hidden at rest — or **Centered** in the main area).
+Open **Sideby Note** from the top-left Global panels navigation in the sidebar,
+or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open the floating window
+over the current conversation, type a note, and press `Enter` to save.
+The top-right conversation header button is hidden at rest by default;
+on the plugin's detail page you can toggle its visibility and choose the **Floating window position** (**Top right**
+by default — revealing the top-right entry button while the floating window is open even when hidden at rest —
+or **Centered** in the main area).
 
-**Switch workspaces temporarily** with the small arrow beside the scope at the top of either panel. View and create notes in another workspace while staying in the same chat. Select **Global** or close the panel to leave. An existing draft keeps its destination. Click **Add to…** in the editor to change it.
+**Switch workspaces temporarily** with the small arrow beside the scope at the top of either panel.
+View and create notes in another workspace while staying in the same chat.
+Select **Global** or close the panel to leave. An existing draft keeps its destination.
+Click **Add to…** in the editor to change it.
 
 **Want to keep your chat draft as a note?** Add a space and `/note` at the end of the draft,
 as in `Check order exports tomorrow /note`.
 Click `/note` in the menu or press `Tab` or `Enter` while it’s highlighted.
 This saves “Check order exports tomorrow” in **Open** without sending it to the model.
-Drafts can contain up to 280 characters of plain text. If saving fails, your text stays in the input.
-`Esc` closes the menu and keeps everything you typed. With the menu closed, `Enter` may send the message.
+Drafts can contain up to 280 characters of plain text.
+If saving fails, your text stays in the input.
+`Esc` closes the menu and keeps everything you typed.
+With the menu closed, `Enter` may send the message.
 
 **To summarize the conversation**, wait until the chat is idle after a completed exchange,
 then run `/note-summary` on its own in the empty input.
@@ -49,17 +68,24 @@ or click the session name to return to the linked chat.
 Both actions append the note and attachments to the selected draft and archive the note without sending a message.
 In the floating window, use **Insert** at the start of the row for the current chat.
 
-In a blank chat, choose a workspace or leave the note unlinked. Links to archived, blank, or missing sessions
-show their status and are disabled. Notes from removed workspaces stay in **Global**. Unlink a note or choose
-**Rewind**, select a different workspace under **Add to…**, and save it again.
+In a blank chat, choose a workspace or leave the note unlinked.
+Links to archived, blank, or missing sessions show their status and are disabled.
+Notes from removed workspaces stay in **Global**.
+Unlink a note or choose **Rewind**, select a different workspace under **Add to…**, and save it again.
 
-Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive** for attachment-only notes; **Unarchive** on archived notes) at the row's end.
-Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, header button visibility, and panel size stay in the current browser.
+Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive**
+for attachment-only notes; **Unarchive** on archived notes) at the row's end.
+Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback),
+while unsent drafts, header button visibility, and panel size stay in the current browser.
 
-Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
+Enable DSH's **Voice input** bundle to add a microphone to the note composer: record,
+stop, and review the transcript before pressing `Enter` to save.
+When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
 
 With **Dictation refine** enabled, look for a sparkle beside the microphone to refine just the inserted passage.
 Use the curved arrow to undo or redo the change. A warning dot flags changes worth checking.
-Tap a standalone warning triangle to compare the two versions. These controls disappear when you edit the text.
+Tap a standalone warning triangle to compare the two versions.
+These controls disappear when you edit the text.
 
-[Project documentation](docs/README.md) · [Behavior spec](docs/behavior.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+[Project documentation](docs/README.md) · [Behavior spec](docs/behavior.md) · [Changelog](CHANGELOG.md)
+· [MIT License](LICENSE)
