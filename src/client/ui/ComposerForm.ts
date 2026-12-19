@@ -16,6 +16,7 @@ interface ComposerFormProps {
   placeholder: string
   destination?: string
   destinationPending: boolean
+  draftPicker?: React.ReactNode
   noteBinding?: {
     level: BindingLevel
     label: string
@@ -179,6 +180,7 @@ export function ComposerForm(props: ComposerFormProps) {
       },
     }),
     h('div', { className: 'dsh-an-composerTools' },
+    !voice?.active && props.draftPicker,
     !voice?.active && noteBinding && withTooltip(noteBinding.tooltip, h('button', {
       type: 'button',
       className: 'dsh-an-attachBtn dsh-an-sessionBinding',

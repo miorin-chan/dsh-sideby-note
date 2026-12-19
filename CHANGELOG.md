@@ -16,6 +16,10 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Added
 
+- Use the arrow beside the scope to view and create notes in another workspace without leaving the conversation.
+  Existing drafts keep their destination until you choose a different one in the editor.
+- 点面板顶部范围旁的小箭头，可以留在当前对话，临时查看和记录其他工作区的便笺。
+  已有草稿保留原归属，点录入区的「记到…」可改选工作区。
 - Every note's **More** menu now has **Archive**, so a note can be archived
   without inserting it into a chat, including from the global view.
   Archived notes show **Unarchive** in the same place and return to their slot in **Open**.

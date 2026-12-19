@@ -51,7 +51,7 @@ export function resolveDraftBinding(
   const owner = draft.workspaceId ?? (ctx.pending ? null : ctx.workspaceId ?? UNASSIGNED_WORKSPACE)
   if (!owner) return null
   const linkedSessionId = draft.linkedSessionId === undefined
-    ? ctx.sessionId
+    ? (owner === (ctx.workspaceId ?? UNASSIGNED_WORKSPACE) ? ctx.sessionId : undefined)
     : draft.linkedSessionId ?? undefined
   return classifyBinding(owner, linkedSessionId)
 }

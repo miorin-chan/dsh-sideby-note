@@ -93,6 +93,8 @@ test('nextBinding cycles session -> workspace -> none -> session across all cont
 
 test('foreign workspace notes preserve their workspace before cycling to the active context', () => {
   const ctx = bindingContextOf('ws-1', 's-1')
+  assert.equal(resolveDraftBinding({ workspaceId: 'ws-2' }, ctx)?.level, 'workspace')
+  assert.equal(resolveDraftBinding({ workspaceId: 'ws-1' }, ctx)?.sessionId, 's-1')
   const foreign = classifyBinding('ws-2', 's-3')
   const wsOnly = nextBinding(foreign, ctx)!
   assert.deepEqual(wsOnly, { level: 'workspace', workspaceId: 'ws-2', sessionId: undefined })

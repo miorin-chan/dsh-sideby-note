@@ -32,6 +32,10 @@ export function workspaceCatalogReady() {
   return binding.catalogReady
 }
 
+export function workspaceChoices(): readonly NoteWorkspace[] {
+  return workspaces
+}
+
 export function workspaceById(workspaceId: string) {
   return workspaces.find(workspace => workspace.workspaceId === workspaceId)
 }

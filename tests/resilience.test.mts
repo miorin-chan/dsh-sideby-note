@@ -1179,6 +1179,17 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.equal(stage.querySelector('.dsh-an-popClose'), null, 'global panel has no close button')
   assert.equal(stage.querySelector('.dsh-an-resizeHandle'), null, 'global panel has no floating resize handle')
 
+  await app.act(async () => stage.querySelector('.dsh-an-scopePicker button').click())
+  await app.act(async () => [...stage.querySelectorAll('[role="menuitem"]')].find(row => row.textContent === 'Beta').click())
+  assert.equal(stage.querySelectorAll('.dsh-an-row').length, 1)
+  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '关于Beta...')
+  assert.equal(stage.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), '写入 Beta 的新会话草稿并归档')
+  assert.deepEqual(openedWorkspaces, [])
+  stage.querySelector('[data-scope-mode="global"]').focus()
+  await app.act(async () => stage.querySelector('[data-scope-mode="global"]').click())
+  assert.equal(app.document.activeElement, stage.querySelector('.dsh-an-scopePicker button'))
+  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '随手记一条')
+
   // Escape does not dismiss the Global Panel.
   const mainInputForEscape = stage.querySelector('.dsh-an-input')
   mainInputForEscape.focus()

@@ -27,6 +27,7 @@ type VoiceState =
 
 interface VoiceDictationOptions {
   runtime: VoiceRuntime
+  workspaceId: string | null
   report: (kind: string) => void
   getDraft: () => string
   getRange: () => DraftRange
@@ -221,7 +222,7 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
   React.useLayoutEffect(() => {
     setState(previous => previous.phase === 'idle' ? previous : { phase: 'idle' })
     return release
-  }, [closing, available, release])
+  }, [closing, available, release, options.workspaceId])
 
   React.useLayoutEffect(() => {
     onActiveChange?.(active)

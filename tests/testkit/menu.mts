@@ -6,15 +6,18 @@
  */
 export function menuPrimitives(React) {
   const h = React.createElement
-  function Menu({ open, anchor, children }) {
+  function Menu({ open, anchor, children, items, selectedId, onSelect, className, search }) {
     const root = React.useRef(null)
-    return h('span', { ref: root, 'data-test-menu': '' }, anchor, open ? h('div', {
+    return h('span', { ref: root, className, 'data-test-menu': '' }, anchor, open ? h('div', {
       role: 'menu',
       onClick: event => {
         event.stopPropagation()
         root.current?.querySelector('button')?.focus()
       },
-    }, children) : null)
+    }, search && h('input', { 'aria-label': search.label, value: search.value, onChange: event => search.onChange(event.target.value) }),
+    items?.map(({ id, label }) => h('button', {
+      key: id, type: 'button', role: 'menuitem', 'aria-current': id === selectedId, onClick: () => onSelect(id),
+    }, label)), children) : null)
   }
   function MenuItemButton({ children, icon, disabled, separatorBefore, onSelect }) {
     return h(React.Fragment, null,

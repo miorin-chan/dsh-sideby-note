@@ -28,7 +28,7 @@ const TOAST_COPY = {
   sessionMismatch: { key: 'toast.sessionMismatch' },
   noteChanged: { key: 'toast.noteChanged' },
   unlinkedGlobal: { key: 'toast.unlinkedGlobal', tone: 'success' },
-  savedUnassigned: { key: 'toast.savedUnassigned', tone: 'success' },
+  savedElsewhere: { key: 'toast.savedElsewhere', tone: 'success' },
   archiveFailed: { key: 'toast.archiveFailed' },
   saveFailed: { key: 'toast.saveFailed' },
 }
@@ -58,9 +58,9 @@ export function createToastSeat(tr) {
           },
         },
       },
-      show(kind) {
+      show(kind, vars?: Record<string, string>) {
         sequence += 1
-        publish({ kind, sequence })
+        publish({ kind, vars, sequence })
       },
       /** Localized text chosen at call time (storage notices carry variables). */
       showText(text, tone = 'success') {
@@ -81,9 +81,9 @@ export function createToastSeat(tr) {
     )
     if (!notice || !Toast) return null
     const copy = notice.text ? { tone: notice.tone } : TOAST_COPY[notice.kind] || TOAST_COPY.saveFailed
-    const bound = !notice.text && props && typeof props.t === 'function' ? props.t(copy.key) : ''
+    const bound = !notice.text && !notice.vars && props && typeof props.t === 'function' ? props.t(copy.key) : ''
     // The slot's `t` falls back to the key when the namespace is not bound yet.
-    const text = notice.text || (bound && bound !== copy.key ? bound : tr(copy.key))
+    const text = notice.text || (bound && bound !== copy.key ? bound : tr(copy.key, notice.vars))
     const tone = copy.tone === 'success' ? 'success' : undefined
     return h(Toast, {
       key: notice.sequence,

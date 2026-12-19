@@ -30,6 +30,8 @@ npx @miorin/dsh-sideby-note install
 
 Open **Sideby Note** from the top-left Global panels navigation in the sidebar, or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open the floating window over the current conversation, type a note, and press `Enter` to save. The top-right conversation header button is hidden at rest by default; on the plugin's detail page you can toggle its visibility and choose the **Floating window position** (**Top right** by default — revealing the top-right entry button while the floating window is open even when hidden at rest — or **Centered** in the main area).
 
+**Switch workspaces temporarily** with the small arrow beside the scope at the top of either panel. View and create notes in another workspace while staying in the same chat. Select **Global** or close the panel to leave. An existing draft keeps its destination. Click **Add to…** in the editor to change it.
+
 **Want to keep your chat draft as a note?** Add a space and `/note` at the end of the draft,
 as in `Check order exports tomorrow /note`.
 Click `/note` in the menu or press `Tab` or `Enter` while it’s highlighted.

@@ -132,6 +132,9 @@ export function useComposerDraft({
     setDraft(next)
   }
   const currentContext = () => bindingContextOf(workspaceId, getBindableSessionId?.())
+  // Pin workspace-only drafts as explicitly unlinked, even if the panel later
+  // returns to a conversation before the draft is submitted.
+  const initialLink = (owner: string | undefined) => owner && owner === workspaceId ? currentContext().sessionId ?? null : undefined
   const bindingContext = currentContext()
   const binding = resolveDraftBinding(draft, bindingContext)
   const nextBindingTarget = binding ? nextBinding(binding, bindingContext) : null
@@ -144,16 +147,11 @@ export function useComposerDraft({
       return
     }
     const saved = readDraft()
-    const context = currentContext()
-    const finalOwner = saved.workspaceId ?? (workspaceId != null ? workspaceId : undefined)
-    const pinOwner = saved.workspaceId === undefined && finalOwner !== undefined
-    const pinLink = saved.linkedSessionId === undefined && context.sessionId !== undefined
-    if (pinOwner || pinLink) {
-      const finalLink = saved.linkedSessionId === undefined ? context.sessionId : saved.linkedSessionId
-      const savedOwner = pinOwner ? finalOwner : undefined
-      const savedLink = pinLink ? context.sessionId : undefined
-      acceptDraftUploadBinding(finalOwner, finalLink)
-      if (!saveDraft(saved.add, undefined, savedOwner, savedLink)) report('saveFailed')
+    const owner = saved.workspaceId ?? workspaceId ?? undefined
+    const link = saved.linkedSessionId === undefined ? initialLink(owner) : saved.linkedSessionId
+    if (owner !== saved.workspaceId || link !== saved.linkedSessionId) {
+      acceptDraftUploadBinding(owner, link)
+      if (!saveDraft(saved.add, undefined, owner, link)) report('saveFailed')
     }
   }
   const retryUpload = (id: string) => {
@@ -284,11 +282,9 @@ export function useComposerDraft({
     })
   }
 
-  const cycleBinding = (): NoteBinding | null => {
+  const applyBinding = (target: NoteBinding | null): NoteBinding | null => {
     if (storageInUse || activeAction) return null
     const ctx = currentContext()
-    const current = resolveDraftBinding(draftRef.current, ctx)
-    const target = current ? nextBinding(current, ctx) : null
     if (!target) return null
     const hasDraftContent = hasContent(draftRef.current) || hasDraftUploads()
     const patch = draftStorageForBinding(target, ctx, hasDraftContent)
@@ -306,6 +302,22 @@ export function useComposerDraft({
     return target
   }
 
+  const cycleBinding = (): NoteBinding | null => {
+    const ctx = currentContext()
+    const current = resolveDraftBinding(draftRef.current, ctx)
+    return applyBinding(current ? nextBinding(current, ctx) : null)
+  }
+
+  const changeWorkspace = (workspaceId: string) => {
+    const saved = readDraft()
+    const current = draftRef.current
+    if (saved.add !== current.add || !sameDraftLocation(saved, current) || !sameAttachments(saved.attachments, current.attachments)) {
+      report('attachmentDraftChanged')
+      return
+    }
+    if (applyBinding({ level: 'workspace', workspaceId, sessionId: undefined }) && addRef.current) focusOnDesktop(addRef.current)
+  }
+
   /** Persist one draft value through the same path as typing and recall. */
   const writeDraftText = (value: string) => {
     const saved = readDraft()
@@ -320,7 +332,7 @@ export function useComposerDraft({
       : undefined
     const storedOwner = (keepsDraft || !hadContent) ? owner : undefined
     const linkedSessionId = keepsDraft
-      ? (saved.linkedSessionId === undefined ? currentContext().sessionId : saved.linkedSessionId)
+      ? (saved.linkedSessionId === undefined ? initialLink(owner) : saved.linkedSessionId)
       : !hadContent ? saved.linkedSessionId : undefined
     const next = { add: value, attachments: saved.attachments, workspaceId: owner, linkedSessionId }
     showDraft(next)
@@ -390,6 +402,6 @@ export function useComposerDraft({
   return {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
-    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, onDraftChange, onDraftKeyDown,
+    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, changeWorkspace, onDraftChange, onDraftKeyDown,
   }
 }

@@ -76,6 +76,83 @@ async function fixture(t, options: {
   return { app, items: workspaceItems, panel, row, field, chat, click, type, add, selectSession, get navigation() { return navigation } }
 }
 
+test('临时切换清单与新便笺归属，退出后恢复会话且不覆盖筛选偏好', async t => {
+  let items = [...workspaces, { workspaceId: 'other', title: 'Other', sessionIds: [] }]
+  const f = await fixture(t, { useWorkspaces: select => select({ items, phase: 'ready' }) })
+  const store = f.app.window.localStorage
+  const scopeKey = 'dsh.aside-note.scope-mode'
+  const preference = store.getItem(scopeKey)
+  const switchToOther = async () => {
+    await f.click(clickOf(f.panel(), '切换边记部工作区'))
+    const button = [...f.panel().querySelectorAll('[role="menuitem"]')].find(node => node.textContent === 'Other')!
+    await f.click(button)
+  }
+  try {
+    await switchToOther()
+    assert.equal(f.navigation, undefined)
+    assert.equal(f.row('旧便笺'), undefined)
+    assert.equal(f.field().placeholder, '关于Other...')
+    await f.type('另一工作区')
+    await f.add()
+    assert.equal(f.items('other')[0].text, '另一工作区')
+    assert.equal(f.items('other')[0].linkedSessionId, undefined)
+    assert.equal(f.panel().querySelector('.dsh-an-scopeWorkspace .dsh-an-scopeCount').textContent, '1')
+    await f.type('跨面板草稿')
+    await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
+    assert.ok(f.row('旧便笺'))
+    assert.equal(f.panel().querySelector('.dsh-an-draftPicker button').textContent, '记到 Other')
+    await f.click(clickOf(f.panel(), '关闭边记部'))
+    await f.app.open()
+    assert.equal(f.panel().querySelector('.dsh-an-scopeName').textContent, 'Demo')
+    await f.type('跨面板草稿续写')
+    await f.add()
+    assert.equal(f.items('other')[0].text, '跨面板草稿续写')
+    assert.equal(f.items('other')[0].linkedSessionId, undefined)
+    await f.type('回到当前会话')
+    await f.add()
+    assert.equal(f.items()[0].linkedSessionId, 'session-1')
+    await switchToOther()
+    await f.selectSession('session-2')
+    assert.equal(f.field().placeholder, '关于Demo...')
+    await switchToOther()
+    items = workspaces
+    await f.selectSession('session-2')
+    assert.equal(f.field().placeholder, '关于Demo...')
+    assert.equal(f.panel().querySelector('.dsh-an-pickerBtn'), null)
+    assert.equal(store.getItem(scopeKey), preference)
+  } finally { await f.app.dispose() }
+})
+
+test('切换时保留已有草稿和选区，单独改记才解除原会话关联，工作区多时可搜索', async t => {
+  const items = [...workspaces, ...Array.from({ length: 8 }, (_, i) => ({ workspaceId: `w${i}`, title: `Team ${i}`, sessionIds: [] }))]
+  const f = await fixture(t, { useWorkspaces: select => select({ items, phase: 'ready' }) })
+  try {
+    await f.type('保留这段文字')
+    f.field().setSelectionRange(1, 3)
+    const snapshot = () => f.app.window.localStorage.getItem(DRAFTS)
+    const before = snapshot()
+    await f.click(clickOf(f.panel(), '切换边记部工作区'))
+    const input = f.panel().querySelector<HTMLInputElement>('input[aria-label="搜索工作区"]')!
+    await f.app.act(async () => {
+      Object.getOwnPropertyDescriptor(f.app.window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'team 7')
+      input.dispatchEvent(new f.app.window.Event('input', { bubbles: true }))
+    })
+    const matches = f.panel().querySelectorAll('[role="menuitem"]')
+    assert.equal(matches.length, 1)
+    await f.click(matches[0])
+    assert.equal(snapshot(), before)
+    assert.equal(f.field().value, '保留这段文字')
+    assert.deepEqual([f.field().selectionStart, f.field().selectionEnd], [1, 3])
+    await f.click(f.panel().querySelector('.dsh-an-draftPicker button')!)
+    await f.click([...f.panel().querySelectorAll('[role="menuitem"]')].find(node => node.textContent === 'Team 7')!)
+    assert.equal(f.panel().querySelector('.dsh-an-draftPicker'), null)
+    await f.add()
+    assert.equal(f.items('w7')[0].text, '保留这段文字')
+    assert.equal(f.items('w7')[0].linkedSessionId, undefined)
+    assert.equal(f.items().length, 1)
+  } finally { await f.app.dispose() }
+})
+
 test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑定」循环且随退回保留', async t => {
   const f = await fixture(t)
   try {

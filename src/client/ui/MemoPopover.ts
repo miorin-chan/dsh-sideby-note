@@ -18,7 +18,7 @@ import {
 } from '../domain/binding'
 import type { LocaleLike } from '../i18n'
 import type { MessageKey } from '../i18n/zh'
-import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
+import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceChoices, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
 import { STORE_READY_LISTENERS, TODO_LISTENERS, notifyTodoChange } from '../storage/events'
 import { retryStorage } from '../storage/boot'
 import { readScopeMode, readSectionOrders, writeScopeMode, writeSectionOrders } from '../storage/prefs'
@@ -45,6 +45,7 @@ import { TodoRow, type WriteLink } from './TodoRow'
 import { PanelHead } from './PanelHead'
 import { PanelFooter } from './PanelFooter'
 import { ComposerForm } from './ComposerForm'
+import { WorkspacePicker } from './WorkspacePicker'
 import { NoteList } from './NoteList'
 
 const h = React.createElement
@@ -83,13 +84,14 @@ function MemoComposer({ composerRef, closing, nameOfWorkspace, say, renderFactor
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, cycleBinding, onDraftChange, onDraftKeyDown,
-    insertDraftText,
+    insertDraftText, changeWorkspace,
   } = useComposerDraft(options)
   const destination = draft.workspaceId ?? workspaceId
   const destinationPending = !destination
   const draftText = draft.add
   const voice = useVoiceDictation({
     runtime: voiceRuntime,
+    workspaceId,
     report,
     getDraft: () => draftText,
     getRange: () => {
@@ -134,12 +136,17 @@ function MemoComposer({ composerRef, closing, nameOfWorkspace, say, renderFactor
       ? (workspaceById(binding.workspaceId)?.title || nameOfWorkspace(binding.workspaceId))
       : undefined
   const bindingCopy = binding ? describeComposerBinding(binding, nextBindingTarget, bindingTargetName, say) : undefined
+  const differentOwner = draft.workspaceId && draft.workspaceId !== workspaceId &&
+    (draft.add.trim() || attachmentItems.length) && workspaceChoices().some(choice => choice.workspaceId !== draft.workspaceId)
   return h(ComposerForm, {
     say,
     draft: draft.add,
     placeholder,
     destination: destinationHint,
     destinationPending,
+    draftPicker: differentOwner && !storageInUse && !draftLocked && !isSubmitting && !destinationPending
+      ? h(WorkspacePicker, { say, destination: destinationHint, selectedId: draft.workspaceId, onSelect: changeWorkspace })
+      : null,
     noteBinding: showBinding || (binding && binding.level !== 'none') ? {
       level: binding?.level ?? 'none',
       label: bindingCopy?.label ?? say('binding.none'),
@@ -229,7 +236,7 @@ interface MemoPopoverProps {
   openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
   getActiveSessionId: () => string
   sessionTitle: (id: string) => string | undefined
-  onToast?: (kind: string) => void
+  onToast?: (kind: string, vars?: Record<string, string>) => void
   voiceRuntime: VoiceRuntime
 }
 
@@ -275,14 +282,23 @@ export function MemoPopover(props: MemoPopoverProps) {
       window.removeEventListener('storage', onStorage)
     }
   }, [])
-  const workspace = workspaceForSession(sessionId)
+  const sessionWorkspace = workspaceForSession(sessionId)
   const catalogReady = workspaceCatalogReady()
+  // A visit belongs to this panel only. Returning to Global also leaves the saved filter alone.
+  const [visit, setVisit] = React.useState<{ sessionId: string; workspaceId: string | null }>()
+  const visiting = visit?.workspaceId ? workspaceById(visit.workspaceId) : undefined
+  const validVisit = visit?.sessionId === sessionId && (visit.workspaceId === null || Boolean(visiting))
+  React.useLayoutEffect(() => {
+    if (visit && !validVisit && (catalogReady || visit.sessionId !== sessionId)) setVisit(undefined)
+  }, [visit, validVisit, catalogReady, sessionId])
+  const workspace = validVisit && visiting ? visiting : sessionWorkspace
   const workspaceId = workspace?.workspaceId ?? (catalogReady ? UNASSIGNED_WORKSPACE : null)
   const [dismissedSessionJump, dismissSessionJump] = React.useState<NoteJump>()
   const jump = props.noteToReveal
   const showLinkedNote = jump?.viaSession && jump !== dismissedSessionJump && jump.workspaceId !== workspace?.workspaceId
-  const workspaceFilter = mode === 'workspace' && !showLinkedNote ? workspace?.workspaceId ?? null : null
-  const getBindableSessionId = () => bindableSessionId(sessionId)
+  const workspaceFilter = validVisit ? visit.workspaceId
+    : mode === 'workspace' && !showLinkedNote ? workspace?.workspaceId ?? null : null
+  const getBindableSessionId = () => workspace?.workspaceId === sessionWorkspace?.workspaceId ? bindableSessionId(sessionId) : undefined
   const effectiveMode = workspaceFilter ? 'workspace' : 'global'
   const nameOfWorkspace = (id: string) => id === UNASSIGNED_WORKSPACE
     ? say('scope.unassigned')
@@ -419,10 +435,21 @@ export function MemoPopover(props: MemoPopoverProps) {
   const chooseScope = (next: ScopeMode) => {
     if (next === effectiveMode) return
     if (jump?.viaSession) dismissSessionJump(jump)
+    dismissClearConfirm()
+    if (validVisit && next === 'global') {
+      setVisit({ sessionId, workspaceId: null })
+      return
+    }
+    setVisit(undefined)
     writeScopeMode(next)
     setMode(next)
-    dismissClearConfirm()
     notifyTodoChange()
+  }
+
+  const chooseWorkspace = (workspaceId: string) => {
+    if (jump?.viaSession) dismissSessionJump(jump)
+    dismissClearConfirm()
+    setVisit({ sessionId, workspaceId })
   }
 
   const insertItem = async (item: WorkspaceNote, trigger: HTMLButtonElement, target?: WriteLink) => {
@@ -614,7 +641,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       disabled: rowNext === null,
       onCycle: (hadFocus: boolean) => cycleRowBinding(item, hadFocus),
     } : undefined
-    const showWorkspace = effectiveMode === 'global'
+    const showWorkspace = isMainSurface || effectiveMode === 'global'
     const canOpenWorkspace = showWorkspace && owner !== UNASSIGNED_WORKSPACE
       && workspaceById(owner) !== undefined && props.onOpenWorkspace
     return h(TodoRow, {
@@ -628,7 +655,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       sessionLink,
       bindingAction,
       workspaceName: showWorkspace ? nameOfWorkspace(owner) : undefined,
-      isCurrentWorkspace: workspace?.workspaceId === owner,
+      isCurrentWorkspace: sessionWorkspace?.workspaceId === owner,
       onOpenWorkspace: canOpenWorkspace
         ? (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenWorkspace({
             workspaceId: owner,
@@ -657,6 +684,9 @@ export function MemoPopover(props: MemoPopoverProps) {
       globalOpenCount,
       workspaceOpenCount,
       workspaceName: workspace ? workspace.title || say('scope.workspace') : null,
+      workspaceId: workspace?.workspaceId,
+      sessionWorkspaceId: sessionWorkspace?.workspaceId,
+      onWorkspaceChange: chooseWorkspace,
       workspacePending: !workspace && !catalogReady,
       countStatus,
       onClose: isMainSurface ? undefined : props.onClose,
@@ -703,7 +733,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       commit,
       report,
       onSavedTo: targetWorkspace => {
-        if (workspaceFilter && targetWorkspace === UNASSIGNED_WORKSPACE) report('savedUnassigned')
+        if (workspaceFilter && targetWorkspace !== workspaceFilter) report('savedElsewhere', { workspace: nameOfWorkspace(targetWorkspace) })
       },
       storageInUse,
       canUpload,

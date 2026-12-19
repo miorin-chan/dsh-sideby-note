@@ -1106,6 +1106,30 @@ test('拒绝无效附件并保留上传失败前的草稿', async t => {
   assert.equal(reopened.querySelector('.dsh-an-addBtn').disabled, false)
 })
 
+test('附件在临时工作区上传，返回原工作区后保存不串会话并提示真实去向', async t => {
+  const ctx = await setup({ holdUploads: true })
+  const { window, act, store, requests } = ctx
+  t.after(() => window.close())
+  const items = [{ workspaceId: 'ws-1', title: 'Alpha', sessionIds: ['session-1'] },
+    { workspaceId: 'ws-2', title: 'Beta', sessionIds: [] }]
+  const { button } = await ctx.openPanel({ useWorkspaces: select => select({ items, phase: 'ready' }) })
+  await act(async () => button.click())
+  const panel = window.document.querySelector('.dsh-an-popover')
+  const choose = async label => {
+    await act(async () => panel.querySelector('.dsh-an-scopePicker button').click())
+    await act(async () => [...panel.querySelectorAll('[role="menuitem"]')].find(node => node.textContent === label).click())
+  }
+  await choose('Beta')
+  await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [new window.File(['data'], '跨区.txt')]))
+  await choose('当前工作区：Alpha')
+  await act(async () => requests[0].finish())
+  await act(async () => panel.querySelector('.dsh-an-addBtn').click())
+  const saved = (await store.snapshot()).data.workspaces['ws-2'].items[0]
+  assert.equal(saved.attachments[0].name, '跨区.txt')
+  assert.equal(saved.linkedSessionId, undefined)
+  assert.equal(window.document.querySelector('[data-test-toast]').textContent, '已记到Beta，可在全局查看')
+})
+
 test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选提示', async t => {
   const ctx = await setup()
   const { window, act, store, addNote } = ctx
