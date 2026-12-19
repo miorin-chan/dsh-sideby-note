@@ -23,6 +23,7 @@ export const zh = {
   "add.changeWorkspace": "更改草稿工作区",
   "scope.globalHint": "查看所有工作区的便笺",
   "scope.workspaceHint": "只看当前工作区的便笺",
+  "scope.removed": "工作区已移除",
   "scope.loading": "正在确认工作区归属",
   "scope.unassigned": "未归属",
   "add.destination": "记到 {workspace}",

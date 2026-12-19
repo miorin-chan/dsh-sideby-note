@@ -25,6 +25,7 @@ export const ru: Record<MessageKey, string> = {
   "add.changeWorkspace": "Изменить рабочую область черновика",
   "scope.globalHint": "Показать заметки всех рабочих областей",
   "scope.workspaceHint": "Показать заметки текущей рабочей области",
+  "scope.removed": "Рабочая область удалена",
   "scope.loading": "Определяется текущая рабочая область",
   "scope.unassigned": "Без рабочей области",
   "add.destination": "Добавить в {workspace}",

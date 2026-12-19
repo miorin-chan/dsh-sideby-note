@@ -25,6 +25,7 @@ export const pt: Record<MessageKey, string> = {
   "add.changeWorkspace": "Alterar o espaço de trabalho do rascunho",
   "scope.globalHint": "Mostrar notas de todos os espaços de trabalho",
   "scope.workspaceHint": "Mostrar notas do espaço de trabalho atual",
+  "scope.removed": "Espaço de trabalho removido",
   "scope.loading": "Verificando o espaço de trabalho atual",
   "scope.unassigned": "Sem atribuição",
   "add.destination": "Adicionar a {workspace}",

@@ -25,6 +25,7 @@ export const ja: Record<MessageKey, string> = {
   "add.changeWorkspace": "下書きのワークスペースを変更",
   "scope.globalHint": "すべてのワークスペースのメモを表示",
   "scope.workspaceHint": "現在のワークスペースのメモを表示",
+  "scope.removed": "削除されたワークスペース",
   "scope.loading": "現在のワークスペースを確認中",
   "scope.unassigned": "未割り当て",
   "add.destination": "{workspace} に追加",

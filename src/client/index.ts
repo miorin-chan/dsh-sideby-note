@@ -65,13 +65,14 @@ const useNoSessions = () => undefined
 function isWorkspaceSnapshot(value: unknown): value is {
   items: unknown[]
   phase?: WorkspaceSnapshot['phase']
+  state?: WorkspaceSnapshot['state']
 } {
   return Boolean(value && typeof value === 'object' && 'items' in value && Array.isArray(value.items))
 }
 
 function parseWorkspaceCatalog(snapshot: unknown, hasWorkspaceHook: boolean): NoteWorkspace[] | null {
   if (!hasWorkspaceHook) return []
-  if (!isWorkspaceSnapshot(snapshot) || (snapshot.phase !== undefined && snapshot.phase !== 'ready')) return null
+  if (!isWorkspaceSnapshot(snapshot) || snapshot.state === 'error' || (snapshot.phase !== undefined && snapshot.phase !== 'ready')) return null
   return snapshot.items.flatMap((candidate: unknown): NoteWorkspace[] => {
     if (!candidate || typeof candidate !== 'object' || !('workspaceId' in candidate)
       || typeof candidate.workspaceId !== 'string' || !candidate.workspaceId) return []

@@ -25,6 +25,7 @@ export const de: Record<MessageKey, string> = {
   "add.changeWorkspace": "Arbeitsbereich des Entwurfs ändern",
   "scope.globalHint": "Notizen aus allen Arbeitsbereichen anzeigen",
   "scope.workspaceHint": "Notizen aus dem aktuellen Arbeitsbereich anzeigen",
+  "scope.removed": "Arbeitsbereich entfernt",
   "scope.loading": "Arbeitsbereich wird ermittelt",
   "scope.unassigned": "Nicht zugeordnet",
   "add.destination": "Zu {workspace} hinzufügen",

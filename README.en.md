@@ -49,6 +49,10 @@ or click the session name to return to the linked chat.
 Both actions append the note and attachments to the selected draft and archive the note without sending a message.
 In the floating window, use **Insert** at the start of the row for the current chat.
 
+In a blank chat, choose a workspace or leave the note unlinked. Links to archived, blank, or missing sessions
+show their status and are disabled. Notes from removed workspaces stay in **Global**. Unlink a note or choose
+**Rewind**, select a different workspace under **Add to…**, and save it again.
+
 Hovering a note shows the link step, **Rewind** (edit again) and **⋯ More** at the row's end.
 **Copy** and **Archive** (**Unarchive** on archived notes) live in the **⋯ More** menu.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, header button visibility, and panel size stay in the current browser.

@@ -25,6 +25,7 @@ export const es: Record<MessageKey, string> = {
   "add.changeWorkspace": "Cambiar el espacio de trabajo del borrador",
   "scope.globalHint": "Mostrar notas de todos los espacios de trabajo",
   "scope.workspaceHint": "Mostrar notas del espacio de trabajo actual",
+  "scope.removed": "Espacio de trabajo eliminado",
   "scope.loading": "Comprobando el espacio de trabajo actual",
   "scope.unassigned": "Sin asignar",
   "add.destination": "Añadir a {workspace}",

@@ -27,6 +27,7 @@ interface TodoRowProps {
   main: boolean
   retryArchive: boolean
   workspaceName?: string
+  removedWorkspaceId?: string
   isCurrentWorkspace: boolean
   onOpenWorkspace?: React.MouseEventHandler<HTMLButtonElement>
   sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string; unavailable?: string }
@@ -90,7 +91,7 @@ export function TodoRow(props: TodoRowProps) {
     : undefined
   const workspaceText = h('span', {
     className: 'dsh-an-workspaceName',
-    title: workspaceLabel ? undefined : workspaceName,
+    title: workspaceLabel ? undefined : [workspaceName, props.removedWorkspaceId].filter(Boolean).join(' · '),
   }, workspaceName)
   const moreLabel = say('item.more')
   const moreRef = React.useRef<HTMLButtonElement>(null)

@@ -302,9 +302,12 @@ export function MemoPopover(props: MemoPopoverProps) {
     : mode === 'workspace' && !showLinkedNote ? workspace?.workspaceId ?? null : null
   const getBindableSessionId = () => workspace?.workspaceId === sessionWorkspace?.workspaceId ? bindableSessionId(sessionId) : undefined
   const effectiveMode = workspaceFilter ? 'workspace' : 'global'
-  const nameOfWorkspace = (id: string) => id === UNASSIGNED_WORKSPACE
-    ? say('scope.unassigned')
-    : workspaceById(id)?.title || id
+  const nameOfWorkspace = (id: string) => {
+    if (id === UNASSIGNED_WORKSPACE) return say('scope.unassigned')
+    if (!catalogReady) return say('scope.loading')
+    const entry = workspaceById(id)
+    return entry ? entry.title || id : say('scope.removed')
+  }
   const report = typeof props.onToast === 'function' ? props.onToast : () => {}
   const { allItems, syncError, commit, moveNote } = useMemoStore(workspaceFilter)
   const workspaceItems = React.useMemo(() => workspace
@@ -659,6 +662,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       sessionLink,
       bindingAction,
       workspaceName: showWorkspace ? nameOfWorkspace(owner) : undefined,
+      removedWorkspaceId: catalogReady && owner !== UNASSIGNED_WORKSPACE && !workspaceById(owner) ? owner : undefined,
       isCurrentWorkspace: sessionWorkspace?.workspaceId === owner,
       onOpenWorkspace: canOpenWorkspace
         ? (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenWorkspace({

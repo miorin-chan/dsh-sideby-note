@@ -68,6 +68,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
   旧空白会话链接暂停使用。
 - Session links show when the list is loading or the session is missing.
 - 会话链接区分目录加载中和会话失效，确认可用前暂停跳转和写入。
+- Notes from removed workspaces remain visible in Global with a status label.
+- 工作区移除后，全局视图中的便笺标注「工作区已移除」，原会话链接可独立使用。
 
 ## 0.1.4 — 2026-12-15
 

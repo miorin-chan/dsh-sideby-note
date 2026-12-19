@@ -5,11 +5,12 @@ import { bootBundle } from './testkit/bundle.mts'
 const key = 'dsh.aside-note.workspaces'
 const note = { id: 'a', text: '便笺正文', linkedSessionId: 's', done: false, createdAt: 1, updatedAt: 1 }
 
-async function setup(t, { archived = false } = {}) {
+async function setup(t, { archived = false, removed = false } = {}) {
   const calls: string[] = []
   const workspaces = { phase: 'ready', items: [{ workspaceId: 'w', title: 'Demo', path: '/project', sessionIds: ['s'] }],
     archivedSessionIds: archived ? ['s'] : [] }
   const sessions = { phase: 'ready', byId: { s: { blank: false, displayTitle: 'Target' } } }
+  if (removed) workspaces.items = [{ workspaceId: 'other', title: '新归属', path: '/other', sessionIds: [] }]
   const props = { useWorkspaces: select => select(workspaces), useSessions: select => select(sessions) }
   t.after(async () => { await close(); await app.dispose() })
   const app = await bootBundle(t, {
@@ -94,6 +95,26 @@ test('任一目录加载时暂停跳转，加载完成后区分失效与恢复',
   await f.render()
   await f.click('.dsh-an-sessionJump')
   assert.deepEqual(f.calls, ['s'])
+})
+
+test('工作区移除后显示状态，原会话仍可打开，用户可退回并改记', async t => {
+  const f = await setup(t, { removed: true })
+  const name = f.stage.querySelector('.dsh-an-workspaceName')
+  assert.equal(name.textContent, '工作区已移除')
+  assert.match(name.title, / · w$/)
+  assert.equal(f.stage.querySelector('.dsh-an-workspaceJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-sessionJump'))
+  assert.deepEqual(f.stored().w.items, [note])
+  await f.click('.dsh-an-rewind')
+  assert.equal(f.stage.querySelector('.dsh-an-input').value, note.text)
+  assert.match(f.stage.querySelector('.dsh-an-draftPicker').textContent, /工作区已移除/)
+  await f.click('.dsh-an-draftPicker button')
+  await f.app.act(async () => f.app.document.querySelector('[role="menuitem"]').click())
+  await f.click('.dsh-an-addBtn')
+  assert.equal(f.stored().other.items[0].text, note.text)
+  assert.equal(f.stored().other.items[0].linkedSessionId, undefined)
+  assert.equal(f.stored().w?.items.length ?? 0, 0)
+  assert.deepEqual(f.calls, [])
 })
 
 test('导航后目标被归档，即使编辑器出现也不写入或归档便笺', async t => {

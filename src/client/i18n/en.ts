@@ -25,6 +25,7 @@ export const en: Record<MessageKey, string> = {
   "add.changeWorkspace": "Change draft workspace",
   "scope.globalHint": "Show notes from all workspaces",
   "scope.workspaceHint": "Show notes from the current workspace",
+  "scope.removed": "Workspace removed",
   "scope.loading": "Finding the current workspace",
   "scope.unassigned": "Unassigned",
   "add.destination": "Add to {workspace}",

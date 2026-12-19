@@ -25,6 +25,7 @@ export const fr: Record<MessageKey, string> = {
   "add.changeWorkspace": "Changer l’espace de travail du brouillon",
   "scope.globalHint": "Afficher les notes de tous les espaces de travail",
   "scope.workspaceHint": "Afficher les notes de l’espace de travail actuel",
+  "scope.removed": "Espace de travail supprimé",
   "scope.loading": "Recherche de l’espace de travail actuel",
   "scope.unassigned": "Non attribué",
   "add.destination": "Ajouter à {workspace}",
