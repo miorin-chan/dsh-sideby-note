@@ -21,20 +21,24 @@
 - 浏览器侧用 `slots`（`main` 与 `sidebar.panellist` / `sidebar.panellist.trailing` 提供左侧栏全局面板入口、
   展开态行尾待续数与主列全局视图、`plugins.bundle.config` 渲染插件详情页设置、
   `conversation.composer.dock` 捕获当前会话、`conversation.hero.options` 捕获空白新会话、
-  `conversation.session.header.utilities` 渲染可选的常规会话顶部入口、
-  `conversation.input.right` 提供可选的「发至边记部」按钮、`shell.overlay` 渲染可选空白新会话角落入口、
+  `conversation.session.header.utilities` 渲染可选的常规会话顶部入口、`shell.overlay` 渲染可选空白新会话角落入口、
   浮窗与全局 Toast）与 `locale`（注册字典、绑定 `t`，并订阅语言变化让已打开的面板与设置页就地换语言）。
   提供 `shortcuts` 服务时，浏览器侧同时注册面板切换命令，由 DSH 管理键位和用户偏好，
   按浏览器偏好在右上角（默认，同时显露顶部入口按钮）或 `main` 主内容区中央打开或收起浮窗。
   宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
   存储服务缺失时路由返回 503，客户端据此不切换。
-- 总结入口仅在会话空闲、输入框为空时检查是否有成功问答。
+- `/note` 与 `/note-summary` 是原生斜杠菜单的客户端动作。
+  DSH 处理光标位置、候选高亮和取消。
+  从菜单确认 `/note` 后，插件读取发起会话的草稿，只将指令以外的正文写入便笺。
+  保存成功后核对会话、草稿版本和内容，避免清除保存期间的新输入。
+  菜单关闭后，DSH 只把开头的斜杠交给命令解析，插件不拦截普通消息发送。
+- `/note-summary` 仅在会话空闲、输入框为空时检查是否有成功问答。
   宿主启动时只为总结注册 owner 专用的 Connection 路由。
   请求通过检查后，`host/summary.ts` 按需加载 `host/summary-tool.ts`，首次加载时创建提示词和工具参数。
   如果等待期间出现新回合、待处理消息或 Agent 更换，本次请求不再唤醒会话。
   DSH 在 `agent/pre-step` 前解析工具，因此在 `followup` 前将保存工具和两个监听一起挂到目标 Agent。
   `agent/pre-step` 核对进入回合的请求，`session/event` 在目标回合结束时立即撤销这组注册。
-  流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次点击只重试存储，不注册工具。
+  流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次执行 `/note-summary` 只重试存储，不注册工具。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
 - 顶部入口与浮窗位置受两个浏览器本地设置控制：`dsh.aside-note.hide-header-entry`（默认隐藏）
@@ -169,8 +173,8 @@ docs/assets/             # README 截图（preview-* 与 features/）
   上游的 `scopeMode`、`sendShortcut`、`forwardPrefix` 与 `forwarded` 表保留在宿主格式中，供换回上游时继续使用。
   边记部界面按自己的快捷键与归档规则运行。
 - 浏览器在宿主之外仍保留设备本地状态（`localStorage`）：面板宽高、分区展开、
-  顶部入口与会话输入框按钮显隐偏好（`dsh.aside-note.hide-header-entry` 与 `dsh.aside-note.hide-composer-entry`，
-  各自默认隐藏）、浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
+  顶部入口显隐偏好（`dsh.aside-note.hide-header-entry`，默认隐藏）、
+  浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
   未提交草稿（`dsh.aside-note.drafts`，单条全局记录；旧的按工作区/会话分键格式不再读取）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；

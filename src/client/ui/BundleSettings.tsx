@@ -11,13 +11,12 @@ export const PACKAGE_NAME = '@miorin/dsh-sideby-note'
 export interface BundleSettingsProps {
   view: 'summary' | 'page'
   headerPreference: EntryPreference
-  composerPreference: EntryPreference
   placementPreference: PopoverPlacementPreference
   say: (key: string) => string
   locale?: LocaleLike
 }
 
-function HideEntryRow({ preference, label, description, ...attributes }: {
+function HideHeaderRow({ preference, label, description }: {
   preference: EntryPreference
   label: string
   description: string
@@ -44,7 +43,7 @@ function HideEntryRow({ preference, label, description, ...attributes }: {
 
   return (
     <KnobRow
-      {...attributes}
+      data-dsh-sideby-note-hide-header=""
       icon={icon('IconEyeOffOutlineMedium') ? <Glyph name="IconEyeOffOutlineMedium" size={16} /> : undefined}
       title={label}
       onTitleClick={toggle}
@@ -56,7 +55,7 @@ function HideEntryRow({ preference, label, description, ...attributes }: {
 }
 
 export function BundleSettings({
-  view, headerPreference, composerPreference, placementPreference, say, locale,
+  view, headerPreference, placementPreference, say, locale,
 }: BundleSettingsProps) {
   const placement = React.useSyncExternalStore(
     placementPreference.subscribe,
@@ -147,17 +146,10 @@ export function BundleSettings({
       heading={say('knobs.heading')}
       data-dsh-sideby-note-knobs=""
     >
-      <HideEntryRow
-        data-dsh-sideby-note-hide-header=""
+      <HideHeaderRow
         preference={headerPreference}
         label={say('knobs.hideHeaderEntry')}
         description={say('knobs.hideHeaderEntryHint')}
-      />
-      <HideEntryRow
-        data-dsh-sideby-note-hide-composer=""
-        preference={composerPreference}
-        label={say('knobs.hideComposerEntry')}
-        description={say('knobs.hideComposerEntryHint')}
       />
       <KnobRow
         data-dsh-sideby-note-placement=""

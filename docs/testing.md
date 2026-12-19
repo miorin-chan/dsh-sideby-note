@@ -16,7 +16,8 @@ Node 在 `engines.node` 支持的版本上直接执行 `.mts` 测试源码。
 | `tests/forward.test.mts` | 验证递入的目标、原文与附件顺序、宿主拒收、回滚和交错操作 |
 | `tests/draft-uploads.test.mts` | 验证草稿上传限额、异步完成与取消、失败重试及引用恢复 |
 | `tests/host-store.test.mts` | 验证宿主存储格式、路由校验、迁移、原子合并、偏好与路径 |
-| `tests/host-bundle.test.mts` | 用假宿主端点驱动构建产物，验证切换、不可用和重连、存储详情及面板附件 |
+| `tests/host-bundle.test.mts` | 用假宿主端点驱动构建产物，验证存储切换、故障恢复、附件、斜杠菜单确认与取消、摘要重试 |
+| `tests/testkit/slash.mts` | 加载对应版本的 DSH 命令和输入触发器客户端产物，由原生控制器处理候选、Tab、回车和 Esc。用测试替身模拟会话和编辑器提交时序 |
 | `tests/summary.test.mts` | 验证总结工具按需加载、回合隔离、监听清理和失败后只重试保存 |
 | `tests/host-attachments.test.mts` | 验证宿主附件的鉴权、按内容去重、原件读写、有效引用与清理 |
 | `tests/linked-session-bundle.test.mts` | 验证面板绑定与解绑、退回后保留绑定、返回目标及只在目标会话填入 |

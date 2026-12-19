@@ -24,6 +24,7 @@ test('package declares the DSH bundle and web client halves', () => {
   for (const dependency of [
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-chat',
+    '@deepseek-ai/dsh-client-ui-commands',
     '@deepseek-ai/dsh-client-ui-conversation',
     '@deepseek-ai/dsh-client-ui-layout',
     '@deepseek-ai/dsh-client-ui-sidebar',
@@ -93,7 +94,7 @@ test('host and browser entries use the package identity', () => {
   assert.match(client, /ctx\.slots\.inject\('sidebar\.panellist\.trailing'/)
   assert.match(client, /ctx\.slots\.inject\('plugins\.bundle\.config'/)
   assert.match(client, /HIDE_HEADER_ENTRY_KEY/)
-  assert.match(client, /HIDE_COMPOSER_ENTRY_KEY/)
+  assert.doesNotMatch(client, /HIDE_COMPOSER_ENTRY_KEY|conversation\.input\.right/)
   assert.match(client, /HIDE_ENTRY_DEFAULT = true/)
   assert.match(client, /POPOVER_PLACEMENT_KEY/)
   assert.match(client, /POPOVER_PLACEMENT_DEFAULT = 'right'/)

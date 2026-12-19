@@ -1,6 +1,5 @@
 /** Panel geometry, list scope and section state. */
 import {
-  HIDE_COMPOSER_ENTRY_KEY,
   HIDE_ENTRY_DEFAULT,
   HIDE_HEADER_ENTRY_KEY,
   PANEL_DEFAULT_WIDTH,
@@ -152,12 +151,11 @@ export interface EntryPreference {
   attachStorage: () => () => void
 }
 
-/** Both entry buttons are opt-in, with independent browser preferences. */
-export function createEntryPreference(entry: 'header' | 'composer'): EntryPreference {
-  const key = entry === 'header' ? HIDE_HEADER_ENTRY_KEY : HIDE_COMPOSER_ENTRY_KEY
+/** The session header button is opt-in per browser. */
+export function createEntryPreference(): EntryPreference {
   const readHidden = () => {
     try {
-      const raw = storage()?.getItem(key)
+      const raw = storage()?.getItem(HIDE_HEADER_ENTRY_KEY)
       if (raw === 'false' || raw === 'true') return raw === 'true'
     } catch {
       /* fall through */
@@ -172,7 +170,7 @@ export function createEntryPreference(entry: 'header' | 'composer'): EntryPrefer
   const setHidden = (next: boolean) => {
     const normalized = Boolean(next)
     try {
-      storage()?.setItem(key, String(normalized))
+      storage()?.setItem(HIDE_HEADER_ENTRY_KEY, String(normalized))
     } catch {
       /* storage is best effort */
     }
@@ -182,7 +180,7 @@ export function createEntryPreference(entry: 'header' | 'composer'): EntryPrefer
   }
   const attachStorage = () => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== key && event.key !== null) return
+      if (event.key !== HIDE_HEADER_ENTRY_KEY && event.key !== null) return
       const next = readHidden()
       if (next === hidden) return
       hidden = next

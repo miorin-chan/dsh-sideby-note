@@ -718,52 +718,6 @@ test('录入框在目录加载中与无标题工作区始终只显示单句占�
   await app.dispose()
 })
 
-test('「发至边记部」默认隐藏，独立切换并跟随其他标签页的设置', async t => {
-  const { window, document, registered, React, ReactDOMClient, act } = await bootBundle(t)
-  const key = 'dsh.aside-note.hide-composer-entry'
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  const root = ReactDOMClient.createRoot(host)
-  const slot = name => registered.find(entry => entry.meta.name === name).component
-  const input = { phase: 'plain', draft: '保留草稿', attachmentIds: [], occurrences: [] }
-  await act(async () => {
-    root.render(React.createElement(React.Fragment, null,
-      React.createElement(slot('plugins.bundle.config'), { view: 'page' }),
-      React.createElement(slot('conversation.input.right'), {
-        sessionId: 'session-1',
-        useInput: select => select(input),
-      }),
-    ))
-  })
-  const row = host.querySelector('[data-dsh-sideby-note-hide-composer]')
-  const toggle = row.querySelector('[role="switch"]')
-  const button = () => host.querySelector('.dsh-an-sendDraft')
-  assert.equal(toggle.getAttribute('aria-label'), '隐藏「发至边记部」按钮')
-  assert.equal(toggle.getAttribute('aria-checked'), 'true')
-  assert.equal(button(), null)
-
-  await act(async () => row.querySelector('[data-knobs-toggle]').click())
-  assert.equal(toggle.getAttribute('aria-checked'), 'false')
-  assert.equal(window.localStorage.getItem(key), 'false')
-  assert.equal(button()?.getAttribute('aria-label'), '发至边记部')
-  await act(async () => toggle.click())
-  assert.equal(button(), null)
-  assert.equal(window.localStorage.getItem(key), 'true')
-
-  const sync = async value => act(async () => {
-    window.localStorage.setItem(key, value)
-    window.dispatchEvent(new window.StorageEvent('storage', { key, newValue: value }))
-  })
-  await sync('false')
-  assert.ok(button())
-  await sync('invalid')
-  assert.equal(button(), null)
-  assert.equal(toggle.getAttribute('aria-checked'), 'true')
-  assert.ok(document.querySelector('.dsh-an-headerBtn'))
-  assert.equal(input.draft, '保留草稿')
-  await act(async () => root.unmount())
-})
-
 test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持实时切换、同步显露入口按钮与非法值回落', async t => {
   let command
   const shortcuts = {
@@ -796,13 +750,14 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   })
   assert.equal(host.textContent, '')
 
-  // The header and placement settings are independent of the composer button.
+  assert.equal(app.registered.some(entry => entry.meta.name === 'conversation.input.right'), false)
   await app.act(async () => {
     settingsRoot.render(app.React.createElement(configEntry.component, { view: 'page' }))
   })
   const toggle = () => host.querySelector('[data-dsh-sideby-note-hide-header] [role="switch"]')
   const tabFor = value => host.querySelector(`[role="tab"][data-value="${value}"]`)
-  assert.ok(toggle(), 'settings page renders a switch')
+  assert.equal(host.querySelectorAll('[role="switch"]').length, 1, 'only the header has a visibility switch')
+  assert.ok(toggle(), 'settings page renders the header switch')
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
   assert.match(host.textContent, /隐藏顶部入口按钮/)
   assert.match(host.textContent, /浮窗显示位置/)
@@ -886,6 +841,20 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   await app.act(async () => { permanentBtn.click() })
   assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
   assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'permanent button remains after close')
+
+  const key = 'dsh.aside-note.hide-header-entry'
+  await app.act(async () => host.querySelector('[data-dsh-sideby-note-hide-header] [data-knobs-toggle]').click())
+  assert.equal(app.window.localStorage.getItem(key), 'true')
+  const sync = async value => app.act(async () => {
+    app.window.localStorage.setItem(key, value)
+    app.window.dispatchEvent(new app.window.StorageEvent('storage', { key, newValue: value }))
+  })
+  await sync('false')
+  assert.equal(toggle().getAttribute('aria-checked'), 'false')
+  assert.ok(app.document.querySelector('.dsh-an-headerBtn'))
+  await sync('invalid')
+  assert.equal(toggle().getAttribute('aria-checked'), 'true')
+  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
 
   await app.act(async () => { settingsRoot.unmount() })
   await app.dispose()

@@ -7,6 +7,7 @@
  * no writes anywhere).
  */
 import { menuPrimitives, pressRowButton } from './testkit/menu.mts'
+import { slashMenu } from './testkit/slash.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,6 +15,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
+import { Context, Service } from '@deepseek-ai/cordis'
+import { bootBundle } from './testkit/bundle.mts'
 import { createStore } from '../host/store.js'
 import { fakeCtx, fakeDomain } from './fake-store.mts'
 
@@ -41,7 +44,6 @@ async function setup(options = {}) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
   window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-  if (options.showComposerEntry) window.localStorage.setItem('dsh.aside-note.hide-composer-entry', 'false')
   if (options.legacyNote) {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({
       version: 1,
@@ -200,7 +202,11 @@ async function setup(options = {}) {
     register: () => {},
     getLocale: () => ({ id: 'zh' }),
   }
+  const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, locale, composerScopes) : undefined
   const ctx = {
+    inject: (deps, mount) => {
+      if (slash && deps.includes('commandUi')) mount({ commandUi: slash.commandUi })
+    },
     get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
     effect: fn => {
       const dispose = fn()
@@ -232,14 +238,12 @@ async function setup(options = {}) {
       const FrameOverlay = registered.find(entry => entry.meta.name === 'shell.overlay').component
       const utilitiesEntry = registered.find(entry => entry.meta.name === 'conversation.session.header.utilities')?.component
       const utilitiesHost = window.document.querySelector('._headerUtilities')
-      const composerEntry = registered.find(entry => entry.meta.name === 'conversation.input.right')
       const slotProps = { sessionId: 'session-1', ...props }
       reactRoot.render(React.createElement(React.Fragment, null,
         React.createElement(capture, slotProps),
         utilitiesEntry && utilitiesHost
           ? ReactDOM.createPortal(React.createElement(utilitiesEntry, slotProps), utilitiesHost)
           : null,
-        props.useInput && React.createElement(composerEntry.component, slotProps),
         React.createElement(FrameOverlay, { renderFactorySlot }),
       ))
     })
@@ -261,7 +265,7 @@ async function setup(options = {}) {
     return popover
   }
 
-  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, React }
+  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, React, slash }
 }
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
@@ -294,173 +298,190 @@ test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t 
   assert.equal(migratedRow.querySelector('[data-forwarded]'), null)
 })
 
-test('从主输入框移入文本草稿并保留未保存内容', async t => {
+test('Cordis 命令服务挂载、卸载和重载时两条边记部动作同步注册与清理', async t => {
+  const root = new Context()
+  const actions = new Map()
+  class Commands extends Service {
+    constructor(ctx: Context) { super(ctx, 'commandUi') }
+    register(action) {
+      return this.ctx.effect(() => {
+        assert.equal(actions.has(action.name), false)
+        actions.set(action.name, action)
+        return () => { actions.delete(action.name) }
+      })
+    }
+  }
+  const app = await bootBundle(t, { cordisRoot: root })
+  for (let i = 0; i < 2; i++) {
+    const service = root.plugin(Commands)
+    await service
+    assert.deepEqual([...actions.keys()], ['note', 'note-summary'])
+    assert.equal(actions.get('note').ui.kind, 'action')
+    assert.equal(actions.get('note-summary').ui.kind, 'action')
+    await service.dispose()
+    assert.equal(actions.size, 0)
+  }
+  await app.dispose()
+})
+
+async function commandSession(t, options = {}) {
+  const ctx = await setup({ ...options, commands: true })
+  const { act, React, slash, window } = ctx
+  const { state, edit, controller } = slash
+  const sessionId = 'session-1'
+  const { reactRoot } = await ctx.openPanel({
+    sessionId,
+    useWorkspaces: select => select({ phase: 'ready', items: [{ workspaceId: 'ws-1', title: '工作区', sessionIds: [sessionId] }] }),
+    useInput: select => React.useSyncExternalStore(state.subscribe, () => select(state.getSnapshot())),
+    useSession: select => select({ openState: 'open', pendingSubmissions: [], running: options.running }),
+    useConversation: select => select({ views: new Map([['chat', {
+      navigation: { items: () => options.blank ? [] : [{ turn: 1, prompt: '问题', response: '回答' }] },
+      timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
+    }]]) }),
+  })
+  t.after(async () => {
+    controller.dispose()
+    await act(async () => reactRoot.unmount())
+    window.close()
+  })
+  const type = async (draft, attachments = [], occurrences = []) => {
+    await act(async () => { edit(draft, attachments, occurrences) })
+  }
+  const choose = async (key, expected = 'note') => {
+    await act(async () => {
+      slash.pick(key, expected)
+      await new Promise(resolve => window.setTimeout(resolve, 0))
+    })
+  }
+  const notes = async () => (await ctx.store.snapshot()).data.workspaces['ws-1']?.items ?? []
+  const toast = () => window.document.querySelector('[data-test-toast]')?.textContent
+  return { ...ctx, type, choose, notes, toast, snapshot: state.getSnapshot }
+}
+
+test('末尾 /note 由 DSH 菜单确认，Tab、回车和点击均只保存正文，Esc 保留整段输入', async t => {
+  const { type, choose, snapshot, slash, notes, calls } = await commandSession(t)
+  await type('明天检查订单 /note')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note'])
+  await choose('escape')
+  assert.equal(slash.controller.menu.getSnapshot().open, false)
+  assert.equal(snapshot().draft, '明天检查订单 /note')
+  assert.deepEqual(await notes(), [])
+  await type('直接相连/note')
+  assert.equal(slash.controller.menu.getSnapshot().open, false)
+  await type('/note')
+  await choose('enter')
+  assert.deepEqual(await notes(), [])
+  for (const key of ['tab', 'enter', 'click']) {
+    await type(`检查 /api\n订单 ${key} /note`)
+    await choose(key)
+    assert.equal(snapshot().draft, '')
+  }
+  assert.deepEqual((await notes()).map(note => note.text), ['click', 'enter', 'tab'].map(key => `检查 /api\n订单 ${key}`))
+  assert.equal(calls.some(call => call.url.endsWith('/summary')), false)
+})
+
+test('/note 拒绝附件与超长文本，保存失败保留正文，重试和重复确认只写一条', async t => {
   let storeResponse
   let writes = 0
-  const ctx = await setup({ showComposerEntry: true, beforeStoreWrite: op => {
+  const { type, choose, snapshot, notes, toast, act } = await commandSession(t, { beforeStoreWrite: op => {
     if (op.op === 'list.patch') {
-      writes += 1
+      writes++
       return storeResponse
     }
   } })
-  const { window, act, store, React } = ctx
-  t.after(() => window.close())
-  const sessionId = 'session-1'
-  let snapshot = { draft: '', draftRev: 0, attachmentIds: [], occurrences: [], phase: 'plain' }
-  const listeners = new Set<() => void>()
-  const state = {
-    getSnapshot: () => snapshot,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-  }
-  const edit = (draft: string, attachmentIds: string[] = [], occurrences = []) => {
-    snapshot = { ...snapshot, draft, attachmentIds, occurrences, draftRev: snapshot.draftRev + 1 }
-    for (const listener of listeners) listener()
-  }
-  let persistedDraft: string | undefined
-  let returnedFocus = false
-  const input = { state, focus: () => { returnedFocus = true } }
-  ctx.composerScopes.set(sessionId, { get: name => name === 'conversation' ? { input: { for: () => input } } : undefined })
-  await ctx.openPanel({
-    sessionId,
-    useWorkspaces: select => select({ phase: 'ready', items: [{ workspaceId: 'ws-1', title: '工作区', sessionIds: [sessionId] }] }),
-    useInput: select => React.useSyncExternalStore(state.subscribe, () => select(snapshot)),
-    inputActions: {
-      setDraft: edit,
-      persistDraft: () => { persistedDraft = snapshot.draft },
-      submit: () => { assert.fail('saving a note must never submit the chat draft') },
-    },
-  })
-  const button = window.document.querySelector<HTMLButtonElement>('button[aria-label="发至边记部"]')!
-  const click = () => act(async () => button.click())
-  const notes = async () => (await store.snapshot()).data.workspaces['ws-1']?.items ?? []
-  const toast = () => window.document.querySelector('[data-test-toast]')?.textContent
-  assert.equal(button.disabled, true)
-  assert.equal(button.type, 'button')
-
   const limit = '稿'.repeat(280)
-  await act(async () => edit(`${limit}多`))
-  await click()
+  await type(`${limit}多 /note`)
+  await choose('enter')
   assert.match(toast(), /280/)
-  assert.equal(snapshot.draft, `${limit}多`)
-  await act(async () => edit('带附件的提示词', ['attachment-1']))
-  await click()
+  assert.equal(snapshot().draft, `${limit}多 `)
+  await type('带附件的提示词 /note', ['attachment-1'])
+  await choose('tab')
   assert.match(toast(), /附件/)
-  assert.deepEqual(snapshot.attachmentIds, ['attachment-1'])
+  assert.deepEqual(snapshot().attachmentIds, ['attachment-1'])
   assert.equal(writes, 0)
-
-  await act(async () => edit(limit))
+  await type(`${limit} /note`)
   storeResponse = json(400, { ok: false, code: 'STORE_FAILED' })
-  await click()
+  await choose('enter')
   assert.deepEqual(await notes(), [])
-  assert.equal(snapshot.draft, limit)
-  assert.match(toast(), /保存失败/)
-  assert.equal(persistedDraft, undefined)
-
+  assert.equal(snapshot().draft, `${limit} `)
+  assert.match(toast(), /保存失败.*\/note/)
   const accepted = Promise.withResolvers()
   storeResponse = accepted.promise
-  await act(async () => { button.focus(); button.click(); button.click() })
-  assert.equal(button.getAttribute('aria-busy'), 'true')
-  assert.equal(snapshot.draft, limit, 'wait for the durable write')
+  await type(`${snapshot().draft}/note`)
+  await choose('tab')
+  assert.equal(snapshot().draft, `${limit} `)
+  await type(`${snapshot().draft}/note`)
+  await choose('click')
   await act(async () => { accepted.resolve(undefined) })
   assert.deepEqual((await notes()).map(({ text, done, linkedSessionId }) => ({ text, done, linkedSessionId })),
-    [{ text: limit, done: false, linkedSessionId: sessionId }])
-  assert.equal(writes, 2, 'one failed write and one successful retry despite the double click')
-  assert.equal(snapshot.draft, '')
-  assert.equal(persistedDraft, '')
-  assert.equal(returnedFocus, true)
-  assert.equal(button.disabled, true)
-  assert.match(toast(), /已发至边记部/)
-
-  const changed = Promise.withResolvers()
-  storeResponse = changed.promise
-  await act(async () => edit('稍后继续'))
-  await click()
-  await act(async () => edit('刚编辑的新内容'))
-  await act(async () => { changed.resolve(undefined) })
-  assert.deepEqual((await notes()).map(note => note.text), ['稍后继续', limit])
-  assert.equal(snapshot.draft, '刚编辑的新内容')
+    [{ text: limit, done: false, linkedSessionId: 'session-1' }])
+  assert.equal(writes, 2)
   assert.match(toast(), /原草稿已保留/)
+})
 
-  storeResponse = undefined
+test('/note 保留保存期间的新内容、引用和原有首尾格式', async t => {
+  const changed = Promise.withResolvers()
+  const { type, choose, snapshot, notes, toast, act } = await commandSession(t, {
+    beforeStoreWrite: op => op.op === 'list.patch' ? changed.promise : undefined,
+  })
+  await type('稍后继续 /note')
+  await choose('enter')
+  await type('刚编辑的新内容')
+  await act(async () => { changed.resolve(undefined) })
+  assert.deepEqual((await notes()).map(note => note.text), ['稍后继续'])
+  assert.equal(snapshot().draft, '刚编辑的新内容')
+  assert.match(toast(), /原草稿已保留/)
   for (const [draft, occurrences] of [
-    ['核对 @"README.md"', [{ occurrenceId: 1 }]],
-    ['看这里 > 引文'],
-    ['  首行缩进\n'],
+    ['核对 @"README.md"', [{ occurrenceId: 1 }]], ['看这里 > 引文'], ['  首行缩进\n'], ['额外空格 '],
   ] as const) {
-    await act(async () => edit(draft, [], [...(occurrences ?? [])]))
-    await click()
+    await type(`${draft} /note`, [], [...(occurrences ?? [])])
+    await choose('tab')
     assert.equal((await notes())[0].text, draft.trim())
-    assert.equal(snapshot.draft, draft)
+    assert.equal(snapshot().draft, `${draft} `)
     assert.match(toast(), /原草稿已保留/)
   }
 })
 
-test('空输入沿用原按钮发起原会话总结，不消费正在编辑的草稿', async t => {
+test('/note-summary 只在空草稿发起原会话总结，失败重试不重复生成', async t => {
   const result = Promise.withResolvers()
-  const requests: { sessionId: string; retryOnly: boolean }[] = []
-  const ctx = await setup({ showComposerEntry: true, summarize: request => {
+  const requests = []
+  const { type, choose, snapshot, slash, act, toast } = await commandSession(t, { summarize: request => {
     requests.push(request)
     return requests.length === 1 ? result.promise : json(200, { outcome: 'saved' })
   } })
-  const { window, act, React } = ctx
-  t.after(() => window.close())
-  let snapshot = { phase: 'plain', draft: '', draftRev: 0, occurrences: [], attachmentIds: [], queue: [] }
-  const listeners = new Set<() => void>()
-  const state = { getSnapshot: () => snapshot, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) } }
-  const sessionId = 'session-1'
-  ctx.composerScopes.set(sessionId, { get: name => name === 'conversation' ? { input: { for: () => ({ state }) } } : undefined })
-  const edit = async draft => act(async () => {
-    snapshot = { ...snapshot, draft, draftRev: snapshot.draftRev + 1 }
-    listeners.forEach(listener => listener())
-  })
-  let historyChecks = 0
-  let running = false
-  const { reactRoot } = await ctx.openPanel({
-    sessionId,
-    useSession: select => select({ openState: 'open', pendingSubmissions: [], running }),
-    useConversation: select => select({ views: new Map([['chat', {
-      navigation: { items: () => { historyChecks++; return [{ turn: 1, prompt: '问题', response: '回答' }] } },
-      timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
-    }]]) }),
-    useInput: select => React.useSyncExternalStore(state.subscribe, () => select(snapshot)),
-    inputActions: {
-      setDraft: () => assert.fail('summarization must not change the draft'),
-      persistDraft: () => assert.fail('summarization must not persist the draft'),
-      submit: () => assert.fail('the browser must not submit the editor draft'),
-    },
-  })
-  const button = window.document.querySelector<HTMLButtonElement>('.dsh-an-sendDraft')!
-  assert.equal(button.getAttribute('aria-label'), '总结至边记部')
-  assert.ok(historyChecks > 0)
-  historyChecks = 0
-  await edit(' ')
-  assert.equal(button.getAttribute('aria-label'), '发至边记部')
-  assert.equal(button.disabled, true)
-  assert.equal(historyChecks, 0, 'editing a draft does not need conversation history')
-  running = true
-  await edit('')
-  assert.equal(historyChecks, 0, 'skip history checks during generation')
-  await edit(' ')
-  running = false
-  await edit('')
-  assert.equal(button.getAttribute('aria-label'), '总结至边记部')
-  await act(async () => { button.click(); button.click() })
-  assert.deepEqual(requests, [{ sessionId, retryOnly: false }])
-  await edit('顺手写的新草稿')
-  await act(async () => button.click())
+  await type('有正文 /note-summary')
+  assert.equal(slash.rows().some(row => row.name === 'note-summary'), false)
+  await type('/note-summary')
+  await choose('escape', 'note-summary')
+  assert.equal(snapshot().draft, '/note-summary')
+  assert.deepEqual(requests, [])
+  await type('')
+  await type('/note-summary')
+  await choose('enter', 'note-summary')
+  assert.deepEqual(requests, [{ sessionId: 'session-1', retryOnly: false }])
+  await type('顺手写的新草稿')
   await act(async () => result.resolve(json(200, { outcome: 'retry-save' })))
-  assert.equal(snapshot.draft, '顺手写的新草稿')
-  assert.equal(button.getAttribute('aria-label'), '发至边记部')
-  await edit('')
-  assert.equal(button.getAttribute('aria-label'), '重试保存总结')
-  await act(async () => button.click())
-  assert.deepEqual(requests, [{ sessionId, retryOnly: false }, { sessionId, retryOnly: true }])
-  assert.equal(button.getAttribute('aria-label'), '总结至边记部')
-  await act(async () => reactRoot.unmount())
+  assert.equal(snapshot().draft, '顺手写的新草稿')
+  assert.match(toast(), /note-summary/)
+  await type('/note-summary')
+  await choose('tab', 'note-summary')
+  assert.deepEqual(requests, [{ sessionId: 'session-1', retryOnly: false }, { sessionId: 'session-1', retryOnly: true }])
+  assert.match(toast(), /已发至边记部/)
 })
+
+for (const blocked of [{ running: true }, { blank: true }, { attachments: ['attachment-1'] }]) {
+  test(`/note-summary 在${blocked.running ? '生成中' : blocked.blank ? '没有问答' : '有附件'}时不执行，也不回落到普通发送`, async t => {
+    const { type, snapshot, slash, act, settle, toast, calls } = await commandSession(t, blocked)
+    await type('/note-s', blocked.attachments)
+    assert.equal(slash.rows().some(row => row.name === 'note-summary'), false)
+    await type('/note-summary', blocked.attachments)
+    await act(async () => { await slash.submitBare() })
+    await settle(5)
+    assert.match(toast(), /当前无法总结/)
+    assert.deepEqual(snapshot().attachmentIds, blocked.attachments ?? [])
+    assert.equal(calls.some(call => call.url.endsWith('/summary')), false)
+  })
+}
 
 test('连续切换范围时旧保存响应不覆盖最新选择', async t => {
   const globalWrite = Promise.withResolvers()

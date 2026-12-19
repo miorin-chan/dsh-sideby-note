@@ -2,7 +2,7 @@
  * Sideby Note browser half.
  *
  * The plugin entry: injects the stylesheet, binds the locale namespace and
- * seats the session capture, composer action and frame overlay alongside
+ * seats the session capture, slash actions and frame overlay alongside
  * the host-owned header entry.
  */
 import React from 'react'
@@ -27,7 +27,6 @@ import { attachmentCSS } from './ui/AttachmentList'
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
 import { bindWorkspace, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
-import type { ComposerInputForSession } from './domain/forward'
 import { bootStorage, retryStorage } from './storage/boot'
 import { disposeDraftUploads } from './storage/draftUploads'
 import {
@@ -44,7 +43,7 @@ import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type NoteJump } from './ui/MemoPopover'
-import { SendDraftToNotes, type ComposerNoteSlotProps } from './ui/SendDraftToNotes'
+import { hasExchange, registerNoteCommands } from './ui/noteCommands'
 import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
 
 const h = React.createElement
@@ -153,8 +152,7 @@ export function apply(ctx: Context): void {
   })
 
   const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
-  const hideHeaderPref = createEntryPreference('header')
-  const hideComposerPref = createEntryPreference('composer')
+  const hideHeaderPref = createEntryPreference()
   const popoverPlacementPref = createPopoverPlacementPreference()
   let panelSequence = 0
   let activePopover: {
@@ -188,7 +186,7 @@ export function apply(ctx: Context): void {
     }
   }
   let activeSessionId = ''
-  const getComposerInput: ComposerInputForSession = sessionId => {
+  const getComposerInput = (sessionId: string) => {
     if (sessionId !== activeSessionId) return undefined
     const sessions: ISessions | undefined = ctx.get('sessions')
     const scope = sessions?.scope(sessionId as Parameters<ISessions['scope']>[0])
@@ -202,6 +200,13 @@ export function apply(ctx: Context): void {
   }
 
   const toastSeat = createToastSeat(tr)
+  let summarySessionId: string | undefined
+  ctx.inject?.(['commandUi'], scope => {
+    registerNoteCommands(scope.commandUi, {
+      getComposerInput, canSummarize: id => id === summarySessionId,
+      say: tr, showToast: toastSeat.showText,
+    })
+  })
   let refreshHeaderEntry = () => {}
 
   // Storage switch outcomes are one-time notices; write failures are already
@@ -253,7 +258,6 @@ export function apply(ctx: Context): void {
 
   ctx.effect(() => {
     const detachHideStorage = hideHeaderPref.attachStorage()
-    const detachComposerStorage = hideComposerPref.attachStorage()
     const detachPlacementStorage = popoverPlacementPref.attachStorage()
     const unsubscribeHide = hideHeaderPref.subscribe(() => {
       if (hideHeaderPref.getSnapshot() && activePopover?.placement === 'center' && activePopover.anchorRef.current !== null) {
@@ -288,7 +292,6 @@ export function apply(ctx: Context): void {
       unsubscribePlacement()
       unsubscribeHide()
       detachPlacementStorage()
-      detachComposerStorage()
       detachHideStorage()
     }
   }, 'dsh-sideby-note: entry and placement preferences')
@@ -636,6 +639,15 @@ export function apply(ctx: Context): void {
     const snapshot: unknown = useWorkspaces(state => state)
     const summary = useSessions(state => state?.byId?.[sessionId as SessionIdOf])
     const sessionReady = summary?.blank === undefined ? !props.newSessionPage : !summary.blank
+    const idle = props.useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
+      && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
+    const empty = props.useInput?.(input => !input.attachmentIds.length && !input.occurrences.length && !input.queue?.length
+      && (input.draft === '' || /^\/\S*$/u.test(input.draft)))
+    const canSummarize = props.useConversation?.(conversation => idle && empty && hasExchange(conversation))
+    React.useLayoutEffect(() => {
+      summarySessionId = canSummarize ? sessionId : undefined
+      return () => { if (summarySessionId === sessionId) summarySessionId = undefined }
+    }, [sessionId, canSummarize])
     const catalog = React.useMemo(
       () => parseWorkspaceCatalog(snapshot, hasWorkspaceHook),
       [hasWorkspaceHook, snapshot],
@@ -723,27 +735,6 @@ export function apply(ctx: Context): void {
         locale: NS,
       },
       NewSessionCapture,
-    ),
-  )
-
-  function ComposerNoteEntry(props: ComposerNoteSlotProps) {
-    const hidden = React.useSyncExternalStore(
-      hideComposerPref.subscribe,
-      hideComposerPref.getSnapshot,
-      hideComposerPref.getSnapshot,
-    )
-    if (hidden) return null
-    return h(SendDraftToNotes, { ...props, getComposerInput, say: tr, showToast: toastSeat.showText })
-  }
-
-  ctx.slots.inject('conversation.input.right', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.input.right',
-        id: `${PANEL_ID}.send-draft`,
-        locale: NS,
-      },
-      ComposerNoteEntry,
     ),
   )
 
@@ -859,7 +850,6 @@ export function apply(ctx: Context): void {
     return h(BundleSettings, {
       view: props.view === 'page' ? 'page' : 'summary',
       headerPreference: hideHeaderPref,
-      composerPreference: hideComposerPref,
       placementPreference: popoverPlacementPref,
       say: tr,
       locale,

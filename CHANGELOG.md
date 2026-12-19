@@ -22,6 +22,12 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
+- The slash menu replaces the chat input button and its visibility setting.
+  Append a space and `/note` to a draft, then select it in the menu to save the text without sending it.
+  Run `/note-summary` in an empty input to summarize the conversation.
+- 会话输入框的按钮和显隐设置已移除。
+  写完草稿后追加空格和 `/note`，在斜杠菜单中选中即可保存正文，不发送消息。
+  在空白输入框单独执行 `/note-summary` 可总结当前会话。
 - The note composer draft is now one global record shared across workspaces and sessions;
   old per-workspace drafts are no longer read.
 - 边记部录入区草稿改为单条全局记录，所有工作区和会话共用；旧版按工作区保存的草稿不再读取。
