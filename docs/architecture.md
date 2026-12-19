@@ -56,7 +56,8 @@
 `shell.overlay` 用 portal 将面板渲染到 `body`，
 面板通过 `renderFactorySlot('conversation.images.content', …)` 把授权读取的原图预览 URL 交给宿主。
 `AttachmentRail`、`FileCard` 和缩略图回退样式固定版本静态复用。
-音视频预览和下载使用便笺的原件接口。
+媒体预览和填入会话共用便笺的原件接口。
+图片缩略图和大图的右键菜单由宿主提供。
 
 便笺上传用原有字节端点，文件卡独立显示传输进度与失败。
 宿主确认原件后，草稿立即保存对应引用，保持文件选择顺序。

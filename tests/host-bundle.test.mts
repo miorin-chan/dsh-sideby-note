@@ -824,7 +824,12 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await act(async () => transferFiles(window, panel().querySelector('form'), 'drop', [new window.File(['video'], '录屏.mp4', { type: 'video/mp4' })]))
   await act(async () => select('数据.csv', 'text/csv'))
   const draftRail = () => panel().querySelector('form [role="group"][aria-label="附件"]')
-  const draftNames = () => [...(draftRail()?.querySelectorAll('a[download]') ?? [])].map(node => node.download)
+  const attachmentNames = container => {
+    assert.equal(container.querySelector('[download], [aria-label^="下载 "]'), null)
+    return [...container.querySelectorAll('.dsh-an-imageItem img, .dsh-an-fileCardName')]
+      .map(node => node.alt ?? node.textContent)
+  }
+  const draftNames = () => draftRail() ? attachmentNames(draftRail()) : []
   assert.deepEqual(draftNames(), ['截图.png', '语音.wav', '录屏.mp4', '数据.csv'])
   const thumbnail = draftRail().querySelector('[aria-label="预览 截图.png"]')
   const image = thumbnail.querySelector('img')
@@ -872,7 +877,8 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await act(async () => { draftRail().querySelector('img').dispatchEvent(new window.Event('error')) })
   assert.equal(draftRail().querySelector('button[aria-label="预览 截图.png"]'), null)
   assert.ok(draftRail().querySelector('[data-file-type-path="截图.png"]'))
-  assert.match(draftRail().textContent, /无法预览，可下载原文件/)
+  assert.equal(draftRail().querySelector('[role="status"]').textContent, '无法预览')
+  assert.deepEqual(draftNames(), ['截图.png', '语音.wav', '录屏.mp4', '数据.csv'])
   await act(async () => { panel().querySelector('[aria-label="移除 数据.csv"]').click() })
   await act(async () => { panel().querySelector('.dsh-an-addBtn').click() })
   assert.deepEqual(draftNames(), [])
@@ -881,7 +887,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   assert.equal(note.text, '')
   assert.deepEqual(note.attachments.map(attachment => attachment.name), ['截图.png', '语音.wav', '录屏.mp4'])
   const checkSavedImage = async row => {
-    assert.deepEqual([...row.querySelectorAll('a[download]')].map(link => link.download), ['截图.png', '语音.wav', '录屏.mp4'])
+    assert.deepEqual(attachmentNames(row), ['截图.png', '语音.wav', '录屏.mp4'])
     assert.equal(row.querySelector('[aria-label="移除 截图.png"]'), null)
     const thumb = row.querySelector('button[aria-label="预览 截图.png"]')
     assert.equal(thumb.hasAttribute('data-test-native-gallery'), true)
@@ -912,8 +918,8 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await act(async () => { previews[1].click() })
   assert.equal(row.querySelector('.dsh-an-attachmentPreview'), null)
   assert.deepEqual(ctx.previewUrls.slice(-3), ['image/png', 'audio/wav', 'video/mp4'])
-  const download = row.querySelector('[download="截图.png"]')
-  assert.equal(new window.URL(download.href).searchParams.get('id'), note.attachments[0].id)
+  const reads = ctx.calls.filter(call => call.url.startsWith('/dsh-sideby-note/attachments?'))
+  assert.deepEqual(reads.slice(-3).map(call => call.url), note.attachments.map(({ id }) => `/dsh-sideby-note/attachments?id=${id}`))
   await act(async () => { row.querySelector('[aria-label="填入"]').click() })
   assert.deepEqual(composer.files.map(file => file.name), ['截图.png', '语音.wav', '录屏.mp4'])
   assert.equal(composer.draft, '')
@@ -1102,7 +1108,8 @@ test('拒绝无效附件并保留上传失败前的草稿', async t => {
   assert.equal(uploads().length, 3)
   assert.equal(requests[2].file, requests[0].file)
   await act(async () => requests[2].finish())
-  assert.deepEqual([...reopened.querySelectorAll('[download]')].map(link => link.download), ['读不到.txt'])
+  assert.deepEqual([...reopened.querySelectorAll('.dsh-an-fileCard[data-state="ready"]')].map(card => card.getAttribute('aria-label')), ['读不到.txt'])
+  assert.equal(reopened.querySelector('[download]'), null)
   assert.equal(reopened.querySelector('.dsh-an-addBtn').disabled, false)
 })
 

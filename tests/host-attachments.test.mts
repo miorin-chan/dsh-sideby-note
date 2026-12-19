@@ -63,9 +63,8 @@ async function fixture(t, backend = 'json') {
   })
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${server.address().port}`
-  function get(id, name, headers = { cookie: 'session=fixture' }) {
+  function get(id, headers = { cookie: 'session=fixture' }) {
     const query = new URLSearchParams({ id })
-    if (name !== undefined) query.set('name', name)
     return fetch(`${origin}${endpoint}?${query}`, { headers })
   }
   function post(body, options = {}) {
@@ -128,16 +127,12 @@ test('宿主附件并发上传和重试按内容去重', async t => {
   assert.deepEqual(await readFile(join(directory, id)), bytes)
   assert.equal((await fetch(`${origin}${endpoint}/other`)).status, 404)
 
-  const download = await get(id, "../你好 '(()).pdf\r\n")
-  assert.equal(download.status, 200)
-  assert.equal(download.headers.get('content-type'), mime)
-  assert.equal(download.headers.get('x-content-type-options'), 'nosniff')
-  assert.equal(download.headers.get('content-disposition'),
-    `attachment; filename="attachment"; filename*=UTF-8''.._%E4%BD%A0%E5%A5%BD%20%27%28%28%29%29.pdf__`)
-  assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes)
-  const noName = await get(id)
-  assert.equal(noName.headers.get('content-disposition'), 'attachment')
-  await noName.arrayBuffer()
+  const original = await get(id)
+  assert.equal(original.status, 200)
+  assert.equal(original.headers.get('content-type'), mime)
+  assert.equal(original.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal(original.headers.get('content-disposition'), 'attachment')
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), bytes)
 })
 
 test('宿主拒绝未授权请求和无效附件', async t => {
@@ -150,7 +145,7 @@ test('宿主拒绝未授权请求和无效附件', async t => {
   await expectJson(await post(Buffer.alloc(0)), 400, 'ATTACHMENT_EMPTY')
   await expectJson(await get('../aside_note.json'), 400, 'ATTACHMENT_BAD_ID')
   await expectJson(await get(id.toUpperCase()), 400, 'ATTACHMENT_BAD_ID')
-  await expectJson(await get(id, undefined, {}), 401, 'ATTACHMENT_FORBIDDEN')
+  await expectJson(await get(id, {}), 401, 'ATTACHMENT_FORBIDDEN')
   await assert.rejects(stat(directory), { code: 'ENOENT' })
   const unsupported = await fetch(`${origin}${endpoint}`, { method: 'PUT', headers: { cookie: 'session=fixture' } })
   assert.equal(unsupported.headers.get('allow'), 'GET, POST')

@@ -90,14 +90,10 @@ function attachmentFromResponse(file: File, result: unknown): NoteAttachment {
   return attachment
 }
 
-export function attachmentUrl(attachment: NoteAttachment): string {
-  const query = new URLSearchParams({ id: attachment.id, name: attachment.name })
-  return `${ATTACHMENT_PATH}?${query}`
-}
-
 export async function readAttachment(attachment: NoteAttachment, signal: AbortSignal): Promise<Blob> {
-  const response = await fetch(attachmentUrl(attachment), { signal })
-  if (!response.ok) throw new Error('Attachment download failed')
+  const query = new URLSearchParams({ id: attachment.id })
+  const response = await fetch(`${ATTACHMENT_PATH}?${query}`, { signal })
+  if (!response.ok) throw new Error('Attachment read failed')
   const blob = await response.blob()
   if (blob.size !== attachment.size) throw new Error('Attachment size mismatch')
   return blob.slice(0, blob.size, attachment.type)

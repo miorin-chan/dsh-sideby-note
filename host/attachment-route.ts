@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
-import { ATTACHMENT_ID, MAX_ATTACHMENT_NAME, MAX_ATTACHMENT_BYTES } from './attachment-metadata.js'
+import { ATTACHMENT_ID, MAX_ATTACHMENT_BYTES } from './attachment-metadata.js'
 import { requestRejection, sendJson } from './http.js'
 import { resolveStoreFile } from './store-route.js'
 
@@ -122,15 +122,7 @@ async function upload(request: IncomingMessage, directory: string): Promise<stri
   }
 }
 
-function disposition(name: string | null): string {
-  const filename = name?.replace(/[\\/\p{Cc}]/gu, '_').trim().slice(0, MAX_ATTACHMENT_NAME)
-  if (!filename || filename === '.' || filename === '..') return 'attachment'
-  const encoded = encodeURIComponent(filename.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'))
-    .replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
-  return `attachment; filename="attachment"; filename*=UTF-8''${encoded}`
-}
-
-async function download(request: IncomingMessage, response: ServerResponse, directory: string): Promise<void> {
+async function serveAttachment(request: IncomingMessage, response: ServerResponse, directory: string): Promise<void> {
   const query = new URL(request.url ?? '', 'http://localhost').searchParams
   const id = query.get('id')
   if (!id || !ATTACHMENT_ID.test(id) || query.getAll('id').length !== 1) {
@@ -147,7 +139,7 @@ async function download(request: IncomingMessage, response: ServerResponse, dire
         'content-type': OCTET_STREAM,
         'content-length': stat.size,
         'x-content-type-options': 'nosniff',
-        'content-disposition': disposition(query.get('name')),
+        'content-disposition': 'attachment',
       })
       await pipeline(handle.createReadStream(), response)
     } finally {
@@ -182,7 +174,7 @@ export function registerAttachmentRoute(server: Pick<WebServer, 'register'>, ctx
         }
         const directory = join(dirname(path), SIDECAR)
         if (request.method === 'GET') {
-          await download(request, response, directory)
+          await serveAttachment(request, response, directory)
         } else {
           const id = await upload(request, directory)
           sendJson(response, 200, { ok: true, id })

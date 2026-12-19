@@ -12,7 +12,7 @@ import {
   fileExtension,
   fileSizeText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { attachmentUrl, previewKind, readAttachment, type NoteAttachment } from '../domain/attachments'
+import { previewKind, readAttachment, type NoteAttachment } from '../domain/attachments'
 import { Glyph, icon, withTooltip } from './primitives'
 
 export const attachmentCSS = `
@@ -23,7 +23,7 @@ export const attachmentCSS = `
 .dsh-an-railScroll{position:absolute;top:50%;transform:translateY(-50%);z-index:2;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--an-radius-pill);background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);cursor:pointer;transition:var(--an-transition)}
 .dsh-an-railScrollLeft{left:2px}
 .dsh-an-railScrollRight{right:2px}
-.dsh-an-fileCard{position:relative;display:flex;align-items:center;gap:var(--an-space-2);box-sizing:border-box;min-width:0;max-width:100%;width:min(240px,100cqi);padding:6px var(--an-space-2);padding-inline-end:var(--an-space-6);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:hidden;vertical-align:top}
+.dsh-an-fileCard{position:relative;display:flex;align-items:center;gap:var(--an-space-2);box-sizing:border-box;min-width:0;max-width:100%;width:min(240px,100cqi);padding:6px var(--an-space-2);padding-inline-end:var(--an-card-end);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:hidden;vertical-align:top}
 .dsh-an-fileCard[data-state='error']{border-color:var(--dsw-alias-state-error-primary)}
 .dsh-an-fileCardIcon{display:grid;place-items:center;flex:none;width:24px;height:24px}
 .dsh-an-fileCardBody{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
@@ -37,12 +37,11 @@ export const attachmentCSS = `
 .dsh-an-imageThumb{display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer}
 .dsh-an-imageThumb img{display:block;width:100%;height:100%;object-fit:cover}
 .dsh-an-imageRemove{position:absolute;top:2px;inset-inline-end:2px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);opacity:.85}
-.dsh-an-imageDownload.dsh-an-imageRemove{inset:auto 2px 2px auto;opacity:1;text-decoration:none}
 .dsh-an-imageLoading{display:grid;place-items:center;cursor:default}
 .dsh-an-railItem:has(>.dsh-an-imageFallback,>[data-upload-blocked]){height:auto}
 .dsh-an-imageFallback{width:min(240px,100cqi)}
 .dsh-an-attachment[data-remove-disabled] .dsh-an-fileCardRemove{display:none}
-.dsh-an-attachment[data-previewable] > .dsh-an-fileCard{padding-inline-end:calc(var(--an-space-6) + var(--an-space-4))}
+.dsh-an-attachment[data-previewable] > .dsh-an-fileCard{padding-inline-end:calc(var(--an-card-end) + var(--an-space-4))}
 @media (hover:hover){
   .dsh-an-railScroll:hover,.dsh-an-fileCardRetry:hover{background:var(--an-hover)}
   .dsh-an-attachment:hover .dsh-an-fileCardRemove,.dsh-an-imageItem:hover .dsh-an-imageRemove{opacity:1}
@@ -243,7 +242,6 @@ function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemov
     return () => observer.disconnect()
   }, [visible])
   const previewLabel = say('attachment.preview', { name })
-  const download = say('attachment.download', { name })
 
   if (failed) return (
     <div className="dsh-an-imageFallback">
@@ -273,10 +271,6 @@ function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemov
           <IconCloseFillRegular size={12} />
         </button>
       )}
-      {withTooltip(download, <a className="dsh-an-imageRemove dsh-an-imageDownload" aria-label={download}
-        href={attachmentUrl(attachment)} download={name}>
-        {icon('IconDownloadOutlineRegular') ? <Glyph name="IconDownloadOutlineRegular" size={12} /> : <span aria-hidden="true">↓</span>}
-      </a>)}
       {open && url && <ImageLightbox src={url} alt={name} labels={{ dialog: previewLabel, close: say('attachment.closePreview') }}
         onClose={() => {
           setOpen(false)
@@ -301,7 +295,6 @@ export function AttachmentList({ attachments, attachmentItems, say, renderFactor
   const renderCard = ({ attachment, id, index }: ReadyAttachment, previewUnavailable = false) => {
     const { name, size, type } = attachment
     const open = id === openKey
-    const download = say('attachment.download', { name })
     const previewLabel = say('attachment.preview', { name })
     const canPreview = !previewUnavailable && previewKind(type) !== null
     return (
@@ -319,9 +312,6 @@ export function AttachmentList({ attachments, attachmentItems, say, renderFactor
           onClick={() => setOpenKey(open ? undefined : id)}>
           <span aria-hidden="true"><Glyph name="IconChevronRightOutlineRegular" size={12} /></span>
         </button>)}
-        {withTooltip(download, <a className="dsh-an-iconBtn dsh-an-attachmentAction" href={attachmentUrl(attachment)}
-          download={name} aria-label={download}>{icon('IconDownloadOutlineRegular')
-            ? <Glyph name="IconDownloadOutlineRegular" size={14} /> : <span aria-hidden="true">↓</span>}</a>)}
       </div>
     )
   }
