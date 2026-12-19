@@ -92,6 +92,11 @@ export function apply(ctx: Context): void {
   const locale: LocaleLike | undefined = ctx.get('locale')
   const getImageMenus = registerImageMenu(ctx)
   let workspaceCatalog: NoteWorkspace[] | null = null
+  let workspaceState: WorkspaceSnapshot | null = null
+  const readWorkspaces = () => ctx.get('workspaces')?.list?.getSnapshot() ?? workspaceState
+  const sessionIssue = (id: string) => {
+    if (readWorkspaces()?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
+  }
 
   // One document-level sheet covers both the panel and the composer dock;
   // the dock mounts outside the panel tree, so a panel-local <style> would
@@ -332,25 +337,29 @@ export function apply(ctx: Context): void {
     }).catch((error: unknown) => { console.warn('workspace jump failed:', error) })
   }
 
-  const openNoteSession = (sessionId: string, note: NoteJump) => {
-    const panel = activePopover
-    if (!panel || sessionId === activeSessionId) return
+  const navigateSession = (sessionId: string, note?: NoteJump) => {
     const navigation: UiWorkspace | undefined = ctx.get('uiWorkspace')
     const sessions: ISessions | undefined = ctx.get('sessions')
     const id = sessionId as Parameters<ISessions['scope']>[0]
     const catalog = sessions?.list?.getSnapshot()
-    if (typeof navigation?.openSession !== 'function' || (catalog?.phase === 'ready' && !Object.hasOwn(catalog.byId, id))) {
+    if (sessionIssue(id) || typeof navigation?.openSession !== 'function' || (catalog?.phase === 'ready' && !Object.hasOwn(catalog.byId, id))) {
       toastSeat.show('sessionUnavailable')
       return
     }
-    const pending = { sessionId, note }
-    panel.navigation = pending
+    const panel = activePopover
+    const pending = note && { sessionId, note }
+    if (panel && pending) panel.navigation = pending
     try {
       navigation.openSession(id)
+      return id
     } catch {
-      if (panel.navigation === pending) delete panel.navigation
+      if (panel && panel.navigation === pending) delete panel.navigation
       toastSeat.show('sessionUnavailable')
     }
+  }
+
+  const openNoteSession = (sessionId: string, note: NoteJump) => {
+    if (activePopover && sessionId !== activeSessionId) navigateSession(sessionId, note)
   }
 
   const navigateFromMain = async (target: InsertTarget): Promise<string | undefined> => {
@@ -367,19 +376,7 @@ export function apply(ctx: Context): void {
         return
       }
     }
-    const sessions: ISessions | undefined = ctx.get('sessions')
-    const id = target.sessionId as Parameters<ISessions['scope']>[0]
-    const catalog = sessions?.list?.getSnapshot()
-    if (typeof navigation?.openSession !== 'function' || (catalog?.phase === 'ready' && !Object.hasOwn(catalog.byId, id))) {
-      toastSeat.show('sessionUnavailable')
-      return
-    }
-    try {
-      navigation.openSession(id)
-      return id
-    } catch {
-      toastSeat.show('sessionUnavailable')
-    }
+    return navigateSession(target.sessionId)
   }
 
   // The last active id can still refer to a hidden conversation while main is open.
@@ -559,6 +556,7 @@ export function apply(ctx: Context): void {
         onClose: closeMemoPopover,
         onOpenWorkspace: getWorkspaceNavigation() ? openNoteWorkspace : undefined,
         onOpenSession: openNoteSession,
+        sessionIssue,
         getActiveSessionId: () => activeSessionId,
         sessionTitle: id => Object.hasOwn(sessions?.byId ?? {}, id)
           ? sessions?.byId[id as Parameters<ISessions['scope']>[0]]?.displayTitle
@@ -707,18 +705,19 @@ export function apply(ctx: Context): void {
     const hasWorkspaceHook = typeof props.useWorkspaces === 'function'
     const useWorkspaces = hasWorkspaceHook ? props.useWorkspaces : useNoWorkspace
     const useSessions = typeof props.useSessions === 'function' ? props.useSessions : useNoSessions
-    const snapshot: unknown = useWorkspaces(state => state)
+    const snapshot = useWorkspaces(state => state)
     const summary = useSessions(state => state?.byId?.[sessionId as SessionIdOf])
-    const sessionReady = summary?.blank === undefined ? !props.newSessionPage : !summary.blank
+    const sessionReady = !snapshot?.archivedSessionIds?.includes(sessionId as SessionIdOf)
+      && (summary?.blank === undefined ? !props.newSessionPage : !summary.blank)
     const idle = props.useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
       && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
     const empty = props.useInput?.(input => !input.attachmentIds.length && !input.occurrences.length && !input.queue?.length
       && (input.draft === '' || /^\/\S*$/u.test(input.draft)))
     const canSummarize = props.useConversation?.(conversation => idle && empty && hasExchange(conversation))
     React.useLayoutEffect(() => {
-      summarySessionId = canSummarize ? sessionId : undefined
+      summarySessionId = canSummarize && sessionReady ? sessionId : undefined
       return () => { if (summarySessionId === sessionId) summarySessionId = undefined }
-    }, [sessionId, canSummarize])
+    }, [sessionId, canSummarize, sessionReady])
     const catalog = React.useMemo(
       () => parseWorkspaceCatalog(snapshot, hasWorkspaceHook),
       [hasWorkspaceHook, snapshot],
@@ -741,6 +740,7 @@ export function apply(ctx: Context): void {
       const workspace = listedWorkspace ?? (followedJump ? navigation.workspace ?? null : null)
       const sessionChanged = activeSessionId !== sessionId
       const workspaceChanged = workspaceForSession(activeSessionId)?.workspaceId !== workspace?.workspaceId
+      workspaceState = snapshot
       workspaceCatalog = catalog
       bindWorkspace(sessionId, workspace, sessionReady, catalog)
       activeSessionId = sessionId
@@ -760,7 +760,7 @@ export function apply(ctx: Context): void {
       if (catalog) void migrateWorkspaceNotes(catalog)
       notifyTodoChange()
       refreshHeaderEntry()
-    }, [sessionId, listedWorkspace, sessionReady, catalog])
+    }, [sessionId, listedWorkspace, sessionReady, catalog, snapshot])
     return null
   }
 
@@ -850,7 +850,7 @@ export function apply(ctx: Context): void {
     const hasWorkspaceHook = typeof props.useWorkspaces === 'function'
     const useWorkspaces = hasWorkspaceHook ? props.useWorkspaces : useNoWorkspace
     const useSessions = typeof props.useSessions === 'function' ? props.useSessions : useNoSessions
-    const workspaceSnapshot: unknown = useWorkspaces(state => state)
+    const workspaceSnapshot = useWorkspaces(state => state)
     const sessionCatalog = useSessions(state => state) ?? readSessionList()
     const catalog = React.useMemo(
       () => parseWorkspaceCatalog(workspaceSnapshot, hasWorkspaceHook),
@@ -867,11 +867,12 @@ export function apply(ctx: Context): void {
     }, [])
     React.useEffect(() => {
       if (!hasWorkspaceHook) return
+      workspaceState = workspaceSnapshot
       workspaceCatalog = catalog
       syncWorkspaceCatalog(catalog)
       if (catalog) void migrateWorkspaceNotes(catalog)
       notifyTodoChange()
-    }, [hasWorkspaceHook, catalog])
+    }, [hasWorkspaceHook, catalog, workspaceSnapshot])
     return h(ImageMenuContext.Provider, { value: getImageMenus }, h(MemoPopover, {
       sessionId: '',
       surface: 'main',
@@ -886,6 +887,7 @@ export function apply(ctx: Context): void {
       focusComposerOnMount: false,
       onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateFromMain(note) } : undefined,
       onOpenSession: sessionId => { void navigateFromMain({ sessionId }) },
+      sessionIssue,
       openInsertTarget,
       getActiveSessionId: visibleSession,
       sessionTitle: id => Object.hasOwn(sessionCatalog?.byId ?? {}, id)

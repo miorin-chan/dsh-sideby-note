@@ -84,6 +84,7 @@ export const ru: Record<MessageKey, string> = {
   "binding.toWorkspaceOnly": "Оставить только рабочую область",
   "binding.toNone": "Снять привязку",
   "session.linked": "Привязанный сеанс",
+  "session.archived": "Сеанс в архиве",
   "session.current": "Текущий сеанс",
   "session.open": "Открыть привязанный сеанс",
   "toast.sessionUnavailable": "Привязанный сеанс недоступен.",

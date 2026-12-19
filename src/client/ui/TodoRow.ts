@@ -29,7 +29,7 @@ interface TodoRowProps {
   workspaceName?: string
   isCurrentWorkspace: boolean
   onOpenWorkspace?: React.MouseEventHandler<HTMLButtonElement>
-  sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string }
+  sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string; unavailable?: string }
   bindingAction?: {
     actionLevel: BindingLevel
     label: string
@@ -60,7 +60,7 @@ export function TodoRow(props: TodoRowProps) {
   const insertLabel = say(retryArchive ? 'item.retryArchive' : 'item.insert')
   const linkedElsewhere = Boolean(!retryArchive && sessionLink && !sessionLink.current)
   const insertDisabled = insertPending || linkedElsewhere
-  const insertHint = linkedElsewhere ? say('toast.sessionMismatch') : undefined
+  const insertHint = linkedElsewhere ? sessionLink?.unavailable ?? say('toast.sessionMismatch') : undefined
   const insertDescription = [insertHint, onReorderKey && say('item.reorder')].filter(Boolean).join(' ') || undefined
   const writeLinks = main && !archived && !retryArchive
   const reorder = onReorderKey && {
@@ -83,7 +83,8 @@ export function TodoRow(props: TodoRowProps) {
   const openSessionLabel = sessionLink?.onOpen && !sessionLink.current ? say(writeLinks ? 'item.writeSession' : 'session.open') : undefined
   const sessionTitle = sessionLink?.title
   const openSessionHint = openSessionLabel && sessionTitle ? `${openSessionLabel} — ${sessionTitle}` : openSessionLabel
-  const sessionText = sessionLink?.current ? say('session.current') : sessionTitle || (!writeLinks && openSessionLabel) || say('session.linked')
+  const sessionText = sessionLink?.unavailable ? [sessionLink.unavailable, sessionTitle].filter(Boolean).join(' · ')
+    : sessionLink?.current ? say('session.current') : sessionTitle || (!writeLinks && openSessionLabel) || say('session.linked')
   const sessionGlyph = () => h(BindingGlyph, { size: 14, level: 'session' })
   const workspaceLabel = onOpenWorkspace
     ? say(writeLinks ? 'item.writeWorkspace' : isCurrentWorkspace ? 'item.currentWorkspace' : 'item.openWorkspace', { workspace: workspaceName })
@@ -173,7 +174,7 @@ export function TodoRow(props: TodoRowProps) {
         ...targetProps('session', sessionLink.onOpen),
       }, sessionGlyph(), h('span', { className: 'dsh-an-contextName' }, sessionText),
       writeLinks ? writeGlyph('session') : h('span', { className: 'dsh-an-sessionGlyph', 'aria-hidden': true }, '↗')))
-        : h('span', { className: 'dsh-an-sessionLabel', title: sessionTitle },
+        : h('span', { className: 'dsh-an-sessionLabel', title: sessionLink.unavailable ? sessionText : sessionTitle },
             sessionGlyph(), h('span', { className: 'dsh-an-contextName' }, sessionText))),
     ),
     h(

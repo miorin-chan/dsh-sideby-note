@@ -84,6 +84,7 @@ export const pt: Record<MessageKey, string> = {
   "binding.toWorkspaceOnly": "Mudar para somente espaço de trabalho",
   "binding.toNone": "Desvincular",
   "session.linked": "Sessão vinculada",
+  "session.archived": "Sessão arquivada",
   "session.current": "Sessão atual",
   "session.open": "Abrir sessão vinculada",
   "toast.sessionUnavailable": "A sessão vinculada não está disponível.",

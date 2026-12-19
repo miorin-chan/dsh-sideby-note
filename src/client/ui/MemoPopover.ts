@@ -235,6 +235,7 @@ interface MemoPopoverProps {
   onOpenSession: (sessionId: string, note: NoteJump) => void
   openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
   getActiveSessionId: () => string
+  sessionIssue: (id: string) => 'session.archived' | undefined
   sessionTitle: (id: string) => string | undefined
   onToast?: (kind: string, vars?: Record<string, string>) => void
   voiceRuntime: VoiceRuntime
@@ -486,8 +487,9 @@ export function MemoPopover(props: MemoPopoverProps) {
           if (!opened || operation.signal.aborted) return
           destination = opened
         }
-        const bindingIsCurrent = () => props.getActiveSessionId() === destination && unchanged()
+        const bindingIsCurrent = () => props.getActiveSessionId() === destination && !props.sessionIssue(destination) && unchanged()
         if (!unchanged()) return noteChanged()
+        if (props.sessionIssue(destination)) return report('sessionUnavailable')
         if (!destination || props.getActiveSessionId() !== destination) return report('sessionMismatch')
         const partialKey = JSON.stringify([contentKey, destination])
         const previous = partialForwards.get(partialKey)
@@ -622,11 +624,13 @@ export function MemoPopover(props: MemoPopoverProps) {
   const row = (item: WorkspaceNote) => {
     const owner: string = item.workspaceId
     const linkedSessionId = item.linkedSessionId
-    const currentSession = linkedSessionId === sessionId
+    const issue = linkedSessionId && props.sessionIssue(linkedSessionId)
+    const currentSession = !issue && linkedSessionId === sessionId
     const sessionLink = linkedSessionId ? {
       current: currentSession,
+      unavailable: issue ? say(issue) : undefined,
       title: props.sessionTitle(linkedSessionId),
-      onOpen: currentSession ? undefined : (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenSession(linkedSessionId, {
+      onOpen: currentSession || issue ? undefined : (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenSession(linkedSessionId, {
         workspaceId: owner, noteId: item.noteId, viaSession: true,
         keyboardTrigger: event.detail === 0 && event.currentTarget === document.activeElement ? event.currentTarget : undefined,
       }),

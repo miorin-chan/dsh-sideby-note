@@ -84,6 +84,7 @@ export const en: Record<MessageKey, string> = {
   "binding.toWorkspaceOnly": "Switch to workspace only",
   "binding.toNone": "Unlink",
   "session.linked": "Linked session",
+  "session.archived": "Archived session",
   "session.current": "Current session",
   "session.open": "Open linked session",
   "toast.sessionUnavailable": "The linked session is unavailable.",

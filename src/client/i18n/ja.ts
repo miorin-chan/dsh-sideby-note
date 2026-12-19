@@ -84,6 +84,7 @@ export const ja: Record<MessageKey, string> = {
   "binding.toWorkspaceOnly": "ワークスペースのみに変更",
   "binding.toNone": "紐づけを解除",
   "session.linked": "紐づけ先のセッション",
+  "session.archived": "アーカイブ済みのセッション",
   "session.current": "現在のセッション",
   "session.open": "紐づけ先のセッションを開く",
   "toast.sessionUnavailable": "紐づけ先のセッションは利用できません。",

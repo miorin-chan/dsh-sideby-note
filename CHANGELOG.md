@@ -59,6 +59,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Hovering a note shows the link step, **Rewind** and a closing **More** menu.
   **Copy** moved into **More**, next to **Archive**.
 
+### Fixed
+
+- Archived sessions keep their links but cannot receive notes until restored.
+- 归档会话保留关联并显示归档状态，恢复前无法通过便笺打开或填入。
+
 ## 0.1.4 — 2026-12-15
 
 ### Changed

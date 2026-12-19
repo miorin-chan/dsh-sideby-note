@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { bootBundle } from './testkit/bundle.mts'
+
+const key = 'dsh.aside-note.workspaces'
+const note = { id: 'a', text: '便笺正文', linkedSessionId: 's', done: false, createdAt: 1, updatedAt: 1 }
+
+async function setup(t, { archived = false } = {}) {
+  const calls: string[] = []
+  const workspaces = { phase: 'ready', items: [{ workspaceId: 'w', title: 'Demo', path: '/project', sessionIds: ['s'] }],
+    archivedSessionIds: archived ? ['s'] : [] }
+  const sessions = { phase: 'ready', byId: { s: { blank: false, displayTitle: 'Target' } } }
+  const props = { useWorkspaces: select => select(workspaces), useSessions: select => select(sessions) }
+  t.after(async () => { await close(); await app.dispose() })
+  const app = await bootBundle(t, {
+    props,
+    services: {
+      workspaces: { list: { getSnapshot: () => workspaces } },
+      sessions: { scope: () => undefined, list: { getSnapshot: () => sessions, subscribe: () => () => {} } },
+      uiWorkspace: { openSession: id => calls.push(id), openWorkspace: async id => { calls.push(id) } },
+    },
+    prepare: w => w.localStorage.setItem(key, JSON.stringify({ version: 1, workspaces: {
+      w: { workspaceId: 'w', updatedAt: 1, items: [note] },
+    } })),
+  })
+  const stage = app.document.createElement('div')
+  app.document.body.append(stage)
+  const main = app.registered.find(entry => entry.meta.name === 'main').component
+  const root = app.ReactDOMClient.createRoot(stage)
+  const render = () => app.act(async () => root.render(app.React.createElement(main, props)))
+  await render()
+  const stored = () => JSON.parse(app.window.localStorage.getItem(key)).workspaces
+  const click = selector => app.act(async () => stage.querySelector(selector).click())
+  const close = () => app.act(async () => root.unmount())
+  return { app, stage, render, click, close, stored, workspaces, sessions, calls, props }
+}
+
+test('归档会话只显示状态，恢复后可打开，点击前再归档也不会跳转', async t => {
+  const f = await setup(t, { archived: true })
+  assert.match(f.stage.querySelector('.dsh-an-sessionLabel').textContent, /会话已归档.*Target/)
+  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-workspaceJump'))
+  f.workspaces.archivedSessionIds = []
+  await f.render()
+  f.workspaces.archivedSessionIds = ['s']
+  await f.click('.dsh-an-sessionJump')
+  assert.deepEqual(f.calls, [])
+  f.workspaces.archivedSessionIds = []
+  await f.render()
+  await f.click('.dsh-an-sessionJump')
+  assert.deepEqual(f.calls, ['s'])
+  assert.deepEqual(f.stored().w.items, [note])
+})
+
+test('导航后目标被归档，即使编辑器出现也不写入或归档便笺', async t => {
+  const f = await setup(t)
+  await f.click('.dsh-an-sessionJump')
+  await f.close()
+  f.workspaces.archivedSessionIds = ['s']
+  const editor = f.app.document.querySelector('[data-composer-input]')
+  editor.parentElement.dataset.conversationSession = 's'
+  editor.value = '原稿'
+  await f.app.render({ ...f.props, sessionId: 's' })
+  await f.app.settle(80)
+  assert.equal(editor.value, '原稿')
+  assert.deepEqual(f.stored().w.items, [note])
+  const panel = await f.app.open()
+  assert.equal(panel.querySelector('.dsh-an-insert').getAttribute('aria-disabled'), 'true')
+  assert.match(panel.textContent, /会话已归档/)
+})
