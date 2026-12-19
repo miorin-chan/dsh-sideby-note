@@ -220,7 +220,7 @@ export function apply(ctx: Context): void {
   let summarySessionId: string | undefined
   ctx.inject?.(['commandUi'], scope => {
     registerNoteCommands(scope.commandUi, {
-      getComposerInput, canSummarize: id => id === summarySessionId,
+      getComposerInput, canSummarize: id => id === summarySessionId && !sessionIssue(id),
       say: tr, showToast: toastSeat.showText,
     })
   })
@@ -356,7 +356,8 @@ export function apply(ctx: Context): void {
       })
       return selected // The host skips beforeOpen when another navigation wins.
     } catch {
-      toastSeat.show('workspaceUnavailable')
+      // uiWorkspace reports the specific creation failure through its native notice.
+      return
     }
   }
 

@@ -100,14 +100,14 @@ test('任一目录加载时暂停跳转，加载完成后区分失效与恢复',
 test('工作区移除后显示状态，原会话仍可打开，用户可退回并改记', async t => {
   const f = await setup(t, { removed: true })
   const name = f.stage.querySelector('.dsh-an-workspaceName')
-  assert.equal(name.textContent, '工作区已移除')
+  assert.equal(name.textContent, '工作区已移除 · w')
   assert.match(name.title, / · w$/)
   assert.equal(f.stage.querySelector('.dsh-an-workspaceJump'), null)
   assert.ok(f.stage.querySelector('.dsh-an-sessionJump'))
   assert.deepEqual(f.stored().w.items, [note])
   await f.click('.dsh-an-rewind')
   assert.equal(f.stage.querySelector('.dsh-an-input').value, note.text)
-  assert.match(f.stage.querySelector('.dsh-an-draftPicker').textContent, /工作区已移除/)
+  assert.equal(f.stage.querySelector('.dsh-an-draftPicker button').textContent, '工作区已移除')
   await f.click('.dsh-an-draftPicker button')
   await f.app.act(async () => f.app.document.querySelector('[role="menuitem"]').click())
   await f.click('.dsh-an-addBtn')
@@ -115,6 +115,16 @@ test('工作区移除后显示状态，原会话仍可打开，用户可退回�
   assert.equal(f.stored().other.items[0].linkedSessionId, undefined)
   assert.equal(f.stored().w?.items.length ?? 0, 0)
   assert.deepEqual(f.calls, [])
+})
+
+test('退回编辑显示原会话的归档状态，保留原关联直到用户主动解除', async t => {
+  const f = await setup(t, { archived: true })
+  await f.click('.dsh-an-rewind')
+  const binding = f.stage.querySelector('form .dsh-an-sessionBinding')
+  assert.match(binding.getAttribute('aria-label'), /会话已归档.*Target/)
+  await f.click('.dsh-an-addBtn')
+  assert.equal(f.stored().w.items[0].linkedSessionId, 's')
+  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
 })
 
 test('目录缺失、检查失败或目录检查期间被移除时不创建会话，恢复后才跳转', async t => {

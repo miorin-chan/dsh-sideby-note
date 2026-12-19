@@ -122,6 +122,7 @@ function MemoComposer({ composerRef, closing, nameOfWorkspace, say, renderFactor
   const workspaceTitle = destination ? workspaceById(destination)?.title : undefined
   let destinationHint: string | undefined
   if (!destination) destinationHint = say('scope.loading')
+  else if (destination !== UNASSIGNED_WORKSPACE && !workspaceById(destination)) destinationHint = nameOfWorkspace(destination)
   else if (destination !== workspaceId || destination === UNASSIGNED_WORKSPACE || workspaceTitle) {
     destinationHint = say('add.destination', { workspace: workspaceTitle || nameOfWorkspace(destination) })
   }
@@ -736,7 +737,11 @@ export function MemoPopover(props: MemoPopoverProps) {
       say,
       workspaceId,
       showBinding: Boolean(sessionId),
-      sessionTitle: props.sessionTitle,
+      sessionTitle: id => {
+        const issue = props.sessionIssue(id)
+        const title = props.sessionTitle(id)
+        return issue ? [say(issue), title].filter(Boolean).join(' · ') : title
+      },
       getBindableSessionId,
       commit,
       report,

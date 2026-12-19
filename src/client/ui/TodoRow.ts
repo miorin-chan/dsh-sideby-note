@@ -92,7 +92,7 @@ export function TodoRow(props: TodoRowProps) {
   const workspaceText = h('span', {
     className: 'dsh-an-workspaceName',
     title: workspaceLabel ? undefined : [workspaceName, props.removedWorkspaceId].filter(Boolean).join(' · '),
-  }, workspaceName)
+  }, workspaceName, props.removedWorkspaceId && ` · ${props.removedWorkspaceId.slice(-6)}`)
   const moreLabel = say('item.more')
   const moreRef = React.useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = React.useState(false)
