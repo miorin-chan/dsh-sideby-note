@@ -219,10 +219,11 @@ export function apply(ctx: Context): void {
   const toastSeat = createToastSeat(tr)
   let summarySessionId: string | undefined
   ctx.inject?.(['commandUi'], scope => {
-    registerNoteCommands(scope.commandUi, {
+    const dispose = registerNoteCommands(scope.commandUi, {
       getComposerInput, canSummarize: id => id === summarySessionId && !sessionIssue(id),
       say: tr, showToast: toastSeat.showText,
     })
+    scope.effect?.(() => dispose)
   })
   let refreshHeaderEntry = () => {}
 

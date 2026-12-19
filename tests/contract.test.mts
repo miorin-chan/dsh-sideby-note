@@ -211,6 +211,12 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.equal(dict.en['nav.label'], 'Sideby Note')
   assert.equal(dict.en['add.placeholder'], 'Jot one down')
   assert.match(dict.en['popover.empty.body'], /while the agent is working/)
+  assert.equal(dict.zh['composer.noteDescription'], '把正文存为待续便笺，不发送给模型')
+  assert.match(dict.en['composer.noteDescription'], /without sending it to the model/)
+  for (const id of LOCALE_IDS) {
+    assert.notEqual(dict[id]['composer.noteDescription'], dict[id]['composer.noteHint'],
+      `${id} menu description must explain the result rather than repeat the input hint`)
+  }
   const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
   for (const id of LOCALE_IDS) {
     assert.deepEqual(Object.keys(dict[id]).sort(), Object.keys(dict.zh).sort(), `${id} and zh drifted apart`)

@@ -39,6 +39,7 @@ export const ru: Record<MessageKey, string> = {
   "composer.sendToNotes": "Отправить в Sideby Note",
   "composer.summarize": "Подвести итог в Sideby Note",
   "composer.noteHint": "Добавьте пробел и /note, затем выберите команду для сохранения",
+  "composer.noteDescription": "Сохранить текст как открытую заметку, не отправляя его модели",
   "composer.saveFailed": "Не удалось сохранить. Текст остался в поле ввода. Снова введите и выберите /note.",
   "composer.summaryHint": "Попросить модель записать тему разговора в заметку",
   "composer.summaryUnavailable": "Создание итога в Sideby Note недоступно",

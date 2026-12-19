@@ -29,6 +29,15 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
   and plain text can still be selected directly to copy without archiving.
 - 将待续便笺的 **复制** 与 **归档** 合并为行尾单个 **复制并归档** 按钮，移除 **⋯ 更多** 菜单。
   纯附件便笺保留 **归档**，已归档条目显示 **取消归档** 且不改写剪贴板；只需复制时可直接框选正文。
+- The `/note` and `/note-summary` menu entries now use the product icon set and describe their result instead
+  of repeating the input hint.
+- 斜杠菜单的 `/note` 与 `/note-summary` 改用宿主图标，并直接说明执行结果，不再重复输入提示。
+
+### Fixed
+
+- Unloading Sideby Note aborts pending summary requests and delayed `/note` actions,
+  so late results no longer show stale notices or clear the draft.
+- 停用边记部时会中止未完成的总结请求和待执行的 `/note` 动作，迟到的结果不会再显示过期提示或清空草稿。
 
 ## 0.1.5 — 2026-12-19
 

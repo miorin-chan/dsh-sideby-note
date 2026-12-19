@@ -39,6 +39,7 @@ export const en: Record<MessageKey, string> = {
   "composer.sendToNotes": "Send to Sideby Note",
   "composer.summarize": "Summarize to Sideby Note",
   "composer.noteHint": "Append a space and /note, then select it to save",
+  "composer.noteDescription": "Save the text as an open note without sending it to the model",
   "composer.saveFailed": "Save failed. Your text is still here. Type and select /note to retry.",
   "composer.summaryHint": "Ask the model to save the chat topic as a note",
   "composer.summaryUnavailable": "Sideby Note summarization is unavailable",

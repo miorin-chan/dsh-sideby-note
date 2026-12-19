@@ -6,7 +6,7 @@ import type { MessageKey } from '../i18n/zh'
 import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession } from '../scope'
 import { requestHostRefresh, storageMode } from '../storage/state'
 import { updateWorkspaceNotes } from '../storage/workspace'
-import { NoteIcon } from './headerEntry'
+import { icon } from './primitives'
 
 interface ChatAvailability {
   navigation: { items(): readonly { turn: number; prompt: string; response: string }[] }
@@ -45,10 +45,14 @@ function notePrefix(draft: string) {
 export function registerNoteCommands(commands: CommandUiContract, {
   getComposerInput, canSummarize, say, showToast,
 }: NoteCommands) {
+  const lifetime = new AbortController()
+  const timers = new Set<ReturnType<typeof setTimeout>>()
   const attempts = new WeakMap<SessionInput['state'], SaveAttempt>()
   const summaries = new Map<string, 'running' | 'retry'>()
+  const live = () => !lifetime.signal.aborted
 
   async function save(sessionId: string, input: SessionInput, before: InputState) {
+    if (!live()) return
     if (before.attachmentIds.length) return showToast(say('composer.attachments'), null)
     const text = before.draft.trim()
     if (!text || !before.draft.endsWith(' ')) return showToast(say('composer.noteHint'), null)
@@ -72,6 +76,7 @@ export function registerNoteCommands(commands: CommandUiContract, {
           ...(linkedSessionId ? { linkedSessionId } : {}),
         }, ...items]
       }).catch(() => false)
+      if (!live()) return
       if (!saved) return showToast(say('composer.saveFailed'), null)
       attempts.delete(input.state)
       // Only discard a plain draft plus the one command separator. Quotes
@@ -97,6 +102,7 @@ export function registerNoteCommands(commands: CommandUiContract, {
   }
 
   async function summarize(sessionId: string) {
+    if (!live()) return
     if (storageMode() !== 'host') return showToast(say('composer.summaryUnavailable'), null)
     const wasRetry = summaries.get(sessionId) === 'retry'
     summaries.set(sessionId, 'running')
@@ -104,8 +110,11 @@ export function registerNoteCommands(commands: CommandUiContract, {
     try {
       const response = await fetch('/api/dsh-sideby-note/summary', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, retryOnly: wasRetry }),
+        signal: lifetime.signal,
       })
+      if (!live()) return
       const outcome: unknown = response.ok ? (await response.json())?.outcome : 'unavailable'
+      if (!live()) return
       retry = outcome === 'retry-save' || (wasRetry && (outcome === 'busy' || !response.ok))
       if (outcome === 'saved') {
         requestHostRefresh()
@@ -115,9 +124,11 @@ export function registerNoteCommands(commands: CommandUiContract, {
           : outcome === 'not-saved' ? 'composer.summaryNotSaved' : 'composer.summaryUnavailable'), null)
       }
     } catch {
+      if (!live()) return
       showToast(say('composer.summaryUnavailable'), null)
     } finally {
-      if (retry) summaries.set(sessionId, 'retry')
+      if (!live()) summaries.delete(sessionId)
+      else if (retry) summaries.set(sessionId, 'retry')
       else summaries.delete(sessionId)
     }
   }
@@ -125,11 +136,13 @@ export function registerNoteCommands(commands: CommandUiContract, {
   // Keyboard picks can run inside an editor transaction. Wait for its commit
   // when the old token is still visible. Never act on a subsequent edit.
   function run(sessionId: string, kind: 'note' | 'note-summary') {
+    if (!live()) return
     const input = getComposerInput(sessionId)
     if (!input) return
     const initial = input.state.getSnapshot()
     const expected = kind === 'note' ? notePrefix(initial.draft) ?? initial.draft : ''
     const execute = () => {
+      if (!live()) return
       const current = input.state.getSnapshot()
       if (getComposerInput(sessionId)?.state !== input.state || current.phase !== 'plain'
         || current.draft !== expected || document.querySelector('[data-composer-composing]')) return
@@ -138,12 +151,21 @@ export function registerNoteCommands(commands: CommandUiContract, {
       else showToast(say('composer.summaryUnavailable'), null)
     }
     if (initial.draft === expected && initial.phase === 'plain') execute()
-    else setTimeout(execute, 0)
+    else {
+      const timer = setTimeout(() => {
+        timers.delete(timer)
+        execute()
+      }, 0)
+      timers.add(timer)
+    }
   }
 
+  const noteIcon = icon('IconListPenOutlineRegular') ?? undefined
+  const summaryIcon = icon('IconSparkleRegular') ?? undefined
+
   commands.register({
-    name: 'note', label: () => say('composer.sendToNotes'), icon: NoteIcon,
-    description: () => say('composer.noteHint'),
+    name: 'note', label: () => say('composer.sendToNotes'), icon: noteIcon,
+    description: () => say('composer.noteDescription'),
     available: ({ sessionId }) => {
       const input = getComposerInput(sessionId)?.state.getSnapshot()
       return !!input && (input.phase === 'adjudicating' && input.draft.trim() === '/note'
@@ -152,7 +174,7 @@ export function registerNoteCommands(commands: CommandUiContract, {
     ui: { kind: 'action', run: ({ sessionId }) => run(sessionId, 'note') },
   })
   commands.register({
-    name: 'note-summary', label: () => say('composer.summarize'), icon: NoteIcon,
+    name: 'note-summary', label: () => say('composer.summarize'), icon: summaryIcon,
     description: () => say('composer.summaryHint'),
     available: ({ sessionId }) => {
       const input = getComposerInput(sessionId)?.state.getSnapshot()
@@ -165,4 +187,11 @@ export function registerNoteCommands(commands: CommandUiContract, {
     },
     ui: { kind: 'action', run: ({ sessionId }) => run(sessionId, 'note-summary') },
   })
+
+  return () => {
+    lifetime.abort()
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
+    summaries.clear()
+  }
 }

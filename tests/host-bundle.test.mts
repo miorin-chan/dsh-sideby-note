@@ -105,7 +105,7 @@ async function setup(options = {}) {
     const url = String(input)
     const method = init.method || 'GET'
     calls.push({ url, method })
-    if (url === '/api/dsh-sideby-note/summary') return options.summarize?.(JSON.parse(init.body)) ?? json(404, {})
+    if (url === '/api/dsh-sideby-note/summary') return options.summarize?.(JSON.parse(init.body), init) ?? json(404, {})
     if (url === STORE_PATH) {
       if (options.storeDown) {
         return json(503, {
@@ -160,6 +160,8 @@ async function setup(options = {}) {
         window.document.body,
       ),
       FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
+      IconListPenOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'insert' }),
+      IconSparkleRegular: () => React.createElement('svg', { 'data-test-icon': 'sparkle' }),
       IconCloseFillRegular: () => React.createElement('svg'),
       IconChevronLeftOutlineRegular: () => React.createElement('svg'),
       IconChevronRightOutlineRegular: () => React.createElement('svg'),
@@ -205,9 +207,19 @@ async function setup(options = {}) {
   }
   const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, locale, composerScopes) : undefined
   const menu = options.imageMenu && imageMenu(window, React, ReactJSXRuntime, options.imageMenu === 'desktop')
+  const scopeDisposers = []
   const ctx = {
     inject: (deps, mount) => {
-      if (slash && deps.includes('commandUi')) mount({ commandUi: slash.commandUi })
+      if (slash && deps.includes('commandUi')) {
+        mount({
+          commandUi: slash.commandUi,
+          effect: fn => {
+            const dispose = fn()
+            if (typeof dispose === 'function') scopeDisposers.push(dispose)
+            return dispose
+          },
+        })
+      }
       if (menu && deps.includes('contextMenus')) mount(menu.ctx)
     },
     get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
@@ -230,6 +242,9 @@ async function setup(options = {}) {
 
   const settle = async (ms = 40) => {
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, ms)) })
+  }
+  const disposeCommands = () => {
+    for (const dispose of scopeDisposers.splice(0)) dispose()
   }
 
   const openPanel = async (props = {}) => {
@@ -268,7 +283,7 @@ async function setup(options = {}) {
     return popover
   }
 
-  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, React, slash, menu }
+  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, disposeCommands, React, slash, menu }
 }
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
@@ -370,6 +385,27 @@ test('空白会话在会话列表尚无摘要时用 /note 也只绑定工作区'
   assert.equal(items[0].linkedSessionId, undefined)
 })
 
+test('斜杠菜单使用共享图标与结果说明，并按标题和命令名搜索', async t => {
+  const { type, slash } = await commandSession(t)
+  await type('/')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
+  const [note, summary] = slash.rows()
+  assert.equal(note.label, '记至边记部')
+  assert.equal(note.description, '把正文存为待续便笺，不发送给模型')
+  assert.equal(summary.label, '总结至边记部')
+  assert.equal(summary.description, '让模型把当前会话主题记为便笺')
+  assert.equal(note.icon({ size: 16 }).props['data-test-icon'], 'insert')
+  assert.equal(summary.icon({ size: 16 }).props['data-test-icon'], 'sparkle')
+  await type('/边记')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
+  await type('/总结')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note-summary'])
+  await type('/note-sum')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note-summary'])
+  await type('/模型')
+  assert.equal(slash.rows().some(row => row.name === 'note' || row.name === 'note-summary'), false)
+})
+
 test('末尾 /note 由 DSH 菜单确认，Tab、回车和点击均只保存正文，Esc 保留整段输入', async t => {
   const { type, choose, snapshot, slash, notes, calls } = await commandSession(t)
   await type('明天检查订单 /note')
@@ -452,6 +488,50 @@ test('/note 保留保存期间的新内容、引用和原有首尾格式', async
     assert.equal(snapshot().draft, `${draft} `)
     assert.match(toast(), /原草稿已保留/)
   }
+})
+
+test('命令作用域释放时中止总结请求并忽略迟到的结果', async t => {
+  const result = Promise.withResolvers()
+  let signal
+  const { type, choose, act, disposeCommands, toast, settle } = await commandSession(t, {
+    summarize: (_request, init) => {
+      signal = init.signal
+      return result.promise
+    },
+  })
+  await type('/note-summary')
+  await choose('enter', 'note-summary')
+  assert.ok(signal && !signal.aborted)
+  disposeCommands()
+  assert.equal(signal.aborted, true)
+  await act(async () => result.resolve(json(200, { outcome: 'saved' })))
+  await settle(20)
+  assert.equal(toast(), undefined)
+})
+
+test('命令作用域释放时取消待执行的 /note 保存', async t => {
+  const { type, slash, notes, act, disposeCommands, settle } = await commandSession(t)
+  await type('稍后继续 /note')
+  await act(async () => {
+    slash.pick('enter', 'note')
+    disposeCommands()
+  })
+  await settle(20)
+  assert.deepEqual(await notes(), [])
+})
+
+test('命令作用域释放后迟到的保存结果不提示也不清空草稿', async t => {
+  const accepted = Promise.withResolvers()
+  const { type, choose, snapshot, toast, act, disposeCommands, settle } = await commandSession(t, {
+    beforeStoreWrite: op => op.op === 'list.patch' ? accepted.promise : undefined,
+  })
+  await type('稍后继续 /note')
+  await choose('enter')
+  disposeCommands()
+  await act(async () => accepted.resolve(undefined))
+  await settle(20)
+  assert.equal(snapshot().draft, '稍后继续 ')
+  assert.equal(toast(), undefined)
 })
 
 test('/note-summary 只在空草稿发起原会话总结，失败重试不重复生成', async t => {

@@ -37,6 +37,7 @@ export const zh = {
   "composer.sendToNotes": "记至边记部",
   "composer.summarize": "总结至边记部",
   "composer.noteHint": "正文后加空格和 /note，选中后保存",
+  "composer.noteDescription": "把正文存为待续便笺，不发送给模型",
   "composer.saveFailed": "保存失败，正文已保留。重新输入并选中 /note 重试",
   "composer.summaryHint": "让模型把当前会话主题记为便笺",
   "composer.summaryUnavailable": "当前无法总结至边记部",

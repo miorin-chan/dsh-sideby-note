@@ -39,6 +39,7 @@ export const pt: Record<MessageKey, string> = {
   "composer.sendToNotes": "Enviar ao Sideby Note",
   "composer.summarize": "Resumir no Sideby Note",
   "composer.noteHint": "Adicione um espaço e /note e selecione o comando para salvar",
+  "composer.noteDescription": "Salvar o texto como nota aberta sem enviá-lo ao modelo",
   "composer.saveFailed": "Falha ao salvar. O texto foi mantido. Digite e selecione /note novamente.",
   "composer.summaryHint": "Pedir ao modelo que salve o assunto da conversa como nota",
   "composer.summaryUnavailable": "O resumo no Sideby Note está indisponível",
