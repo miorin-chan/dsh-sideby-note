@@ -24,6 +24,14 @@ const DEFAULT_HTML = '<!doctype html><html><body>'
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
 
+// jsdom does not play CSS animations. Control only the panel's animation clock.
+export function panelFade(t, panel, currentTime = 200) {
+  const done = Promise.withResolvers()
+  const reverse = t.mock.fn()
+  panel.getAnimations = () => [{ animationName: 'dsh-an-pop-in', currentTime, reverse, finished: done.promise }]
+  return { ...done, reverse }
+}
+
 export async function bootBundle(t, options = {}) {
   const dom = new JSDOM(options.html ?? DEFAULT_HTML, {
     url: 'https://example.test/',

@@ -22,6 +22,10 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
+- The floating panel fades out in place when closed.
+  With reduced motion enabled, it closes immediately.
+- 右上角和居中浮窗关闭时原地淡出。
+  开启减弱动态效果后，浮窗立即关闭。
 - In the global view, click a workspace or linked session under an open note to append it to that chat draft.
   The note is archived after insertion.
   Archived links still open the destination without writing.

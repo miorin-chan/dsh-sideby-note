@@ -51,7 +51,7 @@ test('the client consumes the mounted speech Remote without importing DSH intern
 
 test('voice cancels before the panel Escape and blocks recall while it owns the draft', () => {
   const popover = read('src/client/ui/MemoPopover.ts')
-  assert.match(popover, /usePanelEscape\(props\.onClose, \(\) => voiceActive\)/)
+  assert.match(popover, /usePanelEscape\(props\.closing \? undefined : props\.onClose, \(\) => voiceActive\)/)
   assert.match(popover, /if \(voice\.blocksRecall\) \{\s*report\('recallBlocked'\)/)
   const voice = read('src/client/ui/useVoiceDictation.ts')
   assert.match(voice, /visibilitychange/)

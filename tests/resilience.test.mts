@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindingIssue, isWebBindingAllowed, normalizeBinding } from '@deepseek-ai/dsh-client-shortcuts/protocol'
-import { bootBundle } from './testkit/bundle.mts'
+import { bootBundle, panelFade } from './testkit/bundle.mts'
 import { chooseRowAction, pressRowButton } from './testkit/menu.mts'
 
 const note = (id, text, createdAt, extra = {}) => ({
@@ -60,6 +60,55 @@ const typeInto = async (app, node, text) => {
 }
 
 const rowByText = (root, text) => rowsOf(root).find(row => textOf(row) === text)
+
+test('关闭时淡出，立即交还焦点并停止缩放，动画结束后移除浮窗', async t => {
+  const app = await bootBundle(t)
+  const panel = await app.open()
+  const fade = panelFade(t, panel)
+  const handle = panel.querySelector('.dsh-an-resizeHandle')
+  handle.focus()
+  await app.act(async () => {
+    handle.dispatchEvent(new app.window.MouseEvent('pointerdown', { bubbles: true, clientX: 400 }))
+  })
+  assert.equal(app.document.body.style.userSelect, 'none')
+  await app.act(async () => {
+    handle.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  assert.equal(fade.reverse.mock.callCount(), 1)
+  assert.ok(panel.isConnected && panel.closest('[inert]'))
+  assert.equal(app.document.activeElement, app.button)
+  assert.equal(app.document.body.style.userSelect, '')
+  const escape = new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  app.button.dispatchEvent(escape)
+  assert.equal(escape.defaultPrevented, false)
+  app.window.dispatchEvent(new app.window.MouseEvent('pointermove', { clientX: 350 }))
+  app.window.dispatchEvent(new app.window.MouseEvent('pointerup'))
+  assert.equal(app.window.localStorage.getItem('dsh.aside-note.panel-width'), null)
+  await app.act(async () => fade.resolve())
+  assert.equal(panel.isConnected, false)
+  await app.dispose()
+})
+
+test('居中浮窗淡入中关闭再重开，旧动画取消不影响新浮窗和草稿', async t => {
+  const app = await bootBundle(t, {
+    prepare: window => window.localStorage.setItem('dsh.aside-note.popover-placement', 'center'),
+  })
+  const panel = await app.open()
+  assert.equal(panel.dataset.placement, 'center')
+  const fade = panelFade(t, panel, 45)
+  await typeInto(app, panel.querySelector('.dsh-an-input'), '继续写')
+  await app.act(async () => panel.querySelector('.dsh-an-popClose').click())
+  assert.equal(fade.reverse.mock.callCount(), 1)
+  const reopened = await app.open()
+  assert.equal(panel.isConnected, false)
+  await app.act(async () => fade.reject(new Error('cancelled')))
+  assert.ok(reopened.isConnected && !reopened.closest('[inert]'))
+  assert.equal(reopened.querySelector('.dsh-an-input').value, '继续写')
+  reopened.getAnimations = () => []
+  await app.act(async () => app.button.click())
+  assert.equal(reopened.isConnected, false, 'no animation to reverse under reduced motion')
+  await app.dispose()
+})
 
 test('已完成条目按完成时间倒序', async t => {
   const app = await bootBundle(t, {

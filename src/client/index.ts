@@ -424,7 +424,26 @@ export function apply(ctx: Context): void {
   const readSessionList = () => getSessionList()?.getSnapshot()
 
   function FrameOverlay({ renderFactorySlot, t }: Partial<PropsRenderFactories & PropsLocale<typeof NS>>) {
-    const panel = React.useSyncExternalStore(subscribePanel, readPanel)
+    const active = React.useSyncExternalStore(subscribePanel, readPanel)
+    // Keep only the fading surface mounted. The shortcut, anchor and outside
+    // click handlers already see a closed panel and can reopen it immediately.
+    const [panel, setPanel] = React.useState(active)
+    if (active && panel !== active) setPanel(active)
+    const closing = panel !== null && !active
+    React.useLayoutEffect(() => {
+      if (!closing) return
+      // The filled entrance animation stays on the panel. Reversing it also
+      // handles closing mid-fade without a jump back to full opacity.
+      const fade = panel.containerRef.current?.firstElementChild?.getAnimations?.()
+        .find(animation => 'animationName' in animation && animation.animationName === 'dsh-an-pop-in')
+      if (!fade || !fade.currentTime || fade.playState === 'paused') {
+        setPanel(null)
+        return
+      }
+      fade.reverse()
+      const finish = () => setPanel(current => current === panel ? null : current)
+      void fade.finished.then(finish, finish)
+    }, [closing, panel])
     const sessions = React.useSyncExternalStore(subscribeSessions, readSessionList)
     const hideHeader = React.useSyncExternalStore(
       hideHeaderPref.subscribe,
@@ -436,8 +455,8 @@ export function apply(ctx: Context): void {
       headerEntry.getRevision,
       headerEntry.getRevision,
     )
-    const panelId = panel?.id
-    const showHeaderEntry = !hideHeader || panel?.placement === 'right'
+    const panelId = active?.id
+    const showHeaderEntry = !hideHeader || active?.placement === 'right'
     const blankSessionId = showHeaderEntry && activeSessionId && !headerEntry.hasUtilitiesMount() && !headerEntry.isBlankReady(activeSessionId)
       ? activeSessionId
       : ''
@@ -519,12 +538,14 @@ export function apply(ctx: Context): void {
       }), resolvedCornerHost, 'corner-entry'),
       panel && createPortal(h('div', {
         ref: panel.containerRef,
+        inert: closing,
         onClickCapture: (event: React.MouseEvent) => panelClicks.add(event.nativeEvent),
         'data-dsh-memo-popover-root': 'true',
       }, h(MemoPopover, {
         sessionId: panel.sessionId,
         say: tr,
         locale,
+        closing,
         noteToReveal: panel.noteToReveal,
         getComposerInput,
         renderFactorySlot,

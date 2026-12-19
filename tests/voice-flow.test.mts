@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bootBundle } from './testkit/bundle.mts'
+import { bootBundle, panelFade } from './testkit/bundle.mts'
 
 /** A browser-shaped capture stub; it keeps the real WAV/state-machine code in the path. */
 function installCaptureFakes(window, stopTrack) {
@@ -191,6 +191,19 @@ test('insertion on a touch screen does not summon the keyboard', async t => {
   assert.equal(textarea.value, '今天下午三点开会')
   assert.ok(app.document.activeElement !== textarea)
   assert.equal(textarea.selectionStart, textarea.value.length)
+})
+
+test('closing releases the microphone before the panel finishes fading out', async t => {
+  const transcribe = t.mock.fn(speech.transcribe)
+  const { app, stopTrack } = await startDictation(t, { transcribe })
+  const fade = panelFade(t, app.popover)
+  await app.act(async () => app.popover.querySelector('.dsh-an-popClose').click())
+  assert.ok(app.popover.isConnected)
+  assert.equal(stopTrack.mock.callCount(), 1)
+  assert.equal(transcribe.mock.callCount(), 0)
+  await app.act(async () => fade.resolve())
+  assert.equal(app.popover.isConnected, false)
+  await app.dispose()
 })
 
 test('losing focus during recording releases the microphone without transcribing', async t => {

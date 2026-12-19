@@ -15,7 +15,7 @@ import {
   type ResizeCorner,
 } from './position'
 
-export function usePanelGeometry(anchorRef, placement, panelRef) {
+export function usePanelGeometry(anchorRef, placement, panelRef, closing = false) {
   const isMain = placement === 'main'
   const resizeCorner: ResizeCorner | null = isMain ? null : resizeCornerForPlacement(placement, anchorRef.current)
   const [panelWidth, setPanelWidth] = React.useState(readPanelWidth)
@@ -26,9 +26,9 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
   const lastStyleRef = React.useRef('')
   const activeResizeCleanupRef = React.useRef<(() => void) | null>(null)
 
-  React.useEffect(() => () => {
+  React.useLayoutEffect(() => () => {
     activeResizeCleanupRef.current?.()
-  }, [])
+  }, [closing])
 
   const updatePosition = React.useCallback(() => {
     if (isMain) {
@@ -182,6 +182,7 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
   }
 
   React.useLayoutEffect(() => {
+    if (closing) return
     updatePosition()
     if (isMain) return undefined
     window.addEventListener('resize', updatePosition)
@@ -190,10 +191,10 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [isMain, updatePosition])
+  }, [closing, isMain, updatePosition])
 
   React.useEffect(() => {
-    if (isMain) return undefined
+    if (isMain || closing) return undefined
     const anchor = anchorRef.current
     const header = anchor?.closest('[class*="_header"]') ?? null
     const corner = anchor?.closest('[data-conversation-header-corner], [class*="_headerCorner"]') ?? null
@@ -235,7 +236,7 @@ export function usePanelGeometry(anchorRef, placement, panelRef) {
       for (const target of transitionTargets) target.removeEventListener('transitionend', updatePosition)
       viewport?.removeEventListener('resize', updatePosition)
     }
-  }, [anchorRef, anchorRef.current, isMain, panelRef, placement, updatePosition])
+  }, [anchorRef, anchorRef.current, closing, isMain, panelRef, placement, updatePosition])
 
   return {
     style,

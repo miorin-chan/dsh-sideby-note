@@ -33,7 +33,7 @@ interface VoiceDictationOptions {
   insertText: (text: string, options?: { range?: DraftRange; truncate?: boolean }) => InsertResult | { kind: 'blocked' }
   onActiveChange?: (active: boolean) => void
   disabled: boolean
-  sessionKey: string
+  closing?: boolean
 }
 
 interface ActiveCapture {
@@ -67,7 +67,7 @@ function review(text: string, draft: string, range: DraftRange): VoiceState {
 export type VoiceView = ReturnType<typeof useVoiceDictation>
 
 export function useVoiceDictation(options: VoiceDictationOptions) {
-  const { runtime, disabled, sessionKey, onActiveChange } = options
+  const { runtime, disabled, closing, onActiveChange } = options
   const latest = React.useRef(options)
   latest.current = options
   const { available, canOpenSettings } = React.useSyncExternalStore(runtime.subscribe, runtime.getSnapshot)
@@ -221,7 +221,7 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
   React.useLayoutEffect(() => {
     setState(previous => previous.phase === 'idle' ? previous : { phase: 'idle' })
     return release
-  }, [sessionKey, available, release])
+  }, [closing, available, release])
 
   React.useLayoutEffect(() => {
     onActiveChange?.(active)

@@ -8,7 +8,7 @@
 import React from 'react'
 import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { NS, SCOPE_MODE_KEY } from '../constants'
+import { SCOPE_MODE_KEY } from '../constants'
 import {
   bindingActionKey,
   bindingContextOf,
@@ -66,6 +66,7 @@ interface MemoComposerHandle {
 
 type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   composerRef: React.Ref<MemoComposerHandle>
+  closing?: boolean
   nameOfWorkspace: (id: string) => string
   say: (key: MessageKey, vars?: Record<string, string>) => string
   renderFactorySlot?: RenderFactorySlot
@@ -76,7 +77,7 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   onVoiceActiveChange?: (active: boolean) => void
 }
 
-function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
+function MemoComposer({ composerRef, closing, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
   const {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
@@ -104,7 +105,7 @@ function MemoComposer({ composerRef, nameOfWorkspace, say, renderFactorySlot, re
     insertText: insertDraftText,
     onActiveChange: onVoiceActiveChange,
     disabled: draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending,
-    sessionKey: NS,
+    closing,
   })
   React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
     recall: (item, takeBack) => {
@@ -210,6 +211,7 @@ export type InsertTarget = { workspaceId: string } | { sessionId: string }
 interface MemoPopoverProps {
   sessionId: string
   surface?: 'popover' | 'main'
+  closing?: boolean
   noteToReveal?: NoteJump
   getComposerInput: ComposerInputForSession
   renderFactorySlot?: RenderFactorySlot
@@ -316,7 +318,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       for (const { operation } of operations.values()) operation.abort()
       operations.clear()
     }
-  }, [sessionId, isMainSurface])
+  }, [sessionId, isMainSurface, props.closing])
   const canUpload = storeMode === 'host'
   const composerRef = React.useRef<MemoComposerHandle>(null)
   const { setDone, move, takeBack, setNoteBinding } = useNoteActions({ commit, moveNote, report })
@@ -327,7 +329,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     resetPanelSize,
     startPanelResize,
     onPanelResizeKeyDown,
-  } = usePanelGeometry(props.anchorRef, isMainSurface ? 'main' : props.placement, panelRef)
+  } = usePanelGeometry(props.anchorRef, isMainSurface ? 'main' : props.placement, panelRef, props.closing)
 
   const [orders, setOrders] = React.useState(readSectionOrders)
   const chooseOrder = (patch: Partial<SectionOrders>) => {
@@ -342,7 +344,7 @@ export function MemoPopover(props: MemoPopoverProps) {
   const { listRef, listHasMore, syncListEdge } = useListEdge({ items, showOpen, showDone })
   const openById = new Map(openItems.map(item => [item.id, item]))
   const reorder = useRowReorder({
-    ids: manualOrder ? openItems.map(item => item.id) : [],
+    ids: manualOrder && !props.closing ? openItems.map(item => item.id) : [],
     groupFor: id => openById.get(id)?.workspaceId,
     scrollRef: listRef,
     onMove: (id, index) => {
@@ -353,7 +355,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     },
   })
   const [voiceActive, setVoiceActive] = React.useState(false)
-  usePanelEscape(props.onClose, () => voiceActive)
+  usePanelEscape(props.closing ? undefined : props.onClose, () => voiceActive)
 
   const [revealedNote, setRevealedNote] = React.useState<{ note: NoteJump; highlighted: boolean }>()
   const revealRowRef = React.useRef<HTMLLIElement>(null)
@@ -689,6 +691,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     ),
     h(MemoComposer, {
       composerRef,
+      closing: props.closing,
       voiceRuntime: props.voiceRuntime,
       onVoiceActiveChange: setVoiceActive,
       nameOfWorkspace,
