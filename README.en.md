@@ -19,13 +19,13 @@ English docs show the English interface; [README.md](README.md) shows the Chines
 **Notes panel**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-en-dark.png"> <img
-width="330" alt="Sideby Note panel with open and archived notes" src="docs/assets/screenshots/main-en-light.png">
+width="381" alt="Sideby Note panel with open and archived notes" src="docs/assets/screenshots/main-en-light.png">
 </picture>
 
 **Top-right button**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-en-dark.png"> <img
-width="35" alt="Sideby Note button with the open count" src="docs/assets/screenshots/entry-en-light.png"> </picture>
+width="86" alt="Sideby Note button with the open count" src="docs/assets/screenshots/entry-en-light.png"> </picture>
 
 ## Install and use
 
