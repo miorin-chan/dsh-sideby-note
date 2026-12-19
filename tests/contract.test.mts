@@ -341,12 +341,15 @@ test('the marketplace icon is a shipped square bitmap', () => {
   assert.equal(width, 180, 'icon.png ships at 180px; regenerating it at another size needs a look at 16px')
 })
 
-test('both user guides show the same main and entry shots in both themes', () => {
+test('both user guides show the same main and entry shots in their own language', () => {
   const shots = ['main-light', 'main-dark', 'entry-light', 'entry-dark']
     .map(name => `docs/assets/screenshots/${name}.png`)
   assert.deepEqual(JSON.parse(read('screenshots.json')), shots)
-  for (const readme of ['README.md', 'README.en.md']) {
-    for (const file of shots) assert.ok(read(readme).includes(`](${file})`), `${readme} does not show ${file}`)
+  for (const file of shots) assert.ok(read('README.md').includes(`](${file})`), `README.md does not show ${file}`)
+  for (const file of shots) {
+    const english = file.replace(/\/(main|entry)-(light|dark)\.png$/u, '/$1-en-$2.png')
+    assert.ok(exists(english), `missing English screenshot ${english}`)
+    assert.ok(read('README.en.md').includes(`](${english})`), `README.en.md does not show ${english}`)
   }
 })
 
