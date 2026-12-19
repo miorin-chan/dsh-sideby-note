@@ -91,6 +91,7 @@ export const es: Record<MessageKey, string> = {
   "session.missing": "Sesión no encontrada",
   "session.current": "Sesión actual",
   "session.open": "Abrir sesión vinculada",
+  "toast.workspaceUnavailable": "No se puede acceder a la carpeta. Compruébala e inténtalo de nuevo.",
   "toast.sessionUnavailable": "La sesión vinculada no está disponible.",
   "toast.sessionMismatch": "Abre la sesión vinculada para insertar esta nota.",
   "toast.unlinkedGlobal": "Desvinculada: visible en Global",

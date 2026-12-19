@@ -91,6 +91,7 @@ export const de: Record<MessageKey, string> = {
   "session.missing": "Sitzung nicht gefunden",
   "session.current": "Aktuelle Sitzung",
   "session.open": "Verknüpfte Sitzung öffnen",
+  "toast.workspaceUnavailable": "Arbeitsordner nicht verfügbar. Prüfe den Ordner und versuche es erneut.",
   "toast.sessionUnavailable": "Die verknüpfte Sitzung ist nicht verfügbar.",
   "toast.sessionMismatch": "Öffne die verknüpfte Sitzung, um diese Notiz einzufügen.",
   "toast.unlinkedGlobal": "Verknüpfung gelöst — unter Global sichtbar",

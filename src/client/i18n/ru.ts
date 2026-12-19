@@ -91,6 +91,7 @@ export const ru: Record<MessageKey, string> = {
   "session.missing": "Сеанс не найден",
   "session.current": "Текущий сеанс",
   "session.open": "Открыть привязанный сеанс",
+  "toast.workspaceUnavailable": "Рабочая папка недоступна. Проверьте её и повторите попытку.",
   "toast.sessionUnavailable": "Привязанный сеанс недоступен.",
   "toast.sessionMismatch": "Откройте привязанный сеанс, чтобы вставить эту заметку.",
   "toast.unlinkedGlobal": "Привязка снята — заметка видна в разделе «Все»",

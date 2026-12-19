@@ -89,6 +89,7 @@ export const zh = {
   "session.missing": "会话已失效",
   "session.current": "当前会话",
   "session.open": "打开绑定的会话",
+  "toast.workspaceUnavailable": "无法确认工作区目录可用，请检查目录后重试",
   "toast.sessionUnavailable": "绑定的会话暂不可用",
   "toast.sessionMismatch": "请打开绑定的会话后再填入这条便笺",
   "toast.unlinkedGlobal": "已解除绑定，可在全局查看",

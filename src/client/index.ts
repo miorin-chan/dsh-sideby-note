@@ -30,6 +30,7 @@ import { DICT, fill, makeSay, type LocaleLike } from './i18n'
 import { hasVisibleSessionEditor } from './domain/forward'
 import { bindWorkspace, sessionReadyFor, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import { bootStorage, retryStorage } from './storage/boot'
+import { checkWorkspace } from './storage/host-client'
 import { disposeDraftUploads } from './storage/draftUploads'
 import {
   STORE_ERROR_LISTENERS,
@@ -331,18 +332,32 @@ export function apply(ctx: Context): void {
     return typeof service?.openWorkspace === 'function' ? service : undefined
   }
 
-  const openNoteWorkspace = (note: NoteJump) => {
-    const panel = activePopover
-    const target = workspaceById(note.workspaceId)
+  const navigateWorkspace = async (workspaceId: string, note?: NoteJump, signal?: AbortSignal) => {
+    const panel = note && activePopover
     const navigation = getWorkspaceNavigation()
-    if (!panel || !target || !navigation) return
-    // Record the exact session only when the host is about to open it. Failed
-    // or superseded requests leave ordinary conversation switches alone.
-    void navigation.openWorkspace(target.workspaceId, sessionId => {
-      if (activePopover?.id !== panel.id) return
-      const keyboardTrigger = document.activeElement === note.keyboardTrigger ? note.keyboardTrigger : undefined
-      activePopover.navigation = { sessionId, workspace: target, note: { ...note, keyboardTrigger } }
-    }).catch((error: unknown) => { console.warn('workspace jump failed:', error) })
+    if (!navigation || (note && !panel)) return
+    const intent = ctx.get('layout')?.beginNavigation?.()
+    const available = await checkWorkspace(workspaceId).catch(() => false)
+    if (signal?.aborted || intent?.aborted || (panel ? activePopover?.id !== panel.id : !mainMounted)) return
+    const target = workspaceById(workspaceId)
+    const latest = readWorkspaces()
+    if (!available || !target || latest?.phase !== 'ready' || latest.state === 'error'
+      || !latest.items.some(item => item.workspaceId === workspaceId)) {
+      toastSeat.show('workspaceUnavailable')
+      return
+    }
+    let selected: string | undefined
+    try {
+      await navigation.openWorkspace(target.workspaceId, sessionId => {
+        selected = sessionId
+        if (!note || !panel || activePopover?.id !== panel.id) return
+        const keyboardTrigger = document.activeElement === note.keyboardTrigger ? note.keyboardTrigger : undefined
+        activePopover.navigation = { sessionId, workspace: target, note: { ...note, keyboardTrigger } }
+      })
+      return selected // The host skips beforeOpen when another navigation wins.
+    } catch {
+      toastSeat.show('workspaceUnavailable')
+    }
   }
 
   const navigateSession = (sessionId: string, note?: NoteJump) => {
@@ -368,23 +383,6 @@ export function apply(ctx: Context): void {
     if (activePopover && sessionId !== activeSessionId) navigateSession(sessionId, note)
   }
 
-  const navigateFromMain = async (target: InsertTarget): Promise<string | undefined> => {
-    const navigation: UiWorkspace | undefined = ctx.get('uiWorkspace')
-    if ('workspaceId' in target) {
-      const workspace = workspaceById(target.workspaceId)
-      if (!workspace || !navigation?.openWorkspace) return
-      let selected: string | undefined
-      try {
-        await navigation.openWorkspace(workspace.workspaceId, id => { selected = id })
-        return selected // The host skips beforeOpen when another navigation wins.
-      } catch {
-        toastSeat.show('insertFailed')
-        return
-      }
-    }
-    return navigateSession(target.sessionId)
-  }
-
   // The last active id can still refer to a hidden conversation while main is open.
   // Wait for the destination's dock (or blank-session hero) and its addressed editor.
   let mainMounted = false
@@ -397,7 +395,8 @@ export function apply(ctx: Context): void {
     signal.addEventListener('abort', () => {
       if (mainInsert?.operation === operation) mainInsert = undefined
     }, { once: true })
-    const id = await navigateFromMain(target)
+    const id = 'workspaceId' in target ? await navigateWorkspace(target.workspaceId, undefined, signal)
+      : navigateSession(target.sessionId)
     if (!id || signal.aborted) return
     mainInsert.sessionId = id
     return new Promise<string | undefined>(resolve => {
@@ -560,7 +559,7 @@ export function apply(ctx: Context): void {
         placement: panel.placement,
         focusComposerOnMount: panel.focusComposerOnMount,
         onClose: closeMemoPopover,
-        onOpenWorkspace: getWorkspaceNavigation() ? openNoteWorkspace : undefined,
+        onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateWorkspace(note.workspaceId, note) } : undefined,
         onOpenSession: openNoteSession,
         sessionIssue,
         getActiveSessionId: () => activeSessionId,
@@ -893,8 +892,8 @@ export function apply(ctx: Context): void {
       anchorRef: mainAnchorRef,
       placement: 'main',
       focusComposerOnMount: false,
-      onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateFromMain(note) } : undefined,
-      onOpenSession: sessionId => { void navigateFromMain({ sessionId }) },
+      onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateWorkspace(note.workspaceId) } : undefined,
+      onOpenSession: sessionId => { navigateSession(sessionId) },
       sessionIssue,
       openInsertTarget,
       getActiveSessionId: visibleSession,

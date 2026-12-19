@@ -2,7 +2,7 @@
  * The note store's same-origin endpoint.
  *
  * One exact path:
- * - `/store`          GET hydrates the browser cache, POST applies a mutation.
+ * - `/store`          GET hydrates the browser cache, POST checks a workspace or applies a mutation.
  *
  * Reads are served from the domain's in-memory state, so a snapshot is cheap;
  * writes go through the domain's durable chain before the response is sent,
@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { Config as DomainConfig } from '@deepseek-ai/dsh-storage-domain'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { DOMAIN_NAME } from './constants.js'
 import { BodyError, readJsonBody, requestRejection, sendJson } from './http.js'
 import { StoreError, type Store } from './store.js'
@@ -119,6 +120,19 @@ export function registerStoreRoutes(server: Pick<WebServer, 'register'>, options
         return
       }
       try {
+        // Only inspect a registered workspace. Never accept a filesystem path from the browser.
+        if (body && typeof body === 'object' && 'op' in body && body.op === 'workspace.check') {
+          if (!('workspaceId' in body) || typeof body.workspaceId !== 'string' || !body.workspaceId.trim()) {
+            sendJson(response, 400, { ok: false, code: 'STORE_BAD_REQUEST', message: 'workspaceId required' })
+            return
+          }
+          const registry = ctx.get('workspaceRegistry')
+          const workspace = registry?.get(body.workspaceId as WorkspaceId)
+          const available = workspace !== undefined && await workspace.status() === 'ok'
+            && registry?.get(workspace.id) === workspace
+          sendJson(response, 200, { ok: true, available })
+          return
+        }
         const result = await store.apply(body)
         sendJson(response, 200, { ok: true, ...result })
       } catch (error) {

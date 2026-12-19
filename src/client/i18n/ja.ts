@@ -91,6 +91,7 @@ export const ja: Record<MessageKey, string> = {
   "session.missing": "セッションが見つかりません",
   "session.current": "現在のセッション",
   "session.open": "紐づけ先のセッションを開く",
+  "toast.workspaceUnavailable": "ワークスペースのフォルダを確認してから再試行してください。",
   "toast.sessionUnavailable": "紐づけ先のセッションは利用できません。",
   "toast.sessionMismatch": "このメモを挿入するには、紐づけ先のセッションを開いてください。",
   "toast.unlinkedGlobal": "紐づけを解除しました（「全体」で表示できます）",

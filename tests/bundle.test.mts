@@ -615,7 +615,9 @@ test('workspace notes share a list and global actions preserve ownership', async
     add: '会话一的旧草稿',
     edits: { 'seed-1': '旧编辑草稿' },
   }))
-  window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  window.fetch = async (_, init) => init.body && JSON.parse(init.body).op === 'workspace.check'
+    ? { ok: true, status: 200, json: async () => ({ ok: true, available: true }) }
+    : { ok: false, status: 404, json: async () => ({}) }
   window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
 
   const React = await import('react')

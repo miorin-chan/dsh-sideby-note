@@ -91,6 +91,7 @@ export const en: Record<MessageKey, string> = {
   "session.missing": "Session not found",
   "session.current": "Current session",
   "session.open": "Open linked session",
+  "toast.workspaceUnavailable": "Cannot access the workspace folder. Check the folder and try again.",
   "toast.sessionUnavailable": "The linked session is unavailable.",
   "toast.sessionMismatch": "Open the linked session to insert this note.",
   "toast.unlinkedGlobal": "Unlinked — visible in Global",

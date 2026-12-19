@@ -1,7 +1,7 @@
 /**
  * The host store as the browser sees it.
  *
- * One same-origin endpoint, two calls: GET hydrates, POST applies a mutation.
+ * One same-origin endpoint: GET hydrates, POST checks a workspace or applies a mutation.
  * Nothing here throws a raw network error to the UI: every branch becomes a
  * `HostRequestError` carrying the stable `code` the route documented, so the
  * boot logic can distinguish "this host cannot store" from "this write failed".
@@ -140,6 +140,16 @@ export async function fetchSnapshot(): Promise<{ rev: number; empty: boolean; da
       prefs: data.prefs && typeof data.prefs === 'object' ? data.prefs : {},
     },
   }
+}
+
+/** A stale workspace registration must not cause Session creation to recreate a deleted folder. */
+export async function checkWorkspace(workspaceId: string): Promise<boolean> {
+  const result = await request(HOST_STORE_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ op: 'workspace.check', workspaceId }),
+  }, { timeoutMs: HOST_READ_TIMEOUT_MS, attempts: 1 })
+  return result.available === true
 }
 
 /** Apply one mutation; retries once because every operation is idempotent. */

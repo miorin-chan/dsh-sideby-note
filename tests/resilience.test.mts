@@ -1068,6 +1068,10 @@ test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开�
   await app.dispose()
 })
 
+const availableWorkspace = async (_, init) => init.body && JSON.parse(init.body).op === 'workspace.check'
+  ? { ok: true, status: 200, json: async () => ({ ok: true, available: true }) }
+  : { ok: false, status: 404, json: async () => ({}) }
+
 test('左侧栏全局面板入口、行尾待续计数与主列全局页面协同工作', async t => {
   let command
   const openedWorkspaces = []
@@ -1111,6 +1115,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
     defaultHeaderEntry: true,
     shortcuts,
     services,
+    fetch: availableWorkspace,
     prepare: window => {
       window.localStorage.setItem('dsh.aside-note.workspaces', JSON.stringify({
         version: 1,
@@ -1270,6 +1275,7 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
       const calls = []
       const sessions = { phase: 'ready', byId: { 'session-1': { blank: false }, blank: { blank: true } } }
       const app = await bootBundle(t, {
+        fetch: availableWorkspace,
         props: workspaceProps(),
         services: { sessions: { list: { getSnapshot: () => sessions, subscribe: () => () => {} }, scope: () => undefined }, uiWorkspace: {
           openSession: id => { calls.push(id) },

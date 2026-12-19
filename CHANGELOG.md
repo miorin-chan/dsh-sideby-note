@@ -70,6 +70,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - 会话链接区分目录加载中和会话失效，确认可用前暂停跳转和写入。
 - Notes from removed workspaces remain visible in Global with a status label.
 - 工作区移除后，全局视图中的便笺标注「工作区已移除」，原会话链接可独立使用。
+- Workspace links check the folder before opening a new conversation.
+- 打开工作区前先检查目录。无法确认目录可用时保留便笺并提示，避免重建已删除的目录。
 
 ## 0.1.4 — 2026-12-15
 

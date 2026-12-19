@@ -555,6 +555,31 @@ test('store routes enforce method, origin, content type and JSON body', async ()
   if (typeof dispose === 'function') dispose()
 })
 
+test('workspace.check only inspects registered IDs, rejects stale or missing directories and never writes', async () => {
+  const server = fakeServer()
+  let checks = 0
+  const workspace = { id: 'w', status: async () => { checks++; return 'ok' } }
+  let current = workspace
+  const registry = { get: id => id === 'w' ? current : undefined }
+  const ctx = { get: name => name === 'workspaceRegistry' ? registry : { admit } }
+  registerStoreRoutes(server, { ctx, store: { apply: () => assert.fail('unexpected write') } })
+  const check = async (workspaceId, headers = {}) => {
+    const res = response()
+    const req = request('POST', { 'content-type': 'application/json', ...headers }, { op: 'workspace.check', workspaceId })
+    await server.route(STORE_PATH).handler(req, res)
+    return res.body
+  }
+  assert.equal((await check('w', { 'sec-fetch-site': 'cross-site' })).code, 'STORE_FORBIDDEN')
+  assert.equal((await check(null)).code, 'STORE_BAD_REQUEST')
+  assert.equal((await check('/not-a-workspace')).available, false)
+  assert.equal(checks, 0)
+  assert.deepEqual(await check('w'), { ok: true, available: true })
+  workspace.status = async () => 'missing-dir'
+  assert.equal((await check('w')).available, false)
+  workspace.status = async () => { current = undefined; return 'ok' }
+  assert.equal((await check('w')).available, false)
+})
+
 test('store routes require the shared browser-session check', async () => {
   const denied = [
     { connection: { admit: () => ({ rejection: 401 }) }, status: 401 },
