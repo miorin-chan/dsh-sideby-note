@@ -38,6 +38,7 @@ export function useComposerDraft({
   getBindableSessionId,
   commit,
   report,
+  onSubmitStart,
   onSavedTo,
   storageInUse,
   canUpload,
@@ -46,7 +47,8 @@ export function useComposerDraft({
   workspaceId: string | null
   getBindableSessionId?: () => string | undefined
   commit: (workspaceId: string, update: (items: any[]) => any[]) => Promise<boolean>
-  report: (kind: string) => void
+  report: (kind: string, vars?: Record<string, string>) => void
+  onSubmitStart?: () => void
   onSavedTo?: (workspaceId: string) => void
   storageInUse: boolean
   canUpload: boolean
@@ -207,6 +209,7 @@ export function useComposerDraft({
     }
     const link = resolveDraftBinding(submitted, currentContext())?.sessionId
     activeAction = 'submit'
+    onSubmitStart?.()
     notifyDraftAttachments()
     try {
       const now = Date.now()
@@ -401,6 +404,7 @@ export function useComposerDraft({
 
   return {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
+    getDraftText: () => draftRef.current.add,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, changeWorkspace, onDraftChange, onDraftKeyDown,
   }

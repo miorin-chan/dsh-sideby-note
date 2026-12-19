@@ -69,6 +69,7 @@ interface MemoComposerHandle {
 type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   composerRef: React.Ref<MemoComposerHandle>
   closing?: boolean
+  sessionId: string
   nameOfWorkspace: (id: string) => string
   say: (key: MessageKey, vars?: Record<string, string>) => string
   renderFactorySlot?: RenderFactorySlot
@@ -79,22 +80,23 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   onVoiceActiveChange?: (active: boolean) => void
 }
 
-function MemoComposer({ composerRef, closing, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
+function MemoComposer({ composerRef, closing, sessionId, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
   const {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, cycleBinding, onDraftChange, onDraftKeyDown,
-    insertDraftText, changeWorkspace,
-  } = useComposerDraft(options)
+    getDraftText, insertDraftText, changeWorkspace,
+  } = useComposerDraft({ ...options, onSubmitStart: () => voice.clear() })
   const destination = draft.workspaceId ?? workspaceId
   const destinationPending = !destination
   const draftText = draft.add
   const voice = useVoiceDictation({
     runtime: voiceRuntime,
     workspaceId,
+    sessionId,
     report,
-    getDraft: () => draftText,
+    getDraft: getDraftText,
     getRange: () => {
       const node = addRef.current
       if (!node) return { start: draftText.length, end: draftText.length }
@@ -733,6 +735,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     h(MemoComposer, {
       composerRef,
       closing: props.closing,
+      sessionId,
       voiceRuntime: props.voiceRuntime,
       onVoiceActiveChange: setVoiceActive,
       nameOfWorkspace,

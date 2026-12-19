@@ -14,6 +14,13 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ## next-released
 
+### Added
+
+- Refine a dictated passage in the note draft, retry after a failure, or undo and redo the change.
+  A warning dot marks changes worth checking.
+- 便笺草稿支持润色刚插入的听写片段，失败可重试，润色后可撤销或重做。
+  警告圆点提醒核对口述变化。
+
 ### Changed
 
 - Merged **Copy** and **Archive** into a single inline **Copy and archive** button

@@ -2,9 +2,10 @@
 import React from 'react'
 import type { VoiceRecordingHandle } from '@miorin/dsh-voice-dictation'
 import type { VoiceView } from './useVoiceDictation'
-import { PRIMITIVES, withTooltip } from './primitives'
+import { PRIMITIVES, Tooltip, withTooltip } from './primitives'
 
 const { Button, IconCloseOutlineRegular, IconMicrophoneOutlineRegular, IconStopFillRegular, StateDot } = PRIMITIVES
+const { IconRefreshOutlineRegular, IconSparkleRegular, IconWarningTriangleOutlineRegular } = PRIMITIVES
 
 type VoiceProps = {
   voice: VoiceView
@@ -82,17 +83,51 @@ function VoiceFeedback({ voice, say }: VoiceProps) {
   </>
 }
 
+function RefinementTool({ voice, say }: VoiceProps) {
+  const { refinement } = voice
+  if (!refinement) return null
+  const { kind, warning } = refinement
+  const busy = kind === 'busy'
+  const passive = kind === 'warning'
+  const disabled = busy || passive || voice.disabled
+  const label = say(`voice.refinement.${kind}`) + (warning && !passive ? ` · ${say('voice.refinement.warning')}` : '')
+  let hint = label
+  let accessibleLabel = label
+  for (const { before, after } of refinement.items ?? []) {
+    hint += `\n${before || '∅'} → ${after || '∅'}`
+    accessibleLabel += ` · ${say('voice.refinement.before')} ${before || '∅'} · ${say('voice.refinement.after')} ${after || '∅'}`
+  }
+  // The host lacks undo/redo icons. Match the native composer’s dictation arrows and warning badge.
+  const icon = kind === 'undo' || kind === 'redo' ? (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path d="M7.5 3 3 7.5 7.5 12 M3 7.5h9a5 5 0 0 1 0 10H8" transform={kind === 'redo' ? 'translate(20 0) scale(-1 1)' : undefined}
+        stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+      {warning && <circle cx="16" cy="3.25" r="3" fill="var(--dsw-alias-state-warn-primary)" />}
+    </svg>
+  ) : busy ? <StateDot state="ongoing" size={16} />
+    : passive ? <IconWarningTriangleOutlineRegular size={18} />
+    : kind === 'failed' ? <IconRefreshOutlineRegular size={18} /> : <IconSparkleRegular size={18} />
+  const trigger = <Button type="button" size="sm" className="dsh-an-voiceRefinement" data-kind={kind}
+    aria-label={accessibleLabel} title={Tooltip ? undefined : hint} aria-busy={busy} aria-disabled={disabled}
+    disabled={voice.disabled && !passive} onMouseDown={event => event.preventDefault()}
+    onClick={disabled ? undefined : voice.applyRefinement}>{icon}</Button>
+  return Tooltip ? <Tooltip label={hint} side="top" align="end" portal gap={6} maxWidth={360} openOnClick={passive}>
+    {trigger}
+  </Tooltip> : trigger
+}
+
 export function VoiceTool({ voice, say }: VoiceProps) {
   const { state } = voice
-  if (state.phase === 'idle') {
-    return withTooltip(say('voice.action'),
+  if (state.phase === 'idle') return <>
+    {withTooltip(say('voice.action'),
       <Button type="button" size="sm" ref={voice.micRef} className="dsh-an-voiceMic"
         aria-label={say('voice.start')} disabled={voice.disabled}
         onMouseDown={event => event.preventDefault()} onClick={voice.start}>
         <IconMicrophoneOutlineRegular size={18} />
       </Button>,
-    )
-  }
+    )}
+    <RefinementTool voice={voice} say={say} />
+  </>
   const feedback = state.phase === 'review' || state.phase === 'notice'
   const cancelLabel = say(state.phase === 'review' ? 'voice.discard'
     : state.phase !== 'notice' ? 'voice.cancel'

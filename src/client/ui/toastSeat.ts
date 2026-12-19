@@ -33,6 +33,7 @@ const TOAST_COPY = {
   noteChanged: { key: 'toast.noteChanged' },
   unlinkedGlobal: { key: 'toast.unlinkedGlobal', tone: 'success' },
   savedElsewhere: { key: 'toast.savedElsewhere', tone: 'success' },
+  refinementOverflow: { key: 'voice.refinement.overflow' },
   archiveFailed: { key: 'toast.archiveFailed' },
   saveFailed: { key: 'toast.saveFailed' },
 }

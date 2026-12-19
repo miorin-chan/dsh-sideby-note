@@ -14,6 +14,9 @@ const VOICE_KEYS = [
   'voice.discard', 'voice.discardAudio', 'voice.retry', 'voice.prepare', 'voice.notReady', 'voice.disconnected',
   'voice.permission', 'voice.noDevice', 'voice.unsupported', 'voice.interrupted',
   'voice.empty', 'voice.failed', 'voice.tooLarge', 'voice.close',
+  'voice.refinement.refine', 'voice.refinement.busy', 'voice.refinement.failed',
+  'voice.refinement.undo', 'voice.refinement.redo', 'voice.refinement.warning',
+  'voice.refinement.before', 'voice.refinement.after', 'voice.refinement.overflow',
 ]
 
 test('voice copy is complete in all eight DSH languages', () => {
@@ -21,6 +24,7 @@ test('voice copy is complete in all eight DSH languages', () => {
     const source = read(`src/client/i18n/${locale}.ts`)
     for (const key of VOICE_KEYS) assert.match(source, new RegExp(`"${key}":`), `${locale} is missing ${key}`)
     assert.match(source, /"voice\.overflow": "[^"]*\{count\}/, `${locale} must explain overflow`)
+    assert.match(source, /"voice\.refinement\.overflow": "[^"]*\{count\}/, `${locale} must explain refinement overflow`)
     assert.doesNotMatch(source, /"voice\.inserted"|"voice\.review": "[^"]*\{count\}/)
   }
 })
@@ -74,6 +78,7 @@ test('the voice row uses shared icons, pill radii and semantic tokens', () => {
   const controls = read('src/client/ui/VoiceControls.tsx')
   assert.match(controls, /IconMicrophoneOutlineRegular/)
   assert.match(controls, /IconStopFillRegular/)
+  assert.match(controls, /openOnClick=\{passive\}/, 'standalone advisories open on touch')
   assert.match(controls, /<StateDot state="ongoing"/)
   assert.match(controls, /<Button type="button" size="sm"/)
   assert.doesNotMatch(controls, /<button\b|h\('button'/)

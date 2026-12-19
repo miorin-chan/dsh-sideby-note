@@ -81,13 +81,22 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务，不新增 Host 路由。
 `index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取服务。
 客户端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常。
-构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、`VoiceRuntime` 桥接及草稿插入规则。
+构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、
+`VoiceRuntime` 桥接、草稿插入与润色操作。
+源码通过 `link:../../packages/dsh-voice-dictation` 使用工作区版本。
+先在共享包执行 `npm run build`，再安装并构建便笺插件。
+共享包负责识别可用的润色服务，处理可选的转写与重试请求。
+便笺不保存润色凭据或撤销历史。
 
 DSH `0.3.0-rc.4` 的原生 `VoiceInput` 挂在会话槽位 `conversation.input.activity`，通过会话的 `inputActions` 写草稿。
 宿主没有公开能绑定独立草稿的语音组件工厂，也未单独公开录音器和波形组件。
 边记部通过已有的原语入口使用 `Button`、图标、`StateDot`、`Tooltip` 和 `observeComposition`。
 相同操作优先取宿主 `voice-input` 词典，缺失时回落到本插件对应语言。
-`VoiceControls` 在同一工具栏内切换录音、转写和待处理操作，`useVoiceDictation` 管理取消、重试和便笺长度限制。
+`VoiceControls` 在同一工具栏内切换录音、转写和待处理操作，
+`useVoiceDictation` 为每个编辑器创建一个 `createVoiceDictation` 控制器。
+控制器从 `draftRef` 读取最新正文，完整插入后才提供可用的润色操作。
+编辑后执行 `sync()`，保留尚待确认的转写。
+提交、切换会话或工作区、关闭面板、开始新录音和卸载时执行 `clear()`，取消在途润色。
 `useComposerDraft.insertDraftText` 是语音文本唯一的落盘入口，与键盘输入共用 `saveDraft`。
 
 ## 2. 目录

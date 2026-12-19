@@ -69,9 +69,10 @@ const speech = {
   }),
 }
 
-async function startDictation(t, { transcribe = speech.transcribe, draft = '', selection, locale, touch = false, catalog = speech.catalog } = {}) {
+async function startDictation(t, { transcribe = speech.transcribe, draft = '', selection, locale, touch = false, catalog = speech.catalog, fetch } = {}) {
   const stopTrack = t.mock.fn()
   const app = await bootBundle(t, {
+    fetch,
     prepare: window => {
       if (touch) window.matchMedia = () => ({ matches: false })
       installCaptureFakes(window, stopTrack)
@@ -131,9 +132,153 @@ test('insertion is silent, restores the caret and lets the very next Escape clos
   const { app, textarea, stop, click, escape } = await startDictation(t, { draft: '记得明天。', selection: [2, 4] })
   await click(stop)
   assertIdleDraft(app, textarea, '记得今天下午三点开会。', '记得今天下午三点开会'.length)
+  assert.equal(refinement(app), null)
   await escape()
   assert.ok(!app.document.querySelector('.dsh-an-popover'))
 })
+
+const refinement = app => app.document.querySelector('.dsh-an-voiceRefinement')
+const ticket = 'a'.repeat(64)
+const advisories = [{ before: '明天', after: '今天' }]
+const ticketed = async () => ({ ok: true, value: { text: '明天', dictationRetry: ticket } })
+
+test('a malformed refinement service response keeps the draft and never resends audio automatically', async t => {
+  const transcribe = t.mock.fn(speech.transcribe)
+  const { app, textarea, stop, click } = await startDictation(t, {
+    draft: '原文', transcribe,
+    fetch: async url => url.pathname === '/api/dictation-refine/transcribe'
+      ? Response.json({ ok: true, value: { text: 42 } }) : new Response(null, { status: 404 }),
+  })
+  await click(stop)
+  assert.equal(transcribe.mock.callCount(), 0)
+  assert.equal(textarea.value, '原文')
+  assert.match(app.document.querySelector('.dsh-an-voiceNotice').textContent, /转写失败/)
+  assert.equal(refinement(app), null)
+})
+
+test('refinement can retry without another recording, undo and redo only the dictated selection', async t => {
+  const transcribe = t.mock.fn(speech.transcribe)
+  const retries = []
+  const { app, textarea, stop, click, edit } = await startDictation(t, {
+    draft: '记得稍后开会', selection: [2, 4], transcribe,
+    fetch: async (url, options) => {
+      if (url.pathname === '/api/dictation-refine/transcribe') return Response.json(await ticketed())
+      if (url.pathname !== '/api/dictation-refine/retry') return new Response(null, { status: 404 })
+      retries.push(JSON.parse(options.body))
+      if (retries.length === 1) return new Response(null, { status: 503 })
+      return Response.json({ text: '今天下午', dictationAdvisories: advisories })
+    },
+  })
+  await click(stop)
+  assertIdleDraft(app, textarea, '记得明天开会', 4)
+  const button = refinement(app)
+  assert.equal(button.getAttribute('aria-label'), '润色本次听写')
+  assert.ok(button.querySelector('[data-test-icon="sparkle"]'))
+  await click(button)
+  assert.equal(button.getAttribute('aria-label'), '已保留原文，点按再次润色')
+  assert.equal(textarea.value, '记得明天开会')
+  await click(button)
+  assertIdleDraft(app, textarea, '记得今天下午开会', 6)
+  assert.equal(button.getAttribute('aria-label'), '撤销本次润色 · 核对口述变化')
+  assert.ok(button.querySelector('circle'))
+  await click(button)
+  assertIdleDraft(app, textarea, '记得明天开会', 4)
+  assert.equal(button.getAttribute('aria-label'), '重做本次润色')
+  assert.equal(button.querySelector('circle'), null)
+  await click(button)
+  assertIdleDraft(app, textarea, '记得今天下午开会', 6)
+  assert.equal(transcribe.mock.callCount(), 0)
+  assert.deepEqual(retries, Array(2).fill({ text: '明天', ticket }))
+  await edit('手动改写')
+  assert.equal(refinement(app), null)
+})
+
+test('review preserves refinement metadata through further edits until a complete insertion', async t => {
+  const { app, textarea, stop, click, edit } = await startDictation(t, {
+    transcribe: async () => ({ ok: true, value: { text: ' 今天 ', dictationOriginal: '明天' } }),
+  })
+  await edit('改动')
+  await click(stop)
+  await edit('开会时间')
+  assert.equal(refinement(app), null)
+  await click(app.document.querySelector('.dsh-an-voiceAction'))
+  assertIdleDraft(app, textarea, '开会时间今天')
+  await click(refinement(app))
+  assertIdleDraft(app, textarea, '开会时间明天')
+})
+
+test('truncation never grants an action that could replace the partial transcript', async t => {
+  const draft = '甲'.repeat(279)
+  const { app, textarea, stop, click } = await startDictation(t, { transcribe: ticketed, draft })
+  await click(stop)
+  await click(app.document.querySelector('.dsh-an-voiceAction'))
+  assertIdleDraft(app, textarea, draft + '明')
+  assert.equal(refinement(app), null)
+})
+
+test('a warning stays passive when undo would exceed the note length limit', async t => {
+  const draft = '甲'.repeat(278)
+  const { app, textarea, stop, click } = await startDictation(t, {
+    draft, transcribe: async () => ({ ok: true, value: { text: '今天', dictationOriginal: '明天上午', dictationAdvisories: advisories } }),
+  })
+  await click(stop)
+  const warning = refinement(app)
+  assert.equal(warning.getAttribute('aria-disabled'), 'true')
+  assert.equal(warning.getAttribute('aria-label'), '核对口述变化 · 原文 明天 · 润色后 今天')
+  assert.equal(warning.title, '核对口述变化\n明天 → 今天')
+  assert.ok(warning.querySelector('[data-test-icon="warning"]'))
+  await click(warning)
+  assertIdleDraft(app, textarea, draft + '今天')
+})
+
+test('refinement cannot silently truncate or overwrite a full draft', async t => {
+  const draft = '甲'.repeat(278)
+  const { app, textarea, stop, click } = await startDictation(t, {
+    draft, transcribe: ticketed,
+    fetch: async url => url.pathname === '/api/dictation-refine/retry'
+      ? Response.json({ text: '明天上午' }) : new Response(null, { status: 404 }),
+  })
+  await click(stop)
+  await click(refinement(app))
+  assertIdleDraft(app, textarea, draft + '明天')
+  assert.equal(refinement(app), null)
+  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '润色后超出 2 字，已保留原文')
+})
+
+for (const reason of ['edit', 'submit', 'session switch', 'new recording', 'close']) {
+  test(`pending refinement is cancelled and late text ignored on ${reason}`, async t => {
+    const late = Promise.withResolvers()
+    const requests = []
+    const { app, textarea, stop, click, edit, escape } = await startDictation(t, {
+      transcribe: ticketed,
+      fetch: async (url, options) => {
+        if (url.pathname !== '/api/dictation-refine/retry') return new Response(null, { status: 404 })
+        requests.push(options.signal)
+        return late.promise
+      },
+    })
+    await click(stop)
+    await click(refinement(app))
+    const busy = refinement(app)
+    assert.equal(busy.getAttribute('aria-busy'), 'true')
+    assert.equal(busy.getAttribute('aria-disabled'), 'true')
+    await click(busy)
+    assert.equal(requests.length, 1)
+    if (reason === 'edit') await edit('改写')
+    if (reason === 'submit') await click(app.document.querySelector('.dsh-an-addBtn'))
+    if (reason === 'session switch') await app.render({ sessionId: 'session-2' })
+    if (reason === 'new recording') {
+      await click(app.document.querySelector('.dsh-an-voiceMic'))
+      await escape()
+    }
+    if (reason === 'close') await escape()
+    assert.equal(requests[0].aborted, true)
+    await app.act(async () => late.resolve(Response.json({ text: '迟到' })))
+    assert.equal(refinement(app), null)
+    assert.equal(textarea.value, reason === 'edit' ? '改写' : reason === 'submit' ? '' : '明天')
+    if (reason === 'submit') assert.equal(app.document.querySelector('.dsh-an-text').textContent, '明天')
+  })
+}
 
 test('editing during capture requires a decision and explicit insertion also finishes silently', async t => {
   const { app, textarea, stop, click, edit } = await startDictation(t)

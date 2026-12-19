@@ -1,9 +1,11 @@
 /** Keep dictation scoped to the note draft, including retries and late results. */
 import React from 'react'
 import {
+  createVoiceDictation,
   encodeAudioBase64,
   insertTranscript,
   RecordingError,
+  type DictationEditor,
   type DraftRange,
   type InsertResult,
   type RecordingFailure,
@@ -25,13 +27,12 @@ type VoiceState =
   | { phase: 'review'; text: string; overflow?: Extract<InsertResult, { kind: 'overflow' }> }
   | { phase: 'notice'; message: VoiceMessage }
 
-interface VoiceDictationOptions {
+interface VoiceDictationOptions extends Pick<DictationEditor, 'getDraft' | 'insertText'> {
   runtime: VoiceRuntime
   workspaceId: string | null
-  report: (kind: string) => void
-  getDraft: () => string
+  sessionId: string
+  report: (kind: string, vars?: Record<string, string>) => void
   getRange: () => DraftRange
-  insertText: (text: string, options?: { range?: DraftRange; truncate?: boolean }) => InsertResult | { kind: 'blocked' }
   onActiveChange?: (active: boolean) => void
   disabled: boolean
   closing?: boolean
@@ -71,6 +72,14 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
   const { runtime, disabled, closing, onActiveChange } = options
   const latest = React.useRef(options)
   latest.current = options
+  const [dictation] = React.useState(() => createVoiceDictation({
+    getDraft: () => latest.current.getDraft(),
+    insertText: (text, insertion) => latest.current.insertText(text, insertion),
+    maxLength: MAX_TEXT,
+    onOverflow: over => latest.current.report('refinementOverflow', { count: String(over) }),
+  }))
+  const refinement = React.useSyncExternalStore(dictation.subscribe, dictation.getSnapshot)
+  React.useLayoutEffect(() => dictation.sync())
   const { available, canOpenSettings } = React.useSyncExternalStore(runtime.subscribe, runtime.getSnapshot)
   const [state, setState] = React.useState<VoiceState>({ phase: 'idle' })
   const active = state.phase !== 'idle'
@@ -84,13 +93,14 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
 
   const release = React.useCallback(() => {
     generation.current++
+    dictation.clear()
     const current = activeRef.current
     activeRef.current = undefined
     if (!current) return
     window.clearTimeout(current.autoStop)
     current.abort.abort()
     void current.recording.dispose().catch(() => undefined)
-  }, [])
+  }, [dictation])
 
   const reset = React.useCallback(() => {
     release()
@@ -111,7 +121,7 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
   }
 
   const insert = (text: string, range?: DraftRange, truncate = false) => {
-    const result = latest.current.insertText(text, { range, truncate })
+    const result = dictation.insert(text, { range, truncate })
     switch (result.kind) {
       case 'inserted':
         // The draft writer restores selection and focus. The toolbar is free immediately.
@@ -132,7 +142,7 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
     if (!current.audioBase64) return
     let result: Awaited<ReturnType<VoiceRuntime['transcribe']>>
     try {
-      result = await runtime.transcribe({
+      result = await dictation.transcribe(runtime, {
         audioBase64: current.audioBase64,
         providerId: current.selection.providerId,
         language: current.selection.language,
@@ -179,6 +189,7 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
 
   async function start() {
     if (!available || latest.current.disabled || activeRef.current) return
+    dictation.clear()
     const run = ++generation.current
     const snapshot = latest.current.getDraft()
     const range = latest.current.getRange()
@@ -222,7 +233,7 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
   React.useLayoutEffect(() => {
     setState(previous => previous.phase === 'idle' ? previous : { phase: 'idle' })
     return release
-  }, [closing, available, release, options.workspaceId])
+  }, [closing, available, release, options.workspaceId, options.sessionId])
 
   React.useLayoutEffect(() => {
     onActiveChange?.(active)
@@ -261,6 +272,8 @@ export function useVoiceDictation(options: VoiceDictationOptions) {
 
   return {
     state, active, available, canOpenSettings, disabled,
+    refinement, clear: dictation.clear,
+    applyRefinement: () => { void dictation.apply() },
     blocksSubmit: ownsDraft,
     blocksRecall: ownsDraft,
     micRef, cancelRef, actionRef,

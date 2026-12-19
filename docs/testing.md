@@ -28,7 +28,7 @@ Node 在 `engines.node` 支持的版本上直接执行 `.mts` 测试源码。
 | `tests/voice-audio.test.mts` | 验证 16 kHz 单声道 PCM16 WAV 头、长度、采样钳位与小端编码 |
 | `tests/voice-runtime.test.mts` | 验证 `remote.speech` 挂载/卸载、转发与未挂载时的 unavailable 结果 |
 | `tests/voice-bundle.test.mts` | 在构建产物中验证语音 Remote 缺失/挂载、麦克风与未就绪引导 |
-| `tests/voice-flow.test.mts` | 用模拟采集验证录音、云端标识、静默插入、焦点与选区、超限确认、空白结果、重试、后台释放麦克风与取消后拒绝迟到的结果 |
+| `tests/voice-flow.test.mts` | 用模拟采集验证录音、云端标识、静默插入、焦点与选区、超限确认、空白结果、重试、后台释放麦克风和取消。覆盖润色重试、警告、撤销与重做、长度保护，以及编辑、提交、切换或关闭后拒绝迟到结果 |
 | `tests/voice-contract.test.mts` | 验证语音八语种、入口顺序、服务边界、Esc/退回保护与语义 token |
 | `tests/resize-cleanup.test.mts` | 验证拖拽取消、失焦与卸载时清理尺寸交互、页面样式和观察器 |
 | `tests/install.test.mts` | 在临时 profile 验证安装器的备份、旧包替换、幂等、预演与错误提示 |

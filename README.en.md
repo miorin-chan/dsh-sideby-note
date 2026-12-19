@@ -58,4 +58,8 @@ Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser f
 
 Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
 
+With **Dictation refine** enabled, look for a sparkle beside the microphone to refine just the inserted passage.
+Use the curved arrow to undo or redo the change. A warning dot flags changes worth checking.
+Tap a standalone warning triangle to compare the two versions. These controls disappear when you edit the text.
+
 [Project documentation](docs/README.md) · [Behavior spec](docs/behavior.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)

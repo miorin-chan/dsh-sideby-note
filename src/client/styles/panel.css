@@ -98,7 +98,9 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-addBtn:disabled{color:var(--dsw-alias-label-secondary);cursor:not-allowed}
 
 /* ── 4b 语音输入 · 与原生输入框一样在工具栏内切换状态 ──── */
-.dsh-an-composerTools .dsh-an-voiceMic{flex:none;width:28px;padding:0}
+.dsh-an-composerTools .dsh-an-voiceRefinement,.dsh-an-composerTools .dsh-an-voiceMic{flex:none;width:28px;padding:0}
+.dsh-an-composerTools .dsh-an-voiceRefinement[data-kind="warning"]{color:var(--dsw-alias-state-warn-primary);cursor:help}
+.dsh-an-composerTools .dsh-an-voiceRefinement[aria-busy="true"]{cursor:progress}
 .dsh-an-voiceRow,.dsh-an-voiceNotice{display:flex;align-items:center;flex:1;min-width:0;gap:var(--an-space-2);color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption)}
 .dsh-an-composerTools .dsh-an-voiceRound{flex:none;width:28px;padding:0;border-radius:var(--an-radius-pill);corner-shape:round;background:var(--dsw-alias-interactive-bg-hover-solid)}
 .dsh-an-voiceTime{flex:none;font-variant-numeric:tabular-nums}
