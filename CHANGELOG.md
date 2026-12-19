@@ -12,7 +12,7 @@ This file records user-visible changes only.
 Screenshots, marketplace listing material, documentation structure and the release pipeline are tracked
 in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never carry build or operations chores.
 
-## next-released
+## 0.1.5 — 2026-12-19
 
 ### Added
 
