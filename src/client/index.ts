@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
+import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { IConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -46,7 +47,7 @@ import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
-import { hasExchange, registerNoteCommands } from './ui/noteCommands'
+import { hasExchange, registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
 import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
 
 const h = React.createElement
@@ -224,6 +225,10 @@ export function apply(ctx: Context): void {
       say: tr, showToast: toastSeat.showText,
     })
     scope.effect?.(() => dispose)
+  })
+  ctx.inject?.(['inputTriggers'], scope => {
+    const unregister = registerNoteInputSource(scope.inputTriggers, { say: tr })
+    scope.effect?.(() => unregister)
   })
   let refreshHeaderEntry = () => {}
 

@@ -220,6 +220,16 @@ async function setup(options = {}) {
           },
         })
       }
+      if (slash && deps.includes('inputTriggers')) {
+        mount({
+          inputTriggers: slash.inputTriggers,
+          effect: fn => {
+            const dispose = fn()
+            if (typeof dispose === 'function') scopeDisposers.push(dispose)
+            return dispose
+          },
+        })
+      }
       if (menu && deps.includes('contextMenus')) mount(menu.ctx)
     },
     get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
@@ -559,6 +569,21 @@ test('/note-summary 只在空草稿发起原会话总结，失败重试不重复
   await choose('tab', 'note-summary')
   assert.deepEqual(requests, [{ sessionId: 'session-1', retryOnly: false }, { sessionId: 'session-1', retryOnly: true }])
   assert.match(toast(), /已发至边记部/)
+})
+
+test('/note-summary 附带文字时拒绝执行并保留草稿，不回落到普通发送', async t => {
+  const { type, snapshot, slash, act, settle, calls } = await commandSession(t)
+  const draft = '/note-summary 再总结一次'
+  await type(draft)
+  await act(async () => {
+    await assert.rejects(
+      slash.controller.adjudicate(draft, new AbortController().signal, { attachments: 0 }),
+      { message: '总结命令不接受附加文字，请清空输入框后单独发送 /note-summary' },
+    )
+  })
+  await settle(5)
+  assert.equal(snapshot().draft, draft)
+  assert.equal(calls.some(call => call.url.endsWith('/summary')), false)
 })
 
 for (const blocked of [{ running: true }, { blank: true }, { attachments: ['attachment-1'] }]) {

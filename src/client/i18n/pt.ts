@@ -42,6 +42,7 @@ export const pt: Record<MessageKey, string> = {
   "composer.noteDescription": "Salvar o texto como nota aberta sem enviá-lo ao modelo",
   "composer.saveFailed": "Falha ao salvar. O texto foi mantido. Digite e selecione /note novamente.",
   "composer.summaryHint": "Pedir ao modelo que salve o assunto da conversa como nota",
+  "composer.summaryArgs": "O comando de resumo não aceita texto extra. Limpe a entrada e envie apenas /note-summary.",
   "composer.summaryUnavailable": "O resumo no Sideby Note está indisponível",
   "composer.summaryNotSaved": "Nenhum resumo foi salvo neste turno",
   "composer.summaryRetrySave": "Resumo gerado, mas não salvo. Repita /note-summary para tentar apenas salvar.",

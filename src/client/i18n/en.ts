@@ -42,6 +42,7 @@ export const en: Record<MessageKey, string> = {
   "composer.noteDescription": "Save the text as an open note without sending it to the model",
   "composer.saveFailed": "Save failed. Your text is still here. Type and select /note to retry.",
   "composer.summaryHint": "Ask the model to save the chat topic as a note",
+  "composer.summaryArgs": "The summary command does not take extra text. Clear the input and send /note-summary on its own.",
   "composer.summaryUnavailable": "Sideby Note summarization is unavailable",
   "composer.summaryNotSaved": "This turn did not save a summary",
   "composer.summaryRetrySave": "Summary generated but not saved. Run /note-summary again to retry saving only.",

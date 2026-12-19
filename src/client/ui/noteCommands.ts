@@ -1,5 +1,6 @@
 import type { CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { ConversationSnapshot, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputTriggerServiceContract, PickOutcome } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { MAX_TEXT } from '../constants'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
@@ -194,4 +195,25 @@ export function registerNoteCommands(commands: CommandUiContract, {
     timers.clear()
     summaries.clear()
   }
+}
+
+const SUMMARY_COMMAND = '/note-summary'
+
+/** Refuse /note-summary lines that carry trailing text instead of sending them as chat. */
+export function registerNoteInputSource(inputTriggers: InputTriggerServiceContract, {
+  say,
+}: Pick<NoteCommands, 'say'>) {
+  return inputTriggers.registerSource({
+    trigger: '/',
+    name: 'sideby-note',
+    showGroupTitle: false,
+    candidates: async () => [],
+    onPick: () => undefined,
+    async matchEnter(_session, line, signal): Promise<PickOutcome> {
+      const rest = line.slice(SUMMARY_COMMAND.length)
+      if (!line.startsWith(SUMMARY_COMMAND) || !/^\s/u.test(rest) || rest.trim() === '') return
+      signal.throwIfAborted()
+      throw new Error(say('composer.summaryArgs'))
+    },
+  })
 }

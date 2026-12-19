@@ -40,6 +40,7 @@ export const zh = {
   "composer.noteDescription": "把正文存为待续便笺，不发送给模型",
   "composer.saveFailed": "保存失败，正文已保留。重新输入并选中 /note 重试",
   "composer.summaryHint": "让模型把当前会话主题记为便笺",
+  "composer.summaryArgs": "总结命令不接受附加文字，请清空输入框后单独发送 /note-summary",
   "composer.summaryUnavailable": "当前无法总结至边记部",
   "composer.summaryNotSaved": "本轮未将总结写入边记部",
   "composer.summaryRetrySave": "总结已生成但未保存，再次执行 /note-summary 只会重试保存",

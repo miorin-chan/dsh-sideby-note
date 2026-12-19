@@ -42,6 +42,7 @@ export const ja: Record<MessageKey, string> = {
   "composer.noteDescription": "本文を書きかけのメモとして保存し、モデルには送りません",
   "composer.saveFailed": "保存に失敗しました。本文は残っています。/note を再入力して選択してください。",
   "composer.summaryHint": "会話のテーマをモデルに要約させてメモに保存",
+  "composer.summaryArgs": "要約コマンドには追加の文字を入力できません。入力欄を空にして /note-summary だけを送信してください",
   "composer.summaryUnavailable": "Sideby Note に要約を保存できません",
   "composer.summaryNotSaved": "このターンでは要約が保存されませんでした",
   "composer.summaryRetrySave": "要約は生成済みです。/note-summary を再実行すると保存のみ再試行します。",

@@ -26,13 +26,22 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
   const { InputTriggerController } = load('@deepseek-ai/dsh-client-ui-input-trigger/client')
   const sources = []
   const binding = { session: { getSnapshot: () => ({ openState: 'open' }) } }
+  const inputTriggers = {
+    registerSource: source => {
+      sources.push(source)
+      return () => {
+        const index = sources.indexOf(source)
+        if (index >= 0) sources.splice(index, 1)
+      }
+    },
+  }
   const services = {
     locale,
     sessions: {
       scope: id => composerScopes.get(id), subagentAddress: () => undefined,
       binding: () => binding, using: (_, _opts, run) => run({ binding }),
     },
-    inputTriggers: { registerSource: source => sources.push(source) },
+    inputTriggers,
   }
   const commandUi = new CommandUiRuntime({
     get: key => services[key], effect: fn => fn(), on() {},
@@ -100,5 +109,5 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
     assert.equal(result, 'handled', 'unclaimed commands fall through to ordinary chat submission')
     snapshot = { ...snapshot, phase: 'plain' }
   }
-  return { commandUi, edit, pick, rows, state: input.state, controller, submitBare }
+  return { commandUi, inputTriggers, edit, pick, rows, state: input.state, controller, submitBare }
 }

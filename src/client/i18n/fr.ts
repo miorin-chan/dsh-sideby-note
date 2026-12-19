@@ -42,6 +42,7 @@ export const fr: Record<MessageKey, string> = {
   "composer.noteDescription": "Enregistrer le texte comme note ouverte sans l’envoyer au modèle",
   "composer.saveFailed": "Échec de l’enregistrement. Texte conservé. Retapez et sélectionnez /note pour réessayer.",
   "composer.summaryHint": "Demander au modèle de noter le sujet de la conversation",
+  "composer.summaryArgs": "La commande de résumé n’accepte pas de texte supplémentaire. Videz la saisie et envoyez /note-summary seul.",
   "composer.summaryUnavailable": "Le résumé dans Sideby Note est indisponible",
   "composer.summaryNotSaved": "Aucun résumé n’a été enregistré pendant ce tour",
   "composer.summaryRetrySave": "Résumé généré mais non enregistré. Relancez /note-summary pour réessayer uniquement l’enregistrement.",

@@ -38,6 +38,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Unloading Sideby Note aborts pending summary requests and delayed `/note` actions,
   so late results no longer show stale notices or clear the draft.
 - 停用边记部时会中止未完成的总结请求和待执行的 `/note` 动作，迟到的结果不会再显示过期提示或清空草稿。
+- `/note-summary` with extra text is now refused with a localized notice and keeps the draft instead
+  of being sent as a chat message.
+- 附带文字的 `/note-summary` 会被拒绝并保留草稿，不再作为普通消息发送。
 
 ## 0.1.5 — 2026-12-19
 
