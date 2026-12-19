@@ -8,6 +8,7 @@
 
 ## 源码仓库维护文档
 
+- [存储待修复清单](storage-issues.md)跟踪目录同步失败后的数据一致性和跨工作区整库重写。
 - [架构](architecture.md)记录运行时契约、数据模型、目录与构建流程。
 - [本机实装与验收 SOP](auto-test-sop.md)说明如何备份便笺数据、更新现用 profile 的已有条目并验收。
 - [截图与预览图 SOP](screenshot-sop.md)说明演示数据、截取流程与素材产出。
