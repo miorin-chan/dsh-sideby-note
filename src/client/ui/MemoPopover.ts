@@ -39,6 +39,7 @@ import { useListEdge } from './useListEdge'
 import { usePanelEscape } from './usePanelEscape'
 import { scrollNoteIntoView } from './position'
 import { orderNotes, type SectionOrders } from '../domain/order'
+import { copyText } from '../domain/clipboard'
 import { appendToConversation, type ComposerInputForSession } from '../domain/forward'
 
 import { TodoRow, type WriteLink } from './TodoRow'
@@ -550,10 +551,9 @@ export function MemoPopover(props: MemoPopoverProps) {
   }
 
   /**
-   * Archive an open note or reopen an archived one from the row's 更多 menu.
-   * The menu hands focus back to its trigger, and the row then leaves its
-   * section, so focus lands on the 更多 of the row that took its place, or on
-   * the section head once it emptied.
+   * Archive an open note (copying its text when present) or reopen an archived one.
+   * The row then leaves its section, so a keyboard user lands on the archive toggle
+   * of the row that took its place, or on the section head once it emptied.
    */
   const toggleArchive = async (item: WorkspaceNote, trigger: HTMLButtonElement) => {
     const key = noteKey(item)
@@ -564,21 +564,24 @@ export function MemoPopover(props: MemoPopoverProps) {
       return
     }
     const done = item.done !== true
+    const copyFirst = done && Boolean(item.text)
+    const hadFocus = document.activeElement === trigger
     const rows = trigger.closest('.dsh-an-rows')
     const index = rows ? [...rows.children].findIndex(node => node.contains(trigger)) : -1
     pendingWrites.current.add(key)
     try {
+      const copied = copyFirst ? await copyText(item.text) : false
       const ok = await setDone(item, done).catch(() => false)
       if (!ok) {
-        report('saveFailed')
+        report(copied ? 'copiedArchiveFailed' : 'saveFailed')
         return
       }
       if (done) setArchiveRetry(noteContentKey(item), false)
-      report(done ? 'archived' : 'unarchived')
-      requestAnimationFrame(() => {
+      report(!done ? 'unarchived' : !copyFirst ? 'archived' : copied ? 'copiedArchived' : 'archivedCopyFailed')
+      if (hadFocus) requestAnimationFrame(() => {
         if (document.activeElement !== document.body && document.activeElement !== trigger) return
         const remaining = rows?.isConnected ? [...rows.children] : []
-        const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-more')
+        const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-archive')
         const fallback = panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')
         ;(next ?? fallback)?.focus({ preventScroll: true })
       })
@@ -677,7 +680,6 @@ export function MemoPopover(props: MemoPopoverProps) {
       say,
       renderFactorySlot: props.renderFactorySlot,
       localeId,
-      onToast: report,
       onInsert: insertItem,
       onRecall: recallItem,
       onToggleArchive: toggleArchive,

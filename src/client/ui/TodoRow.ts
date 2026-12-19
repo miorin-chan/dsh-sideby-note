@@ -1,17 +1,16 @@
 /**
  * Insert into the visible conversation from the popover, or choose a target in the main panel.
  *
- * The link step and 退回 stay one click away; the 更多 menu closes the row and
- * holds copy and the archive toggle, the actions a note needs less often.
+ * The link step, 退回 and the archive toggle stay one click away: archiving an
+ * open note with text copies it to the clipboard in the same step.
  */
 import React from 'react'
 import type { BindingLevel } from '../domain/binding'
-import { copyText } from '../domain/clipboard'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
 import {
-  BindingGlyph, Glyph, IconArchive, IconCopy, IconInsert, IconMore, IconRewind, IconUnarchive,
-  Menu, MenuItemButton, Tooltip, withTooltip,
+  BindingGlyph, Glyph, IconArchive, IconInsert, IconRewind, IconUnarchive,
+  Tooltip, withTooltip,
 } from './primitives'
 import type { WorkspaceNote } from './useSessionMemoStore'
 
@@ -41,7 +40,6 @@ interface TodoRowProps {
   say: (key: string, vars?: Record<string, string>) => string
   renderFactorySlot?: React.ComponentProps<typeof AttachmentList>['renderFactorySlot']
   localeId: string
-  onToast?: (kind: 'copied' | 'copyFailed') => void
   onInsert: (item: WorkspaceNote, trigger: HTMLButtonElement, target?: WriteLink) => void | Promise<void>
   onRecall: (item: WorkspaceNote) => void | Promise<void>
   onToggleArchive: (item: WorkspaceNote, trigger: HTMLButtonElement) => void | Promise<void>
@@ -53,7 +51,7 @@ export function TodoRow(props: TodoRowProps) {
   const {
     item, archived, insertPending, main, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
     sessionLink, bindingAction, rowRef, highlighted,
-    say, renderFactorySlot, localeId, onToast, onInsert, onRecall, onToggleArchive, dragProps, onReorderKey,
+    say, renderFactorySlot, localeId, onInsert, onRecall, onToggleArchive, dragProps, onReorderKey,
   } = props
   const attachments = item.attachments ?? []
   const hasText = Boolean(item.text)
@@ -93,30 +91,7 @@ export function TodoRow(props: TodoRowProps) {
     className: 'dsh-an-workspaceName',
     title: workspaceLabel ? undefined : [workspaceName, props.removedWorkspaceId].filter(Boolean).join(' · '),
   }, workspaceName, props.removedWorkspaceId && ` · ${props.removedWorkspaceId.slice(-6)}`)
-  const moreLabel = say('item.more')
-  const moreRef = React.useRef<HTMLButtonElement>(null)
-  const [menuOpen, setMenuOpen] = React.useState(false)
-  const mountedRef = React.useRef(true)
-
-  React.useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  const copy = async () => {
-    const ok = await copyText(item.text)
-    if (!mountedRef.current) return
-    // Settled outcome goes to the frame-wide toast, which outlives the panel.
-    if (onToast) onToast(ok ? 'copied' : 'copyFailed')
-  }
-
-  /** Close the menu before the action runs; the menu itself hands focus back to its trigger. */
-  const choose = (action: () => unknown) => () => {
-    setMenuOpen(false)
-    void action()
-  }
+  const archiveLabel = say(archived ? 'item.unarchive' : hasText ? 'item.copyArchive' : 'item.archive')
 
   return h(
     'li',
@@ -125,7 +100,6 @@ export function TodoRow(props: TodoRowProps) {
       className: archived ? 'dsh-an-row dsh-an-rowArchived' : 'dsh-an-row',
       'data-row-id': item.id,
       'data-jump-highlight': highlighted ? '' : undefined,
-      'data-menu-open': menuOpen ? '' : undefined,
       tabIndex: rowRef ? -1 : undefined,
       'data-sortable': dragProps ? 'true' : undefined,
       ...dragProps,
@@ -215,31 +189,21 @@ export function TodoRow(props: TodoRowProps) {
           },
           h(IconRewind),
         )),
-        // The 更多 menu closes the row, holding copy and the archive toggle.
-        h(Menu, {
-          open: menuOpen,
-          onClose: () => setMenuOpen(false),
-          align: 'end',
-          portal: true,
-          anchor: withTooltip(moreLabel, h('button', {
+        // Open text notes copy to the clipboard as they archive; attachment-only notes archive alone,
+        // and archived notes reopen without touching the clipboard.
+        withTooltip(archiveLabel, h(
+          'button',
+          {
             type: 'button',
-            ref: moreRef,
-            className: 'dsh-an-iconBtn dsh-an-more',
-            'aria-label': moreLabel,
-            'aria-haspopup': 'menu',
-            'aria-expanded': menuOpen,
-            onClick: () => setMenuOpen(open => !open),
-          }, h(IconMore)), { disabled: menuOpen }),
-        },
-        hasText ? h(MenuItemButton, { key: 'copy', icon: h(IconCopy), onSelect: choose(copy), children: say('item.copy') }) : null,
-        h(MenuItemButton, {
-          key: 'archive',
-          icon: archived ? h(IconUnarchive) : h(IconArchive),
-          disabled: insertPending,
-          onSelect: choose(() => moreRef.current && onToggleArchive(item, moreRef.current)),
-          children: say(archived ? 'item.unarchive' : 'item.archive'),
-        }),
-        ),
+            className: 'dsh-an-iconBtn dsh-an-archive',
+            'aria-label': archiveLabel,
+            'aria-disabled': insertPending || undefined,
+            onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+              if (!insertPending) void onToggleArchive(item, event.currentTarget)
+            },
+          },
+          archived ? h(IconUnarchive) : h(IconArchive),
+        )),
       ),
     ),
   )

@@ -6,7 +6,7 @@
  * and checks the two registrations, the injected stylesheet and the host-DOM
  * header entry. It is the P1 stand-in for the real-GUI smoke test.
  */
-import { chooseRowAction, menuPrimitives, openRowMenu, pressRowButton, rowButton, rowMenuItem } from './testkit/menu.mts'
+import { menuPrimitives, pressRowButton, rowButton } from './testkit/menu.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -299,24 +299,21 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     assert.equal(archivedRow.hasAttribute('data-sortable'), false, 'archived rows retain archive order')
     assert.ok(archivedRow.querySelector('.dsh-an-leading'), 'the text keeps the shared edge')
     assert.equal(archivedRow.querySelector('.dsh-an-insert'), null, 'an archived note cannot be inserted again')
-    const more = archivedRow.querySelector('.dsh-an-more')
-    assert.equal(more.getAttribute('aria-haspopup'), 'menu')
-    assert.equal(more.getAttribute('aria-expanded'), 'false')
-    await act(async () => { openRowMenu(archivedRow) })
-    assert.equal(more.getAttribute('aria-expanded'), 'true')
-    assert.ok(archivedRow.hasAttribute('data-menu-open'), 'the row keeps its actions shown while the menu is open')
-    assert.ok(rowMenuItem(archivedRow, '复制'), 'an archived note can still be copied')
-    assert.ok(rowMenuItem(archivedRow, '取消归档'), 'an archived note can be reopened from the menu')
-    assert.equal(rowMenuItem(archivedRow, '退回'), undefined, '退回 stays on the row, outside the menu')
-    await act(async () => { openRowMenu(archivedRow) })
-    assert.equal(rowMenuItem(archivedRow, '取消归档'), undefined, 'the trigger closes its own menu')
-    assert.equal(archivedRow.hasAttribute('data-menu-open'), false)
+    assert.equal(archivedRow.querySelector('.dsh-an-more'), null, 'rows no longer carry a 更多 menu')
     assert.ok(rowButton(archivedRow, '退回'), 'an archived note can still be taken back')
+    assert.ok(rowButton(archivedRow, '取消归档'), 'an archived note can be reopened inline')
     const actionLabels = [...archivedRow.querySelectorAll('.dsh-an-actions button')].map(node => node.getAttribute('aria-label'))
-    assert.equal(actionLabels.at(-1), '更多操作', 'the 更多 menu closes the row')
+    assert.equal(actionLabels.at(-1), '取消归档', 'the archive toggle closes the row')
 
-    // The 更多 menu reopens an archived note and archives an open one by hand.
-    await chooseRowAction(act, archivedRow, '取消归档')
+    const copied = []
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async text => { copied.push(text) } },
+    })
+
+    // Unarchiving reopens the note without touching the clipboard; archiving a text note copies and archives it.
+    await pressRowButton(act, archivedRow, '取消归档')
+    assert.deepEqual(copied, [], 'unarchiving does not overwrite the clipboard')
     const reopened = browserWorkspaceItems(window).find(item => item.text === '新的一条')
     assert.equal(reopened.done, false, 'unarchiving moves the note back to the open list')
     assert.equal('completedAt' in reopened, false, 'the archive stamp goes with it')
@@ -325,9 +322,10 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     assert.equal(document.querySelector('.dsh-an-headerCount').textContent, '2')
     const archiveByHand = openRows().find(node => node.querySelector('.dsh-an-text').textContent === '新的一条')
-    await chooseRowAction(act, archiveByHand, '归档')
+    await pressRowButton(act, archiveByHand, '复制并归档')
+    assert.deepEqual(copied, ['新的一条'], 'archiving an open text note copies its text in the same click')
     const archivedByHand = browserWorkspaceItems(window).find(item => item.text === '新的一条')
-    assert.equal(archivedByHand.done, true, 'the menu archives an open note')
+    assert.equal(archivedByHand.done, true, 'the inline button archives an open note')
     assert.ok(Number.isFinite(archivedByHand.completedAt), 'archiving by hand stamps the time')
     assert.equal(composer.value, '新的一条', 'archiving by hand leaves the chat composer alone')
     assert.deepEqual(openTexts(), ['旧便笺'])

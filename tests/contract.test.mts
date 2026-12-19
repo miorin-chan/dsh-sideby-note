@@ -164,7 +164,6 @@ test('host and browser entries use the package identity', () => {
   assert.doesNotMatch(client, /BoundDock/)
   assert.match(client, /createPortal\(h\('div'/)
   assert.doesNotMatch(read('src/client/index.ts'), /createRoot/)
-  assert.match(client, /IconCopy/)
   assert.match(client, /copyText/)
   assert.match(client, /toast\.copied/)
   assert.match(client, /time\.createdArchived/)
@@ -256,6 +255,8 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
     'toast.revealFailed',
     'resize.width',
     'resize.height',
+    'item.copy',
+    'item.more',
   ]
   for (const id of LOCALE_IDS) {
     for (const gone of retiredKeys) {
@@ -603,7 +604,10 @@ test('transient outcomes go to the frame-wide toast seat', () => {
   assert.match(client, /ctx\.slots\.inject\('shell\.overlay'/)
   assert.match(client, /name: 'shell\.overlay'/)
   assert.match(client, /h\(Toast, \{/)
-  for (const kind of ['copied', 'inserted', 'recalled', 'recallBlocked', 'cleared', 'copyFailed', 'insertFailed', 'saveFailed']) {
+  for (const kind of [
+    'copied', 'copiedArchived', 'copiedArchiveFailed', 'archivedCopyFailed',
+    'inserted', 'recalled', 'recallBlocked', 'cleared', 'copyFailed', 'insertFailed', 'saveFailed',
+  ]) {
     assert.match(client, new RegExp(`toast\\.${kind}`), `missing toast copy for ${kind}`)
   }
   assert.doesNotMatch(client, /toast\.(?:un)?forwarded|toast\.forwardFailed/, 'the forward-mark toasts are gone')
@@ -643,9 +647,8 @@ test('icon-only controls use the shared tooltip', () => {
   const client = read('src/client/index.ts') + read('src/client/ui/primitives.ts') + read('src/client/ui/TodoRow.ts')
   assert.match(client, /function withTooltip\(/)
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
-  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|moreLabel|bindingAction\.label)/g)]
-  assert.equal(iconButtons.length, 5, 'insert, main archive retry, the link step, 退回 and the 更多 menu are icon actions')
-  assert.match(client, /anchor: withTooltip\(moreLabel, [\s\S]*?\{ disabled: menuOpen \}\)/, 'the open menu hides its trigger tooltip')
+  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|archiveLabel|bindingAction\.label)/g)]
+  assert.equal(iconButtons.length, 5, 'insert, main archive retry, the link step, 退回 and the archive toggle are icon actions')
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
 })
@@ -660,7 +663,7 @@ test('rewind is the product refresh arc flipped counter-clockwise', () => {
   assert.doesNotMatch(readCss(), /dsh-an-recall/, 'the text-button style is gone')
 })
 
-test('row actions keep the link step and 退回 inline and close with the 更多 menu', () => {
+test('row actions keep the link step, 退回 and the copy-and-archive toggle inline', () => {
   const client = read('src/client/ui/TodoRow.ts')
   const start = client.indexOf("{ className: 'dsh-an-actions' }")
   assert.ok(start > 0, 'row actions missing')
@@ -669,16 +672,12 @@ test('row actions keep the link step and 退回 inline and close with the 更多
   assert.match(actions, /main && !archived && retryArchive && withTooltip\(insertLabel/)
   const binding = actions.indexOf('bindingAction && withTooltip(bindingAction.label')
   const recall = actions.indexOf("withTooltip(say('item.recall')")
-  const menu = actions.indexOf('h(Menu, {')
-  assert.ok(binding > 0 && recall > binding && menu > recall, 'the link step, then 退回, then the 更多 menu')
-  assert.match(actions, /align: 'end',\n\s+portal: true,/, 'the menu card leaves the clipped list and aligns to the row end')
-  const copy = actions.indexOf("hasText ? h(MenuItemButton, { key: 'copy'")
-  const archive = actions.indexOf("key: 'archive'")
-  assert.ok(copy > menu && archive > copy, 'copy, then the archive toggle fill the menu')
-  assert.doesNotMatch(actions, /key: '(?:recall|binding)'/, 'the link step and 退回 stay out of the menu')
-  assert.match(actions, /icon: archived \? h\(IconUnarchive\) : h\(IconArchive\)/)
-  assert.match(actions, /children: say\(archived \? 'item\.unarchive' : 'item\.archive'\)/)
-  assert.doesNotMatch(client, /dsh-an-archive/, 'no inline archive toggle is left')
+  const archive = actions.indexOf('withTooltip(archiveLabel')
+  assert.ok(binding > 0 && recall > binding && archive > recall, 'the link step, then 退回, then the archive toggle')
+  assert.match(client, /const archiveLabel = say\(archived \? 'item\.unarchive' : hasText \? 'item\.copyArchive' : 'item\.archive'\)/)
+  assert.match(actions, /className: 'dsh-an-iconBtn dsh-an-archive'/)
+  assert.match(actions, /archived \? h\(IconUnarchive\) : h\(IconArchive\)/)
+  assert.doesNotMatch(client, /h\(Menu|MenuItemButton|dsh-an-more|item\.(?:more|copy)\b/, 'the row 更多 menu and separate copy button are gone')
   assert.doesNotMatch(actions, /item\.(?:edit|delete)|dsh-an-iconBtnDanger/, 'inline edit and delete are gone')
 })
 
@@ -845,13 +844,11 @@ test('rows are bare lines whose age gives way to the actions', () => {
   const rules = cssRules()
   const meta = rules.find(rule => rule.selector === '.dsh-an-meta' && rule.media.includes('hover:hover'))
   assert.ok(meta && /opacity:1/.test(meta.body), 'pointer devices show the age at rest')
-  const swap = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta,.dsh-an-row[data-menu-open] .dsh-an-meta')
-  const reveal = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions,.dsh-an-row[data-menu-open] .dsh-an-actions')
-  assert.ok(swap && /opacity:0/.test(swap.body), 'hover, visible keyboard focus and an open menu hide the age behind the actions')
+  const swap = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta')
+  const reveal = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions')
+  assert.ok(swap && /opacity:0/.test(swap.body), 'hover and visible keyboard focus hide the age behind the actions')
   assert.ok(reveal && /opacity:1;pointer-events:auto/.test(reveal.body), 'keyboard users can still see and use the actions')
-  // The menu card sits outside the row, so the row holds its hover look until the menu closes.
-  assert.match(css, /\.dsh-an-row\[data-menu-open\]\{background:var\(--an-hover\)\}/)
-  assert.match(css, /\.dsh-an-more\[aria-expanded="true"\]\{background:var\(--an-hover\)/)
+  assert.doesNotMatch(css, /data-menu-open|\.dsh-an-more/, 'no row menu styles remain')
   assert.doesNotMatch(css, /\.dsh-an-row:focus-within\s+\.dsh-an-(?:actions|meta)/,
     'a clicked link or row action must not hold the action bar open after the pointer leaves')
   // Archived notes only step down in ink; they are not struck through.

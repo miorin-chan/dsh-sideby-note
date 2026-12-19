@@ -53,8 +53,7 @@ In a blank chat, choose a workspace or leave the note unlinked. Links to archive
 show their status and are disabled. Notes from removed workspaces stay in **Global**. Unlink a note or choose
 **Rewind**, select a different workspace under **Add to…**, and save it again.
 
-Hovering a note shows the link step, **Rewind** (edit again) and **⋯ More** at the row's end.
-**Copy** and **Archive** (**Unarchive** on archived notes) live in the **⋯ More** menu.
+Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive** for attachment-only notes; **Unarchive** on archived notes) at the row's end.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, header button visibility, and panel size stay in the current browser.
 
 Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.

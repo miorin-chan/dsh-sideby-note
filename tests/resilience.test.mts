@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindingIssue, isWebBindingAllowed, normalizeBinding } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { bootBundle, panelFade } from './testkit/bundle.mts'
-import { chooseRowAction, pressRowButton } from './testkit/menu.mts'
+import { pressRowButton, rowButton } from './testkit/menu.mts'
 
 const note = (id, text, createdAt, extra = {}) => ({
   id, text, done: false, createdAt, updatedAt: createdAt, ...extra,
@@ -321,9 +321,17 @@ test('写入失败时读取不降级且保留输入', async t => {
 
   assert.equal(standaloneItems({ localStorage: app.window.__realStorage }).length, 1, 'nothing half-written reached the store')
 
-  // Archiving by hand fails the same way: the note stays open and unstamped.
-  await chooseRowAction(app.act, rowByText(app.popover, '已经保存的'), '归档')
+  // Archiving by hand fails the same way: even when copying succeeded, the note stays open and reports the partial failure.
+  const copied = []
+  Object.defineProperty(app.window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async text => { copied.push(text) } },
+  })
+  await pressRowButton(app.act, rowByText(app.popover, '已经保存的'), '复制并归档')
   await app.settle(20)
+  assert.deepEqual(copied, ['已经保存的'], 'the text still reached the clipboard')
+  assert.equal(app.document.querySelector('[data-test-toast]')?.textContent, '已复制，归档失败，请重试')
+  assert.equal(app.document.querySelector('[data-test-toast]')?.getAttribute('data-test-toast'), 'warning')
   assert.equal(rowByText(app.popover, '已经保存的').classList.contains('dsh-an-rowArchived'), false, 'a failed archive keeps the row open')
   const [kept] = standaloneItems({ localStorage: app.window.__realStorage })
   assert.equal(kept.done, false)
@@ -331,49 +339,97 @@ test('写入失败时读取不降级且保留输入', async t => {
   await app.dispose()
 })
 
-test('「更多」菜单不经会话即可归档与取消归档，焦点落到接替的一条', async t => {
+test('行尾归档按钮复制并归档（纯附件只归档、取消归档不复制），键盘焦点落到接替的一条', async t => {
+  const attachment = { id: 'a'.repeat(64), name: 'clip.png', size: 12, type: 'image/png' }
   const app = await bootBundle(t, {
-    prepare: window => seedSession(window, [note('a', '甲', 1), note('b', '乙', 2), note('c', '丙', 3)]),
+    prepare: window => seedSession(window, [
+      { id: 'att', text: '', attachments: [attachment], done: false, createdAt: 0, updatedAt: 0 },
+      note('a', '甲', 1),
+      note('b', '乙', 2),
+      note('c', '丙', 3),
+    ]),
+  })
+  const copied = []
+  let failCopy = false
+  Object.defineProperty(app.window.navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: async text => {
+        if (failCopy) throw new Error('clipboard denied')
+        copied.push(text)
+      },
+    },
   })
   await app.open()
   const composer = app.window.document.querySelector('[data-composer-input]')
   const openRows = () => [...app.popover.querySelectorAll('.dsh-an-rows:not(.dsh-an-doneRows) > .dsh-an-row')]
-  assert.deepEqual(openRows().map(textOf), ['丙', '乙', '甲'])
+  const toast = () => app.document.querySelector('[data-test-toast]')
+  assert.deepEqual(openRows().map(textOf), ['丙', '乙', '甲', ''])
 
   const nextFrame = () => app.act(async () => { await new Promise(resolve => app.window.requestAnimationFrame(resolve)) })
-  await chooseRowAction(app.act, openRows()[0], '归档')
+  const focusAndPress = async (row, label) => {
+    const button = rowButton(row, label)
+    assert.ok(button, `row has no ${label} button`)
+    await app.act(async () => {
+      button.focus()
+      button.click()
+    })
+  }
+  await focusAndPress(openRows()[0], '复制并归档')
   await nextFrame()
   const archived = standaloneItems(app.window).find(item => item.id === 'c')
   assert.equal(archived.done, true)
   assert.ok(archived.completedAt > 0, 'archiving by hand stamps the completion time')
+  assert.deepEqual(copied, ['丙'])
+  assert.equal(toast()?.textContent, '已复制并归档')
+  assert.equal(toast()?.getAttribute('data-test-toast'), 'success')
   assert.equal(composer.value, '', 'archiving by hand writes nothing into the conversation')
-  assert.deepEqual(openRows().map(textOf), ['乙', '甲'])
-  assert.equal(app.window.document.activeElement, openRows()[0].querySelector('.dsh-an-more'),
-    'focus moves to the 更多 of the row that took its place')
+  assert.deepEqual(openRows().map(textOf), ['乙', '甲', ''])
+  assert.equal(app.window.document.activeElement, openRows()[0].querySelector('.dsh-an-archive'),
+    'focus moves to the archive toggle of the row that took its place')
   await app.settle(20)
-  assert.equal(app.button.querySelector('.dsh-an-headerCount').textContent, '2')
+  assert.equal(app.button.querySelector('.dsh-an-headerCount').textContent, '3')
 
-  // The last open row hands focus to the section head once the list empties.
   // Focus the user moved elsewhere while the write ran stays where they put it.
-  await chooseRowAction(app.act, rowByText(app.popover, '乙'), '归档')
+  await focusAndPress(rowByText(app.popover, '乙'), '复制并归档')
   composer.focus()
   await nextFrame()
-  assert.deepEqual(openRows().map(textOf), ['甲'])
+  assert.deepEqual(openRows().map(textOf), ['甲', ''])
   assert.equal(app.window.document.activeElement, composer, 'archiving does not pull focus back from the composer')
 
-  await chooseRowAction(app.act, rowByText(app.popover, '甲'), '归档')
+  // Clipboard failure never blocks archiving and reports a non-success warning.
+  failCopy = true
+  await focusAndPress(rowByText(app.popover, '甲'), '复制并归档')
+  await nextFrame()
+  assert.equal(standaloneItems(app.window).find(item => item.id === 'a').done, true)
+  assert.equal(toast()?.textContent, '已归档，复制失败')
+  assert.equal(toast()?.getAttribute('data-test-toast'), 'warning')
+  assert.deepEqual(copied, ['丙', '乙'])
+
+  // An attachment-only note archives without touching the clipboard, and emptying hands focus to the section head.
+  failCopy = false
+  const attRow = openRows()[0]
+  assert.equal(rowButton(attRow, '复制并归档'), undefined)
+  await focusAndPress(attRow, '归档')
   await nextFrame()
   assert.deepEqual(openRows(), [])
+  assert.deepEqual(copied, ['丙', '乙'], 'attachment-only archive leaves the clipboard untouched')
+  assert.equal(toast()?.textContent, '已归档')
+  assert.equal(toast()?.getAttribute('data-test-toast'), 'success')
   assert.ok(app.window.document.activeElement?.classList.contains('dsh-an-doneToggle'), 'focus lands on a section head')
 
+  // Unarchiving reopens the note without touching the clipboard.
   await app.act(async () => { app.popover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click() })
-  await chooseRowAction(app.act, rowByText(app.popover, '乙'), '取消归档')
+  await pressRowButton(app.act, rowByText(app.popover, '乙'), '取消归档')
   const reopened = standaloneItems(app.window).find(item => item.id === 'b')
   assert.equal(reopened.done, false)
   assert.equal('completedAt' in reopened, false, 'reopening drops the archive stamp')
+  assert.deepEqual(copied, ['丙', '乙'], 'unarchiving leaves the clipboard untouched')
+  assert.equal(toast()?.textContent, '已移回待续')
   assert.deepEqual(openRows().map(textOf), ['乙'])
-  await chooseRowAction(app.act, rowByText(app.popover, '乙'), '归档')
-  assert.equal(standaloneItems(app.window).find(item => item.id === 'b').done, true, 'the reopened note offers 归档 again')
+  await pressRowButton(app.act, rowByText(app.popover, '乙'), '复制并归档')
+  assert.equal(standaloneItems(app.window).find(item => item.id === 'b').done, true, 'the reopened note offers 复制并归档 again')
+  assert.deepEqual(copied, ['丙', '乙', '乙'])
   await app.dispose()
 })
 
@@ -1250,10 +1306,16 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces
   assert.ok(storedWorkspaces['ws-a'].items.some(item => item.text === '工作区 Alpha 第二条'))
 
-  // Manual archive is still available and keeps ordinary navigation on archived rows.
+  // Manual archive copies and archives inline and keeps ordinary navigation on archived rows.
+  const stageCopied = []
+  Object.defineProperty(app.window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async text => { stageCopied.push(text) } },
+  })
   const resubmitted = [...stage.querySelectorAll('.dsh-an-row')].find(row => textOf(row) === '工作区 Alpha 第二条')
   assert.ok(resubmitted.querySelector('.dsh-an-workspaceJump [data-test-icon="insert"]'))
-  await chooseRowAction(app.act, resubmitted, '归档')
+  await pressRowButton(app.act, resubmitted, '复制并归档')
+  assert.deepEqual(stageCopied, ['工作区 Alpha 第二条'])
   const archivedInStage = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces'))
     .workspaces['ws-a'].items.find(item => item.text === '工作区 Alpha 第二条')
   assert.equal(archivedInStage.done, true, 'archiving from the global view writes the note\'s own workspace')

@@ -69,6 +69,9 @@ export async function bootBundle(t, options = {}) {
     'react-dom/client': ReactDOMClient,
     '@deepseek-ai/dsh-client-ui-primitives': {
       ...menuPrimitives(React),
+      Toast: ({ text, tone }) => React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text),
+      FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
+      IconCloseFillRegular: () => React.createElement('svg'),
       Button: React.forwardRef(({ size, variant, ...props }, ref) => React.createElement('button', {
         type: 'button', ref, 'data-test-button': size, ...props,
       })),

@@ -21,8 +21,8 @@ export const Tooltip = typeof PRIMITIVES.Tooltip === 'function' ? PRIMITIVES.Too
 export const Toast = typeof PRIMITIVES.Toast === 'function' ? PRIMITIVES.Toast : null
 export const Switch = typeof PRIMITIVES.Switch === 'function' ? PRIMITIVES.Switch : null
 export const SegmentedControl = typeof PRIMITIVES.SegmentedControl === 'function' ? PRIMITIVES.SegmentedControl : null
-/** The row's 更多 menu; every DSH this plugin supports seeds both, so no fallback renders the rows inline. */
-export const { Menu, MenuItemButton } = PRIMITIVES
+/** Shared menu primitive for workspace pickers. */
+export const { Menu } = PRIMITIVES
 export const icon = (name: string): IconComponent | null => {
   const candidate = PRIMITIVE_TABLE[name]
   return typeof candidate === 'function' ? (candidate as IconComponent) : null
@@ -39,11 +39,9 @@ export function Glyph(props: { name: string; size?: number; className?: string }
   return h(Component, { size: props.size, className: props.className })
 }
 
-export const IconCopy = () => h(Glyph, { name: 'IconCopyOutlineRegular', size: 14 })
 export const IconInsert = () => h(Glyph, { name: 'IconListPenOutlineRegular', size: 14 })
 export const IconArchive = () => h(Glyph, { name: 'IconArchiveOutlineRegular', size: 14 })
 export const IconUnarchive = () => h(Glyph, { name: 'IconUnarchiveOutlineRegular', size: 14 })
-export const IconMore = () => h(Glyph, { name: 'IconEllipsisOutlineRegular', size: 14 })
 /**
  * Rewind is the product refresh arc mirrored to run counter-clockwise (↺):
  * the set has no undo glyph, and flipping keeps the shell's stroke and size.

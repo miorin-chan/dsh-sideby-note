@@ -12,6 +12,17 @@ This file records user-visible changes only.
 Screenshots, marketplace listing material, documentation structure and the release pipeline are tracked
 in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never carry build or operations chores.
 
+## next-released
+
+### Changed
+
+- Merged **Copy** and **Archive** into a single inline **Copy and archive** button
+  at the end of open text notes, removing the **More** menu.
+  Attachment-only notes keep **Archive**, archived notes show **Unarchive** without touching the clipboard,
+  and plain text can still be selected directly to copy without archiving.
+- 将待续便笺的 **复制** 与 **归档** 合并为行尾单个 **复制并归档** 按钮，移除 **⋯ 更多** 菜单。
+  纯附件便笺保留 **归档**，已归档条目显示 **取消归档** 且不改写剪贴板；只需复制时可直接框选正文。
+
 ## 0.1.5 — 2026-12-19
 
 ### Added
