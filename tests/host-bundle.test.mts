@@ -7,6 +7,7 @@
  * no writes anywhere).
  */
 import { menuPrimitives, pressRowButton } from './testkit/menu.mts'
+import { imageMenu } from './testkit/image-menu.mts'
 import { slashMenu } from './testkit/slash.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -203,9 +204,11 @@ async function setup(options = {}) {
     getLocale: () => ({ id: 'zh' }),
   }
   const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, locale, composerScopes) : undefined
+  const menu = options.imageMenu && imageMenu(window, React, ReactJSXRuntime, options.imageMenu === 'desktop')
   const ctx = {
     inject: (deps, mount) => {
       if (slash && deps.includes('commandUi')) mount({ commandUi: slash.commandUi })
+      if (menu && deps.includes('contextMenus')) mount(menu.ctx)
     },
     get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
     effect: fn => {
@@ -265,7 +268,7 @@ async function setup(options = {}) {
     return popover
   }
 
-  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, React, slash }
+  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, React, slash, menu }
 }
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
@@ -796,6 +799,68 @@ function mountChatComposer({ window, composerScopes }, sessionId = 'session-1', 
     }
   })
   return chat
+}
+
+for (const platform of ['desktop', 'web']) {
+  test(`图片右键和键盘菜单只保留一个保存入口，原生会话不受影响 (${platform})`, async t => {
+    const ctx = await setup({ nativeGallery: true, imageMenu: platform })
+    const { window, menu, act, settle } = ctx
+    t.after(() => { menu.dispose(); window.close() })
+    const { button } = await ctx.openPanel()
+    await act(async () => button.click())
+    const panel = window.document.querySelector('.dsh-an-popover')
+    await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [
+      new window.File(['original'], '截图.png', { type: 'image/png' }),
+    ]))
+    const thumb = panel.querySelector('[data-test-native-gallery]')
+    const image = thumb.querySelector('img')
+    const rightClick = node => node.dispatchEvent(new window.MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 12, clientY: 24,
+    }))
+    const desktop = platform === 'desktop'
+    const expected = ['复制图片', desktop ? '另存为…' : '下载']
+    const labels = () => Array.from(menu.state().items, item => item.label)
+    const menus = menu.ctx.contextMenus
+    assert.equal(rightClick(panel.querySelector('.dsh-an-imageRemove')), true)
+    assert.equal(rightClick(image), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    assert.equal(menu.state().point.x, 12)
+    assert.equal(window.document.activeElement, thumb)
+    if (desktop) {
+      const popup = window.document.createElement('div')
+      popup.setAttribute('role', 'menu')
+      window.document.body.append(popup)
+      popup.dispatchEvent(new window.Event('pointerdown', { bubbles: true }))
+      menu.select(menu.state().items[1].id)
+      popup.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }))
+      popup.remove()
+      await settle(10)
+      assert.ok(panel.isConnected, 'choosing Save As keeps the note panel open')
+      assert.equal(menu.saves.length, 1)
+      assert.equal(menu.saves[0].mode, 'saveAs')
+      assert.equal(menu.saves[0].url, image.src)
+      assert.equal(menu.saves[0].name, '截图.png')
+    } else menus.close()
+    const key = new window.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })
+    assert.equal(thumb.dispatchEvent(key), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    assert.equal(menu.state().point.x, thumb.getBoundingClientRect().left)
+    menus.close()
+    await act(async () => panel.querySelector('.dsh-an-addBtn').click())
+    const saved = panel.querySelector('.dsh-an-row [data-test-native-gallery]')
+    await act(async () => saved.click())
+    assert.equal(rightClick(window.document.querySelector('[role="dialog"] img')), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    menus.close()
+    const original = menus.resolve({ kind: 'image', value: { url: image.src, name: '截图.png' } })
+    await original.ready
+    assert.deepEqual(Array.from(original.source.getSnapshot(), action => action.label),
+      desktop ? ['复制图片', '下载', '另存为…'] : expected)
+    original.dispose()
+  })
 }
 
 test('附件可选择粘贴拖放并随便笺恢复', async t => {

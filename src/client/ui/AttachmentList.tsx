@@ -13,6 +13,7 @@ import {
   fileSizeText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { previewKind, readAttachment, type NoteAttachment } from '../domain/attachments'
+import { useImageMenu } from './imageMenu'
 import { Glyph, icon, withTooltip } from './primitives'
 
 export const attachmentCSS = `
@@ -231,6 +232,7 @@ function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemov
   const [decoded, setDecoded] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const { url, failed, fail } = useAttachmentPreview(attachment, visible)
+  const menu = useImageMenu(url, name)
   React.useEffect(() => {
     if (visible || !itemRef.current) return
     const observer = new IntersectionObserver(entries => {
@@ -262,7 +264,7 @@ function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemov
   }, { fallback: thumbnail })
 
   return (
-    <div ref={itemRef} className="dsh-an-attachment dsh-an-imageItem" onErrorCapture={fail}>
+    <div ref={itemRef} className="dsh-an-attachment dsh-an-imageItem" onErrorCapture={fail} {...menu}>
       {gallery || thumbnail}
       {!url && <span className="dsh-an-srOnly" role="status">{say('attachment.loading')}</span>}
       {onRemove && (

@@ -24,6 +24,7 @@ import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcut
 
 import CSS from './styles/panel.css?inline'
 import { attachmentCSS } from './ui/AttachmentList'
+import { ImageMenuContext, isImageMenuClick, registerImageMenu } from './ui/imageMenu'
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
 import { hasVisibleSessionEditor } from './domain/forward'
@@ -89,6 +90,7 @@ export const inject = ['slots']
 /** Compact floating memo list, anchored to the entry that opened it. */
 export function apply(ctx: Context): void {
   const locale: LocaleLike | undefined = ctx.get('locale')
+  const getImageMenus = registerImageMenu(ctx)
   let workspaceCatalog: NoteWorkspace[] | null = null
 
   // One document-level sheet covers both the panel and the composer dock;
@@ -508,7 +510,7 @@ export function apply(ctx: Context): void {
         return (current.anchorRef.current !== null && path.includes(current.anchorRef.current))
           || (current.containerRef.current !== null && path.includes(current.containerRef.current))
       }
-      const onPointerDown = (event: PointerEvent) => { startedInside = isInside(event) }
+      const onPointerDown = (event: PointerEvent) => { startedInside = isInside(event) || isImageMenuClick(getImageMenus(), event) }
       const onClick = (event: MouseEvent) => {
         if (event.detail === 0) return
         const inside = startedInside || isInside(event)
@@ -541,7 +543,7 @@ export function apply(ctx: Context): void {
         inert: closing,
         onClickCapture: (event: React.MouseEvent) => panelClicks.add(event.nativeEvent),
         'data-dsh-memo-popover-root': 'true',
-      }, h(MemoPopover, {
+      }, h(ImageMenuContext.Provider, { value: getImageMenus }, h(MemoPopover, {
         sessionId: panel.sessionId,
         say: tr,
         locale,
@@ -563,7 +565,7 @@ export function apply(ctx: Context): void {
           : undefined,
         onToast: toastSeat.show,
         voiceRuntime,
-      })), document.body, String(panel.id)),
+      }))), document.body, String(panel.id)),
     )
   }
 
@@ -870,7 +872,7 @@ export function apply(ctx: Context): void {
       if (catalog) void migrateWorkspaceNotes(catalog)
       notifyTodoChange()
     }, [hasWorkspaceHook, catalog])
-    return h(MemoPopover, {
+    return h(ImageMenuContext.Provider, { value: getImageMenus }, h(MemoPopover, {
       sessionId: '',
       surface: 'main',
       say: tr,
@@ -891,7 +893,7 @@ export function apply(ctx: Context): void {
         : undefined,
       onToast: toastSeat.show,
       voiceRuntime,
-    })
+    }))
   }
 
   function SidebyNoteSidebarIcon({ size }: PropsRuntime<'sidebar.panellist'>) {

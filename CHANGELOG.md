@@ -27,9 +27,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 ### Changed
 
 - Removed the extra download buttons from draft and saved attachments.
-  Use **Save As** in the native image menu to save a picture.
+  The image menu now shows **Save As** on Desktop and **Download** on the Web.
 - 草稿和便笺的附件不再单独显示下载按钮。
-  保存图片时可用原生菜单里的「另存为」。
+  图片右键菜单只保留一个保存入口，桌面版用「另存为」，网页版用「下载」。
 - The floating panel fades out in place when closed.
   With reduced motion enabled, it closes immediately.
 - 右上角和居中浮窗关闭时原地淡出。

@@ -25,6 +25,7 @@ test('package declares the DSH bundle and web client halves', () => {
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-chat',
     '@deepseek-ai/dsh-client-ui-commands',
+    '@deepseek-ai/dsh-client-ui-context-menu',
     '@deepseek-ai/dsh-client-ui-conversation',
     '@deepseek-ai/dsh-client-ui-layout',
     '@deepseek-ai/dsh-client-ui-sidebar',
