@@ -85,6 +85,7 @@ export const ru: Record<MessageKey, string> = {
   "binding.toNone": "Снять привязку",
   "session.linked": "Привязанный сеанс",
   "session.archived": "Сеанс в архиве",
+  "session.blank": "Пустой сеанс",
   "session.current": "Текущий сеанс",
   "session.open": "Открыть привязанный сеанс",
   "toast.sessionUnavailable": "Привязанный сеанс недоступен.",

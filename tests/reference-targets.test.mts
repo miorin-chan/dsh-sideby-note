@@ -52,6 +52,26 @@ test('归档会话只显示状态，恢复后可打开，点击前再归档也�
   assert.deepEqual(f.stored().w.items, [note])
 })
 
+test('空白会话旧链接不可用，工作区入口保留，实时空白状态优先于旧摘要', async t => {
+  const f = await setup(t)
+  f.sessions.byId.s.blank = true
+  await f.render()
+  assert.match(f.stage.querySelector('.dsh-an-sessionLabel').textContent, /空白会话/)
+  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-workspaceJump'))
+  await f.close()
+  f.sessions.byId.s.blank = false
+  await f.app.render({ ...f.props, sessionId: 's', useSession: select => select({ blank: true }) })
+  const panel = await f.app.open()
+  const link = panel.querySelector('form .dsh-an-sessionBinding')
+  for (const level of ['workspace', 'none', 'workspace']) {
+    assert.equal(link.dataset.binding, level)
+    await f.app.act(async () => link.click())
+  }
+  assert.equal(panel.querySelector('[data-binding-action="session"]'), null)
+  assert.deepEqual(f.stored().w.items, [note])
+})
+
 test('导航后目标被归档，即使编辑器出现也不写入或归档便笺', async t => {
   const f = await setup(t)
   await f.click('.dsh-an-sessionJump')

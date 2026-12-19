@@ -360,11 +360,10 @@ test('独立会话与空白独立会话跳过工作区层级并正确处理焦�
     await f.click(rowLink())
     await f.app.act(async () => { await new Promise(resolve => f.app.window.requestAnimationFrame(resolve)) })
     assert.equal(f.items(UNASSIGNED)[0].linkedSessionId, undefined)
-    assert.equal(rowLink().disabled, true, 'a blank standalone session cannot bind the note again')
-    assert.equal(rowLink().getAttribute('aria-label'), toSessionLabel)
+    assert.equal(rowLink(), null, 'a blank standalone session never offers a session link')
     assert.ok(
       f.app.document.activeElement === f.row('独立会话便笺')!.querySelector('button[aria-label="退回"]'),
-      'disabling the row link button moves focus to rewind',
+      'removing the row link button moves focus to rewind',
     )
   } finally {
     await f.app.dispose()

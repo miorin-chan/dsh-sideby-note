@@ -33,7 +33,6 @@ interface TodoRowProps {
   bindingAction?: {
     actionLevel: BindingLevel
     label: string
-    disabled: boolean
     onCycle: (hadFocus: boolean) => Promise<boolean | undefined>
   }
   rowRef?: React.Ref<HTMLLIElement>
@@ -94,7 +93,6 @@ export function TodoRow(props: TodoRowProps) {
     title: workspaceLabel ? undefined : workspaceName,
   }, workspaceName)
   const moreLabel = say('item.more')
-  const recallRef = React.useRef<HTMLButtonElement>(null)
   const moreRef = React.useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = React.useState(false)
   const mountedRef = React.useRef(true)
@@ -196,16 +194,11 @@ export function TodoRow(props: TodoRowProps) {
           className: 'dsh-an-iconBtn dsh-an-sessionBinding',
           'aria-label': bindingAction.label,
           'data-binding-action': bindingAction.actionLevel,
-          disabled: insertPending || bindingAction.disabled,
-          onClick: async (event: React.MouseEvent<HTMLButtonElement>) => {
+          disabled: insertPending,
+          onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
             const trigger = event.currentTarget
             const hadFocus = document.activeElement === trigger
-            // A step that disables the button hands its focus to 退回 beside it.
-            if (await bindingAction.onCycle(hadFocus) && hadFocus) requestAnimationFrame(() => {
-              if (!trigger.isConnected) return
-              if (!trigger.disabled || (document.activeElement !== trigger && document.activeElement !== document.body)) return
-              recallRef.current?.focus({ preventScroll: true })
-            })
+            void bindingAction.onCycle(hadFocus)
           },
         }, h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }))),
         // Rewind moves the note back to the panel's editor.
@@ -213,7 +206,6 @@ export function TodoRow(props: TodoRowProps) {
           'button',
           {
             type: 'button',
-            ref: recallRef,
             className: 'dsh-an-iconBtn dsh-an-rewind',
             'aria-label': say('item.recall'),
             ...(main && (!writeLinks || (!onOpenWorkspace && !sessionLink?.onOpen)) ? reorder : undefined),

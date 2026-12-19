@@ -63,6 +63,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 - Archived sessions keep their links but cannot receive notes until restored.
 - 归档会话保留关联并显示归档状态，恢复前无法通过便笺打开或填入。
+- Blank conversations only offer workspace or unlinked notes, including when saving with `/note`.
+- 空白会话中只能绑定工作区或不绑定，`/note` 遵循同一规则。
+  旧空白会话链接暂停使用。
 
 ## 0.1.4 — 2026-12-15
 

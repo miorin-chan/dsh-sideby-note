@@ -28,7 +28,7 @@ import { ImageMenuContext, isImageMenuClick, registerImageMenu } from './ui/imag
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
 import { hasVisibleSessionEditor } from './domain/forward'
-import { bindWorkspace, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
+import { bindWorkspace, sessionReadyFor, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import { bootStorage, retryStorage } from './storage/boot'
 import { disposeDraftUploads } from './storage/draftUploads'
 import {
@@ -94,8 +94,9 @@ export function apply(ctx: Context): void {
   let workspaceCatalog: NoteWorkspace[] | null = null
   let workspaceState: WorkspaceSnapshot | null = null
   const readWorkspaces = () => ctx.get('workspaces')?.list?.getSnapshot() ?? workspaceState
-  const sessionIssue = (id: string) => {
+  const sessionIssue = (id: string, allowBlank = false) => {
     if (readWorkspaces()?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
+    if (!allowBlank && (!sessionReadyFor(id) || readSessionList()?.byId[id as SessionIdOf]?.blank)) return 'session.blank' as const
   }
 
   // One document-level sheet covers both the panel and the composer dock;
@@ -707,17 +708,18 @@ export function apply(ctx: Context): void {
     const useSessions = typeof props.useSessions === 'function' ? props.useSessions : useNoSessions
     const snapshot = useWorkspaces(state => state)
     const summary = useSessions(state => state?.byId?.[sessionId as SessionIdOf])
-    const sessionReady = !snapshot?.archivedSessionIds?.includes(sessionId as SessionIdOf)
-      && (summary?.blank === undefined ? !props.newSessionPage : !summary.blank)
+    const blank = props.useSession?.(session => session.blank)
+    const sessionReady = !blank && !summary?.blank && (!props.newSessionPage || (blank ?? summary?.blank) === false)
     const idle = props.useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
       && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
     const empty = props.useInput?.(input => !input.attachmentIds.length && !input.occurrences.length && !input.queue?.length
       && (input.draft === '' || /^\/\S*$/u.test(input.draft)))
     const canSummarize = props.useConversation?.(conversation => idle && empty && hasExchange(conversation))
     React.useLayoutEffect(() => {
-      summarySessionId = canSummarize && sessionReady ? sessionId : undefined
+      summarySessionId = canSummarize && sessionReady && !snapshot?.archivedSessionIds?.includes(sessionId as SessionIdOf)
+        ? sessionId : undefined
       return () => { if (summarySessionId === sessionId) summarySessionId = undefined }
-    }, [sessionId, canSummarize, sessionReady])
+    }, [sessionId, canSummarize, sessionReady, snapshot])
     const catalog = React.useMemo(
       () => parseWorkspaceCatalog(snapshot, hasWorkspaceHook),
       [hasWorkspaceHook, snapshot],
@@ -742,7 +744,7 @@ export function apply(ctx: Context): void {
       const workspaceChanged = workspaceForSession(activeSessionId)?.workspaceId !== workspace?.workspaceId
       workspaceState = snapshot
       workspaceCatalog = catalog
-      bindWorkspace(sessionId, workspace, sessionReady, catalog)
+      bindWorkspace(sessionId, workspace, sessionReady, catalog, () => !sessionIssue(sessionId))
       activeSessionId = sessionId
       if (panel && (sessionChanged || workspaceChanged)) {
         updatePanel({

@@ -9,13 +9,13 @@ export type NoteWorkspace = Pick<WorkspaceView, 'workspaceId' | 'title'> & {
 
 export const UNASSIGNED_WORKSPACE = 'sideby-note:unassigned'
 
-let binding: { sessionId: string; workspace: NoteWorkspace | null; ready: boolean; catalogReady: boolean } = {
-  sessionId: '', workspace: null, ready: true, catalogReady: false,
+let binding: { sessionId: string; workspace: NoteWorkspace | null; ready: boolean; canBind: () => boolean; catalogReady: boolean } = {
+  sessionId: '', workspace: null, ready: true, canBind: () => false, catalogReady: false,
 }
 let workspaces: NoteWorkspace[] = []
 
-export function bindWorkspace(sessionId: string, workspace: NoteWorkspace | null, ready: boolean, catalog: NoteWorkspace[] | null) {
-  binding = { sessionId, workspace, ready, catalogReady: catalog !== null }
+export function bindWorkspace(sessionId: string, workspace: NoteWorkspace | null, ready: boolean, catalog: NoteWorkspace[] | null, canBind: () => boolean) {
+  binding = { sessionId, workspace, ready, canBind, catalogReady: catalog !== null }
   workspaces = catalog ?? []
 }
 
@@ -45,5 +45,5 @@ export function sessionReadyFor(sessionId: string) {
 }
 
 export function bindableSessionId(sessionId: string): string | undefined {
-  return sessionId && binding.sessionId === sessionId && binding.ready ? sessionId : undefined
+  return sessionId && binding.sessionId === sessionId && binding.ready && binding.canBind() ? sessionId : undefined
 }

@@ -85,6 +85,7 @@ export const fr: Record<MessageKey, string> = {
   "binding.toNone": "Dissocier",
   "session.linked": "Session liée",
   "session.archived": "Session archivée",
+  "session.blank": "Session vide",
   "session.current": "Session actuelle",
   "session.open": "Ouvrir la session liée",
   "toast.sessionUnavailable": "La session liée n’est pas disponible.",

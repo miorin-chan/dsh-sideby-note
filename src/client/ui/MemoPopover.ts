@@ -235,7 +235,7 @@ interface MemoPopoverProps {
   onOpenSession: (sessionId: string, note: NoteJump) => void
   openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
   getActiveSessionId: () => string
-  sessionIssue: (id: string) => 'session.archived' | undefined
+  sessionIssue: (id: string, allowBlank?: boolean) => 'session.archived' | 'session.blank' | undefined
   sessionTitle: (id: string) => string | undefined
   onToast?: (kind: string, vars?: Record<string, string>) => void
   voiceRuntime: VoiceRuntime
@@ -487,9 +487,10 @@ export function MemoPopover(props: MemoPopoverProps) {
           if (!opened || operation.signal.aborted) return
           destination = opened
         }
-        const bindingIsCurrent = () => props.getActiveSessionId() === destination && !props.sessionIssue(destination) && unchanged()
+        const allowBlank = target === 'workspace' || !item.linkedSessionId
+        const bindingIsCurrent = () => props.getActiveSessionId() === destination && !props.sessionIssue(destination, allowBlank) && unchanged()
         if (!unchanged()) return noteChanged()
-        if (props.sessionIssue(destination)) return report('sessionUnavailable')
+        if (props.sessionIssue(destination, allowBlank)) return report('sessionUnavailable')
         if (!destination || props.getActiveSessionId() !== destination) return report('sessionMismatch')
         const partialKey = JSON.stringify([contentKey, destination])
         const previous = partialForwards.get(partialKey)
@@ -596,8 +597,8 @@ export function MemoPopover(props: MemoPopoverProps) {
       if (!result.ok) return false
       const leftWorkspaceFilter = Boolean(workspaceFilter && target.workspaceId !== workspaceFilter)
       if (leftWorkspaceFilter) report('unlinkedGlobal')
-      // A row that moved lists remounts; a keyboard user follows it to its link step.
-      if (movedAcrossWorkspaces && hadFocus) {
+      // Follow a moved row or a link that disappears after the last available step.
+      if (hadFocus && (movedAcrossWorkspaces || !nextBinding(target, ctx))) {
         const nextRowId = workspaceFilter
           ? (result.noteId ?? item.noteId)
           : JSON.stringify([target.workspaceId, result.noteId ?? item.noteId])
@@ -638,11 +639,9 @@ export function MemoPopover(props: MemoPopoverProps) {
     const rowCtx = bindingContextOf(workspaceId, getBindableSessionId())
     const rowBinding = classifyBinding(owner, linkedSessionId)
     const rowNext = nextBinding(rowBinding, rowCtx)
-    const showRowBinding = countsAvailable && (rowNext !== null || Boolean(sessionId))
-    const bindingAction = showRowBinding ? {
-      actionLevel: rowNext ? rowNext.level : 'session',
-      label: rowNext ? say(bindingActionKey(rowBinding, rowNext)) : say('binding.toSession'),
-      disabled: rowNext === null,
+    const bindingAction = countsAvailable && rowNext ? {
+      actionLevel: rowNext.level,
+      label: say(bindingActionKey(rowBinding, rowNext)),
       onCycle: (hadFocus: boolean) => cycleRowBinding(item, hadFocus),
     } : undefined
     const showWorkspace = isMainSurface || effectiveMode === 'global'

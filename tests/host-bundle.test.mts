@@ -336,7 +336,7 @@ async function commandSession(t, options = {}) {
     sessionId,
     useWorkspaces: select => select({ phase: 'ready', items: [{ workspaceId: 'ws-1', title: '工作区', sessionIds: [sessionId] }] }),
     useInput: select => React.useSyncExternalStore(state.subscribe, () => select(state.getSnapshot())),
-    useSession: select => select({ openState: 'open', pendingSubmissions: [], running: options.running }),
+    useSession: select => select({ openState: 'open', blank: !!options.blank, pendingSubmissions: [], running: options.running }),
     useConversation: select => select({ views: new Map([['chat', {
       navigation: { items: () => options.blank ? [] : [{ turn: 1, prompt: '问题', response: '回答' }] },
       timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
@@ -360,6 +360,15 @@ async function commandSession(t, options = {}) {
   const toast = () => window.document.querySelector('[data-test-toast]')?.textContent
   return { ...ctx, type, choose, notes, toast, snapshot: state.getSnapshot }
 }
+
+test('空白会话在会话列表尚无摘要时用 /note 也只绑定工作区', async t => {
+  const { type, choose, notes } = await commandSession(t, { blank: true })
+  await type('稍后继续 /note')
+  await choose('enter')
+  const items = await notes()
+  assert.equal(items.length, 1)
+  assert.equal(items[0].linkedSessionId, undefined)
+})
 
 test('末尾 /note 由 DSH 菜单确认，Tab、回车和点击均只保存正文，Esc 保留整段输入', async t => {
   const { type, choose, snapshot, slash, notes, calls } = await commandSession(t)
