@@ -13,12 +13,12 @@ Jot down follow-ups and attachments (up to 10 files, 25 MiB each) beside the con
 
 ## Screenshots
 
-The screenshots show the Chinese interface.
+English docs show the English interface; [README.md](README.md) shows the Chinese interface.
 
 | | Light | Dark |
 | --- | --- | --- |
-| Notes panel | ![Light Sideby Note panel with open and archived notes](docs/assets/screenshots/main-light.png) | ![Dark Sideby Note panel with open and archived notes](docs/assets/screenshots/main-dark.png) |
-| Top-right button | ![Light Sideby Note button with the open count](docs/assets/screenshots/entry-light.png) | ![Dark Sideby Note button with the open count](docs/assets/screenshots/entry-dark.png) |
+| Notes panel | ![Light Sideby Note panel with open and archived notes](docs/assets/screenshots/main-en-light.png) | ![Dark Sideby Note panel with open and archived notes](docs/assets/screenshots/main-en-dark.png) |
+| Top-right button | ![Light Sideby Note button with the open count](docs/assets/screenshots/entry-en-light.png) | ![Dark Sideby Note button with the open count](docs/assets/screenshots/entry-en-dark.png) |
 
 ## Install and use
 
