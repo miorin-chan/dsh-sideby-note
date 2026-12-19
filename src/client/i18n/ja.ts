@@ -157,5 +157,7 @@ export const ja: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "「右上」では表示中に右上の入り口ボタンも同時表示します（通常時が非表示でも同様）。「中央」ではメイン領域の中央に開きます",
   "knobs.placementRight": "右上",
   "knobs.placementCenter": "中央",
-  "item.insertNeedSession": "このメモを挿入するには会話を開いてください"
+  "toast.noteChanged": "メモが変更されました。Sideby Note で確認してから再試行してください",
+  "item.writeWorkspace": "{workspace} の新しい会話の下書きに挿入してメモをアーカイブ",
+  "item.writeSession": "紐づけ先の会話の下書きに挿入してメモをアーカイブ"
 }

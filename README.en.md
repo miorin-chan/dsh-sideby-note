@@ -42,7 +42,13 @@ then run `/note-summary` on its own in the empty input.
 The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
 If the write fails, run the same command before restarting DSH to retry saving the original summary.
 
-Click **Insert** to append text and attachments to the chat input and archive the note. Hovering a note shows the link step, **Rewind** (edit again) and **⋯ More** at the row's end; **Copy** and **Archive** (**Unarchive** on archived notes) live in the **⋯ More** menu.
+In the global view, click a workspace name with a pen icon to open a new chat there,
+or click the session name to return to the linked chat.
+Both actions append the note and attachments to the selected draft and archive the note without sending a message.
+In the floating window, use **Insert** at the start of the row for the current chat.
+
+Hovering a note shows the link step, **Rewind** (edit again) and **⋯ More** at the row's end.
+**Copy** and **Archive** (**Unarchive** on archived notes) live in the **⋯ More** menu.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback), while unsent drafts, header button visibility, and panel size stay in the current browser.
 
 Enable DSH's **Voice input** bundle to add a microphone to the note composer: record, stop, and review the transcript before pressing `Enter` to save. When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.

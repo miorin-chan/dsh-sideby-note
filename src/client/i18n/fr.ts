@@ -157,5 +157,7 @@ export const fr: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "« Haut droite » affiche aussi le bouton supérieur tant que la fenêtre flottante est ouverte (même masqué au repos) ; « Centrée » l’ouvre au centre de la zone principale",
   "knobs.placementRight": "Haut droite",
   "knobs.placementCenter": "Centrée",
-  "item.insertNeedSession": "Ouvrez une conversation pour insérer cette note"
+  "toast.noteChanged": "La note a changé. Vérifiez-la dans Sideby Note avant de réessayer.",
+  "item.writeWorkspace": "Insérer la note dans le brouillon d’une nouvelle conversation dans {workspace} et l’archiver",
+  "item.writeSession": "Insérer la note dans le brouillon de la conversation liée et l’archiver"
 }

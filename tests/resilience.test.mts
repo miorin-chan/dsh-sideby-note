@@ -1138,20 +1138,21 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   })
   assert.equal(Boolean(mainHost.querySelector('.dsh-an-mainStage')), true)
 
-  // Direct Insert is disabled with a clear hint, while manual keyboard reorder still works.
+  // Open notes use the destination links instead of a disabled leading action.
   const rows = [...stage.querySelectorAll('.dsh-an-row')]
   assert.equal(rows.length, 3)
-  for (const row of rows) {
-    assert.equal(row.querySelector('.dsh-an-insert')?.getAttribute('aria-disabled'), 'true')
-  }
-  const secondInsert = rows.find(row => row.textContent.includes('工作区 Alpha 第二条')).querySelector('.dsh-an-insert')
-  assert.match(secondInsert.getAttribute('aria-description') ?? '', /请先打开会话再填入便笺/)
+  assert.equal(stage.querySelector('.dsh-an-leading, .dsh-an-insert'), null)
+  assert.equal(stage.querySelectorAll('.dsh-an-rowContext [data-test-icon="insert"]').length, 5)
+  assert.equal(stage.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), '写入 Alpha 的新会话草稿并归档')
 
   // Clicking a session link for activeSessionId ('session-1') still navigates back to that conversation.
   const sessionJumpButtons = [...stage.querySelectorAll('.dsh-an-sessionJump')]
   assert.equal(sessionJumpButtons.length, 2, 'every linked session is clickable on the Global Panel')
+  assert.match(sessionJumpButtons[0].getAttribute('aria-label'), /写入绑定会话的草稿并归档.*当前会话 Alpha/)
   await app.act(async () => { sessionJumpButtons[0].click() })
   assert.deepEqual(openedSessions, ['session-1'])
+  await app.settle()
+  assert.equal(app.document.querySelector('[data-composer-input]').value, '', 'never write while main is still mounted')
 
   // Clicking a workspace jump opens that workspace.
   const wsJump = [...stage.querySelectorAll('.dsh-an-workspaceJump')].find(btn => btn.textContent.includes('Beta'))
@@ -1172,6 +1173,8 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   })
   assert.equal(sidebarHost.querySelector('#trail-wide > span[aria-hidden="true"]')?.textContent, '4')
 
+  assert.equal(rowByText(stage, '全局面板新草稿').querySelector('.dsh-an-rowContext button'), null)
+
   // Recalling a workspace note preserves its original workspace on re-submit.
   const alphaRow = [...stage.querySelectorAll('.dsh-an-row')].find(row => row.textContent.includes('工作区 Alpha 第二条'))
   await pressRowButton(app.act, alphaRow, '退回')
@@ -1182,17 +1185,108 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces
   assert.ok(storedWorkspaces['ws-a'].items.some(item => item.text === '工作区 Alpha 第二条'))
 
-  // The global view has no conversation to fill, but it can still archive a note in its own workspace.
+  // Manual archive is still available and keeps ordinary navigation on archived rows.
   const resubmitted = [...stage.querySelectorAll('.dsh-an-row')].find(row => textOf(row) === '工作区 Alpha 第二条')
-  assert.equal(resubmitted.querySelector('.dsh-an-insert').getAttribute('aria-disabled'), 'true')
+  assert.ok(resubmitted.querySelector('.dsh-an-workspaceJump [data-test-icon="insert"]'))
   await chooseRowAction(app.act, resubmitted, '归档')
   const archivedInStage = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces'))
     .workspaces['ws-a'].items.find(item => item.text === '工作区 Alpha 第二条')
   assert.equal(archivedInStage.done, true, 'archiving from the global view writes the note\'s own workspace')
+  if (!stage.querySelector('.dsh-an-rowArchived')) await app.act(async () => stage.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click())
+  const archivedRow = rowByText(stage, '工作区 Alpha 第二条')
+  assert.equal(archivedRow.querySelector('[data-test-icon="insert"]'), null)
+  assert.match(archivedRow.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), /打开新会话/)
 
   await app.act(async () => {
     mainRoot.unmount()
     sidebarRoot.unmount()
   })
   await app.dispose()
+})
+
+test('全局页仅向所选链接打开的可见草稿写入一次，离开面板后归档原便笺', async t => {
+  for (const scenario of ['session', 'workspace', 'changed', 'superseded', 'other', 'retry']) {
+    await t.test(scenario, async t => {
+      const calls = []
+      const app = await bootBundle(t, {
+        props: workspaceProps(),
+        services: { uiWorkspace: {
+          openSession: id => { calls.push(id) },
+          openWorkspace: async (id, beforeOpen) => {
+            calls.push(id)
+            if (scenario !== 'superseded') beforeOpen('blank')
+          },
+        } },
+        prepare: window => {
+          window.localStorage.setItem('dsh.aside-note.section-order', JSON.stringify({ open: 'manual' }))
+          window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ version: 1, workspaces: {
+            'ws-1': { workspaceId: 'ws-1', updatedAt: 2, items: [
+              note('a', '原文', 2, { linkedSessionId: 'session-1' }), note('b', '另一条', 1),
+            ] },
+          } }))
+        },
+      })
+      const readNotes = () => JSON.parse(app.window.localStorage.getItem(WORKSPACE_KEY)).workspaces['ws-1'].items
+      const original = () => readNotes().find(item => item.id === 'a')
+      const chat = app.document.querySelector('[data-composer-input]')
+      chat.value = '已有草稿'
+      const host = app.document.createElement('div')
+      app.document.body.appendChild(host)
+      const root = app.ReactDOMClient.createRoot(host)
+      const main = app.registered.find(entry => entry.meta.name === 'main').component
+      await app.act(async () => root.render(app.React.createElement(main, workspaceProps())))
+      const row = rowByText(host, '原文')
+      const session = row.querySelector('.dsh-an-sessionJump')
+      const workspace = row.querySelector('.dsh-an-workspaceJump')
+      const selected = scenario === 'session' ? session : workspace
+      if (scenario === 'session') {
+        session.focus()
+        await app.act(async () => session.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+        assert.equal(readNotes()[1].id, 'a')
+        assert.equal(app.document.activeElement, session)
+        assert.deepEqual(calls, [])
+      }
+      await app.act(async () => { selected.click(); selected.click() })
+      assert.deepEqual(calls, [scenario === 'session' ? 'session-1' : 'ws-1'])
+      if (scenario !== 'superseded') {
+        assert.equal(row.querySelectorAll('[aria-busy="true"]').length, 1)
+        assert.equal(selected.getAttribute('aria-busy'), 'true')
+      }
+      assert.equal(original().done, false)
+      if (scenario === 'changed') {
+        const data = JSON.parse(app.window.localStorage.getItem(WORKSPACE_KEY))
+        data.workspaces['ws-1'].items[0].text = '其他窗口的修改'
+        app.window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(data))
+      }
+      await app.act(async () => root.unmount())
+      const blank = chat.parentElement.cloneNode(true)
+      blank.dataset.conversationSession = 'blank'
+      app.document.body.appendChild(blank)
+      const other = blank.querySelector('textarea')
+      other.value = '新会话草稿'
+      if (scenario !== 'session') await app.render({ sessionId: scenario === 'other' ? 'elsewhere' : 'blank', ...workspaceProps() })
+      const storage = app.window.Storage.prototype
+      const save = storage.setItem
+      if (scenario === 'retry') storage.setItem = function (key, value) {
+        if (key === WORKSPACE_KEY) throw new Error('quota')
+        save.call(this, key, value)
+      }
+      await app.settle(70)
+      assert.equal(chat.value, scenario === 'session' ? '已有草稿\n原文' : '已有草稿')
+      assert.equal(other.value, ['workspace', 'retry'].includes(scenario) ? '新会话草稿\n原文' : '新会话草稿')
+      assert.equal(original().linkedSessionId, 'session-1')
+      assert.equal(original().done, ['session', 'workspace'].includes(scenario))
+      if (scenario === 'retry') {
+        storage.setItem = save
+        const popover = await app.open()
+        const retry = rowByText(popover, '原文').querySelector('.dsh-an-insert')
+        assert.equal(retry.getAttribute('aria-label'), '重试归档')
+        await app.act(async () => retry.click())
+        assert.equal(original().done, true)
+        assert.equal(other.value, '新会话草稿\n原文')
+        assert.equal(chat.value, '已有草稿')
+      }
+      await app.dispose()
+    })
+  }
 })

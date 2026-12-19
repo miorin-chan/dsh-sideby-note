@@ -155,7 +155,9 @@ export const zh = {
   "knobs.popoverPlacementHint": "设为右上角时，浮窗出现期间会同时显示右上角入口按钮（即使平时已隐藏）；设为居中时在主区域中央打开",
   "knobs.placementRight": "右上角",
   "knobs.placementCenter": "居中",
-  "item.insertNeedSession": "请先打开会话再填入便笺"
+  "toast.noteChanged": "便笺已更改，请回到边记部确认后重试",
+  "item.writeWorkspace": "写入 {workspace} 的新会话草稿并归档",
+  "item.writeSession": "写入绑定会话的草稿并归档"
 } as const
 
 export type MessageKey = keyof typeof zh

@@ -157,5 +157,7 @@ export const de: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "„Oben rechts“ blendet beim Öffnen zugleich die obere Schaltfläche ein (auch wenn sie sonst ausgeblendet ist); „Zentriert“ öffnet das Fenster mittig im Hauptbereich",
   "knobs.placementRight": "Oben rechts",
   "knobs.placementCenter": "Zentriert",
-  "item.insertNeedSession": "Öffnen Sie ein Gespräch, um diese Notiz einzufügen"
+  "toast.noteChanged": "Die Notiz wurde geändert. Prüfen Sie sie in Sideby Note und versuchen Sie es erneut.",
+  "item.writeWorkspace": "Notiz in den Entwurf eines neuen Chats in {workspace} einfügen und archivieren",
+  "item.writeSession": "Notiz in den Entwurf des verknüpften Chats einfügen und archivieren"
 }

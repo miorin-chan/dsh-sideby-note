@@ -4,7 +4,7 @@ import { moveOpenItem } from '../domain/items'
 import type { Note } from '../domain/items'
 import type { WorkspaceNote } from './useSessionMemoStore'
 
-function matchesNote(candidate: Note, item: WorkspaceNote) {
+export function matchesNote(candidate: Note, item: WorkspaceNote) {
   return candidate.id === item.noteId && candidate.text === item.text
     && candidate.linkedSessionId === item.linkedSessionId
     && JSON.stringify(candidate.attachments ?? []) === JSON.stringify(item.attachments ?? [])

@@ -157,5 +157,7 @@ export const en: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "Top right reveals the top-right entry button while the floating window is open (even if hidden at rest); Centered opens it in the middle of the main area",
   "knobs.placementRight": "Top right",
   "knobs.placementCenter": "Centered",
-  "item.insertNeedSession": "Open a conversation to insert this note"
+  "toast.noteChanged": "The note changed. Review it in Sideby Note before trying again.",
+  "item.writeWorkspace": "Insert into a new chat draft in {workspace} and archive the note",
+  "item.writeSession": "Insert into the linked chat draft and archive the note"
 }

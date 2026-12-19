@@ -157,5 +157,7 @@ export const ru: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "«Справа сверху» одновременно показывает верхнюю кнопку, пока плавающее окно открыто (даже если кнопка скрыта); «По центру» открывает окно в центре основной области",
   "knobs.placementRight": "Справа сверху",
   "knobs.placementCenter": "По центру",
-  "item.insertNeedSession": "Откройте диалог, чтобы вставить эту заметку"
+  "toast.noteChanged": "Заметка изменилась. Проверьте её в Sideby Note и повторите попытку.",
+  "item.writeWorkspace": "Вставить заметку в черновик нового чата в «{workspace}» и архивировать её",
+  "item.writeSession": "Вставить заметку в черновик связанного чата и архивировать её"
 }

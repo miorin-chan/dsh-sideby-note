@@ -26,6 +26,7 @@ import CSS from './styles/panel.css?inline'
 import { attachmentCSS } from './ui/AttachmentList'
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
+import { hasVisibleSessionEditor } from './domain/forward'
 import { bindWorkspace, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import { bootStorage, retryStorage } from './storage/boot'
 import { disposeDraftUploads } from './storage/draftUploads'
@@ -42,7 +43,7 @@ import { migrateWorkspaceNotes, readVisibleNotes } from './storage/workspace'
 import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
-import { MemoPopover, type NoteJump } from './ui/MemoPopover'
+import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
 import { hasExchange, registerNoteCommands } from './ui/noteCommands'
 import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
 
@@ -296,11 +297,15 @@ export function apply(ctx: Context): void {
     }
   }, 'dsh-sideby-note: entry and placement preferences')
 
+  let mainInsert: { operation: AbortController; sessionId?: string } | undefined
+  ctx.effect(() => () => mainInsert?.operation.abort(), 'dsh-sideby-note: cancel pending insert')
   ctx.effect(() => {
     const layout = ctx.get('layout') as { panelInfo?: { subscribe?: (listener: () => void) => () => void } } | undefined
     if (typeof layout?.panelInfo?.subscribe !== 'function') return
     return layout.panelInfo.subscribe(() => {
-      if (readActivePanelId() === PANEL_ID) closeMemoPopover(false)
+      const panel = readActivePanelId()
+      if (panel === PANEL_ID) closeMemoPopover(false)
+      if (panel !== null && panel !== PANEL_ID) mainInsert?.operation.abort()
     })
   }, 'dsh-sideby-note: global panel coordination')
 
@@ -346,19 +351,22 @@ export function apply(ctx: Context): void {
     }
   }
 
-  const openWorkspaceFromMain = (note: NoteJump) => {
-    const target = workspaceById(note.workspaceId)
-    const navigation = getWorkspaceNavigation()
-    if (!target || !navigation) return
-    void navigation.openWorkspace(target.workspaceId).catch((error: unknown) => {
-      console.warn('workspace jump failed:', error)
-    })
-  }
-
-  const openSessionFromMain = (sessionId: string) => {
+  const navigateFromMain = async (target: InsertTarget): Promise<string | undefined> => {
     const navigation: UiWorkspace | undefined = ctx.get('uiWorkspace')
+    if ('workspaceId' in target) {
+      const workspace = workspaceById(target.workspaceId)
+      if (!workspace || !navigation?.openWorkspace) return
+      let selected: string | undefined
+      try {
+        await navigation.openWorkspace(workspace.workspaceId, id => { selected = id })
+        return selected // The host skips beforeOpen when another navigation wins.
+      } catch {
+        toastSeat.show('insertFailed')
+        return
+      }
+    }
     const sessions: ISessions | undefined = ctx.get('sessions')
-    const id = sessionId as Parameters<ISessions['scope']>[0]
+    const id = target.sessionId as Parameters<ISessions['scope']>[0]
     const catalog = sessions?.list?.getSnapshot()
     if (typeof navigation?.openSession !== 'function' || (catalog?.phase === 'ready' && !Object.hasOwn(catalog.byId, id))) {
       toastSeat.show('sessionUnavailable')
@@ -366,9 +374,49 @@ export function apply(ctx: Context): void {
     }
     try {
       navigation.openSession(id)
+      return id
     } catch {
       toastSeat.show('sessionUnavailable')
     }
+  }
+
+  // The last active id can still refer to a hidden conversation while main is open.
+  // Wait for the destination's dock (or blank-session hero) and its addressed editor.
+  let mainMounted = false
+  let mountedSessionId = ''
+  const visibleSession = () => !mainMounted && readActivePanelId() === null && mountedSessionId === activeSessionId ? activeSessionId : ''
+  const openInsertTarget = async (target: InsertTarget, operation: AbortController) => {
+    mainInsert?.operation.abort()
+    mainInsert = { operation }
+    const { signal } = operation
+    signal.addEventListener('abort', () => {
+      if (mainInsert?.operation === operation) mainInsert = undefined
+    }, { once: true })
+    const id = await navigateFromMain(target)
+    if (!id || signal.aborted) return
+    mainInsert.sessionId = id
+    return new Promise<string | undefined>(resolve => {
+      let frame = 0
+      const finish = (result?: string) => {
+        window.clearTimeout(timeout)
+        window.cancelAnimationFrame(frame)
+        signal.removeEventListener('abort', cancel)
+        resolve(result)
+      }
+      const cancel = () => finish()
+      const timeout = window.setTimeout(() => {
+        finish()
+        toastSeat.show('insertFailed')
+      }, 5000)
+      const check = () => {
+        const current = visibleSession()
+        if (current && current !== id) return finish()
+        if (current === id && hasVisibleSessionEditor(id)) return finish(id)
+        frame = window.requestAnimationFrame(check)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      frame = window.requestAnimationFrame(check)
+    })
   }
 
   const getSessionList = () => (ctx.get('sessions') as ISessions | undefined)?.list
@@ -654,6 +702,14 @@ export function apply(ctx: Context): void {
     )
     const listedWorkspace = catalog?.find(candidate => candidate.sessionIds.includes(sessionId))
 
+    React.useLayoutEffect(() => {
+      mountedSessionId = sessionId
+      return () => {
+        if (mountedSessionId === sessionId) mountedSessionId = ''
+        if (mainInsert?.sessionId === sessionId && !mainMounted) mainInsert.operation.abort()
+      }
+    }, [sessionId])
+
     React.useEffect(() => {
       const panel = activePopover
       const navigation = panel?.navigation
@@ -777,6 +833,11 @@ export function apply(ctx: Context): void {
       () => parseWorkspaceCatalog(workspaceSnapshot, hasWorkspaceHook),
       [hasWorkspaceHook, workspaceSnapshot],
     )
+    React.useLayoutEffect(() => {
+      mainInsert?.operation.abort()
+      mainMounted = true
+      return () => { mainMounted = false }
+    }, [])
     React.useEffect(() => {
       closeMemoPopover(false)
       if (storageMode() === 'host') requestHostRefresh()
@@ -800,9 +861,10 @@ export function apply(ctx: Context): void {
       anchorRef: mainAnchorRef,
       placement: 'main',
       focusComposerOnMount: false,
-      onOpenWorkspace: getWorkspaceNavigation() ? openWorkspaceFromMain : undefined,
-      onOpenSession: sessionId => openSessionFromMain(sessionId),
-      getActiveSessionId: () => '',
+      onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateFromMain(note) } : undefined,
+      onOpenSession: sessionId => { void navigateFromMain({ sessionId }) },
+      openInsertTarget,
+      getActiveSessionId: visibleSession,
       sessionTitle: id => Object.hasOwn(sessionCatalog?.byId ?? {}, id)
         ? sessionCatalog?.byId[id as Parameters<ISessions['scope']>[0]]?.displayTitle
         : undefined,

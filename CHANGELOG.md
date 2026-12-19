@@ -22,6 +22,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
+- In the global view, click a workspace or linked session under an open note to append it to that chat draft.
+  The note is archived after insertion.
+  Archived links still open the destination without writing.
+- 全局视图移除行首的禁用按钮。点击待续便笺下方带笔的工作区或会话链接，直接写入该工作区的新会话或绑定会话的草稿。
+  写入成功后归档，归档条目的链接仍只跳转。
 - The slash menu replaces the chat input button and its visibility setting.
   Append a space and `/note` to a draft, then select it in the menu to save the text without sending it.
   Run `/note-summary` in an empty input to summarize the conversation.

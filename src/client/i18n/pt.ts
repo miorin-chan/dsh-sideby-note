@@ -157,5 +157,7 @@ export const pt: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "“Superior direito” exibe também o botão superior enquanto a janela flutuante estiver aberta (mesmo quando oculto); “Centralizada” abre no centro da área principal",
   "knobs.placementRight": "Superior direito",
   "knobs.placementCenter": "Centralizada",
-  "item.insertNeedSession": "Abra uma conversa para inserir esta nota"
+  "toast.noteChanged": "A nota mudou. Confira no Sideby Note antes de tentar novamente.",
+  "item.writeWorkspace": "Inserir a nota no rascunho de uma nova conversa em {workspace} e arquivá-la",
+  "item.writeSession": "Inserir a nota no rascunho da conversa vinculada e arquivá-la"
 }

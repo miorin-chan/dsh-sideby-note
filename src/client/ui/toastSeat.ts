@@ -26,6 +26,7 @@ const TOAST_COPY = {
   insertFailed: { key: 'toast.insertFailed' },
   sessionUnavailable: { key: 'toast.sessionUnavailable' },
   sessionMismatch: { key: 'toast.sessionMismatch' },
+  noteChanged: { key: 'toast.noteChanged' },
   unlinkedGlobal: { key: 'toast.unlinkedGlobal', tone: 'success' },
   savedUnassigned: { key: 'toast.savedUnassigned', tone: 'success' },
   archiveFailed: { key: 'toast.archiveFailed' },

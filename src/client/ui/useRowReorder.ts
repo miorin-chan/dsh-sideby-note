@@ -208,7 +208,7 @@ export function useRowReorder({ ids, groupFor, scrollRef, onMove }) {
       if (drag?.target === event.currentTarget && drag.pointerId === event.pointerId) finish(commit)
     }
 
-    /** Arrow keys move the focused note one slot; its leading action keeps focus. */
+    /** Arrow keys move the focused note one slot and keep focus on the action. */
     const key = (id: string, event: React.KeyboardEvent<HTMLButtonElement>) => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
       event.preventDefault()
@@ -260,7 +260,8 @@ export function useRowReorder({ ids, groupFor, scrollRef, onMove }) {
     if (focusId && list) {
       focusRef.current = ''
       const row = api.rows().find(node => node.dataset.rowId === focusId)
-      const action = row?.querySelector<HTMLButtonElement>('.dsh-an-insert')
+      if (row?.contains(document.activeElement)) return
+      const action = row?.querySelector<HTMLButtonElement>('[aria-keyshortcuts]')
       if (action && document.activeElement !== action) action.focus()
     }
   }, [idsKey, api])

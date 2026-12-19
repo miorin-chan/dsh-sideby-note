@@ -643,7 +643,7 @@ test('icon-only controls use the shared tooltip', () => {
   assert.match(client, /function withTooltip\(/)
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
   const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|moreLabel|bindingAction\.label)/g)]
-  assert.equal(iconButtons.length, 4, 'insert, the link step, 退回 and the 更多 menu are icon actions')
+  assert.equal(iconButtons.length, 5, 'insert, main archive retry, the link step, 退回 and the 更多 menu are icon actions')
   assert.match(client, /anchor: withTooltip\(moreLabel, [\s\S]*?\{ disabled: menuOpen \}\)/, 'the open menu hides its trigger tooltip')
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
@@ -665,7 +665,7 @@ test('row actions keep the link step and 退回 inline and close with the 更多
   assert.ok(start > 0, 'row actions missing')
   const actions = client.slice(start)
   assert.match(client.slice(0, start), /archived \? null : withTooltip\(insertLabel/)
-  assert.doesNotMatch(actions, /withTooltip\(insertLabel/)
+  assert.match(actions, /main && !archived && retryArchive && withTooltip\(insertLabel/)
   const binding = actions.indexOf('bindingAction && withTooltip(bindingAction.label')
   const recall = actions.indexOf("withTooltip(say('item.recall')")
   const menu = actions.indexOf('h(Menu, {')
@@ -808,13 +808,13 @@ test('the composer adds on Enter and preserves Shift+Enter and IME', () => {
   }
 })
 
-test('open rows lead with Insert and support direct dragging', () => {
+test('only popover rows lead with Insert and both surfaces support direct dragging', () => {
   const row = read('src/client/ui/TodoRow.ts')
   const css = readCss()
   assert.doesNotMatch(row, /role: 'checkbox'|aria-checked|onToggle\b/, 'there is no manual completion any more')
   assert.doesNotMatch(css, /dsh-an-check|dsh-an-rowFoot|dsh-an-itemBody/, 'the checkbox and footer styles are gone')
   assert.doesNotMatch(read('src/client/ui/useNoteActions.ts'), /done: !candidate\.done/, 'nothing toggles a note back and forth')
-  assert.match(row, /className: 'dsh-an-leading' \}, archived \? null : withTooltip\(insertLabel/)
+  assert.match(row, /!main && h\('div', \{ className: 'dsh-an-leading' \}, archived \? null : withTooltip\(insertLabel/)
   assert.match(row, /'aria-keyshortcuts': onReorderKey \? 'ArrowUp ArrowDown' : undefined/)
   const popover = read('src/client/ui/MemoPopover.ts')
   assert.match(popover, /dragProps: manualOrder && !item\.done \? reorder\.dragProps\(item\.id\) : undefined/)
@@ -874,7 +874,7 @@ test('putting a note into the chat archives it in the same step', () => {
   const handler = popover.slice(start, popover.indexOf('\n  }\n', start))
   // The note is written bare; no prompt and no list marker.
   assert.doesNotMatch(handler, /prefix|forward\.prefix|`- /)
-  assert.match(handler, /await appendToConversation\(sessionId, item, props\.getComposerInput, operation\.signal, bindingIsCurrent\)/)
+  assert.match(handler, /await appendToConversation\(destination, payload, props\.getComposerInput, operation\.signal, bindingIsCurrent\)/)
   assert.match(handler, /if \(result\.status !== 'inserted'\) \{\n\s+if \(result\.status !== 'cancelled'\) report\(result\.status\)\n\s+return\n\s+\}/)
   assert.match(handler, /const ok = await setDone\(item, true\)/)
   assert.match(handler, /report\(ok \? success : 'archiveFailed'\)/)

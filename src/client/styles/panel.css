@@ -127,6 +127,8 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-rows{list-style:none;display:flex;flex-direction:column;gap:2px;margin:0;padding:0}
 /* The leading column keeps both sections aligned with the section label. */
 .dsh-an-row{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:start;column-gap:var(--an-space-1);padding:var(--an-space-1);border-radius:var(--dsw-radius-sm);transition:var(--an-transition)}
+.dsh-an-mainStage .dsh-an-row{grid-template-columns:minmax(0,1fr) auto}
+.dsh-an-mainStage .dsh-an-rowContext{grid-area:2/1/3/-1}
 .dsh-an-row:focus-visible,.dsh-an-row[data-jump-highlight]{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
 
 /* ── 6 一行便笺 · 左侧填入，正文 13/20，尾格静置显示时间、悬停换成操作 ── */

@@ -66,6 +66,7 @@ export async function bootBundle(t, options = {}) {
       })),
       StateDot: ({ state }) => React.createElement('span', { 'data-test-dot': state }),
       IconMicrophoneOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'mic' }),
+      IconListPenOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'insert' }),
       IconStopFillRegular: () => React.createElement('svg', { 'data-test-icon': 'stop' }),
       IconCloseOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'close' }),
     },

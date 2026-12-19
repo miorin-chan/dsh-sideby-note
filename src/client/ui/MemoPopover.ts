@@ -32,7 +32,7 @@ import { useSections } from './useSections'
 import { useComposerDraft } from './useComposerDraft'
 import { useVoiceDictation } from './useVoiceDictation'
 import type { VoiceRuntime } from '@miorin/dsh-voice-dictation'
-import { useNoteActions } from './useNoteActions'
+import { matchesNote, useNoteActions } from './useNoteActions'
 import { useRowReorder } from './useRowReorder'
 import { useClearConfirm } from './useClearConfirm'
 import { useListEdge } from './useListEdge'
@@ -41,7 +41,7 @@ import { scrollNoteIntoView } from './position'
 import { orderNotes, type SectionOrders } from '../domain/order'
 import { appendToConversation, type ComposerInputForSession } from '../domain/forward'
 
-import { TodoRow } from './TodoRow'
+import { TodoRow, type WriteLink } from './TodoRow'
 import { PanelHead } from './PanelHead'
 import { PanelFooter } from './PanelFooter'
 import { ComposerForm } from './ComposerForm'
@@ -205,6 +205,8 @@ export type NoteJump = Pick<WorkspaceNote, 'workspaceId' | 'noteId'> & {
   viaSession?: true
 }
 
+export type InsertTarget = { workspaceId: string } | { sessionId: string }
+
 interface MemoPopoverProps {
   sessionId: string
   surface?: 'popover' | 'main'
@@ -222,6 +224,7 @@ interface MemoPopoverProps {
   onClose?: (restoreFocus?: boolean) => void
   onOpenWorkspace?: (note: NoteJump) => void
   onOpenSession: (sessionId: string, note: NoteJump) => void
+  openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
   getActiveSessionId: () => string
   sessionTitle: (id: string) => string | undefined
   onToast?: (kind: string) => void
@@ -302,16 +305,18 @@ export function MemoPopover(props: MemoPopoverProps) {
   const { sectionsRef, showOpen, showDone, toggleOpen, toggleDone, applySections } = useSections()
   /** Rows with a binding or archive write in flight; their other actions wait for it. */
   const pendingWrites = React.useRef(new Set<string>())
-  const inserting = React.useRef(new Map<string, AbortController>())
-  const [insertingKeys, setInsertingKeys] = React.useState<ReadonlySet<string>>(() => new Set())
+  const inserting = React.useRef(new Map<string, { operation: AbortController; target?: WriteLink }>())
+  const [inserts, setInserts] = React.useState(() => new Map(inserting.current))
   React.useLayoutEffect(() => {
     const operations = inserting.current
-    setInsertingKeys(new Set())
+    setInserts(new Map())
+    // Main-panel inserts belong to the navigation and outlive this page.
+    if (isMainSurface) return
     return () => {
-      for (const operation of operations.values()) operation.abort()
+      for (const { operation } of operations.values()) operation.abort()
       operations.clear()
     }
-  }, [sessionId])
+  }, [sessionId, isMainSurface])
   const canUpload = storeMode === 'host'
   const composerRef = React.useRef<MemoComposerHandle>(null)
   const { setDone, move, takeBack, setNoteBinding } = useNoteActions({ commit, moveNote, report })
@@ -418,45 +423,59 @@ export function MemoPopover(props: MemoPopoverProps) {
     notifyTodoChange()
   }
 
-  const insertItem = async (item: WorkspaceNote, trigger: HTMLButtonElement) => {
+  const insertItem = async (item: WorkspaceNote, trigger: HTMLButtonElement, target?: WriteLink) => {
     const key = noteKey(item)
     const contentKey = noteContentKey(item)
-    const partialKey = JSON.stringify([contentKey, sessionId])
     if (inserting.current.has(key) || pendingWrites.current.has(key)) return
     const mode = storageMode()
     if (mode === 'probing' || mode === 'error') {
       report('saveFailed')
       return
     }
-    const bindingIsCurrent = () => {
-      if (props.getActiveSessionId() !== sessionId) return false
+    const unchanged = () => {
       const current = readWorkspaceRecord(item.workspaceId).items.find(note => note.id === item.noteId)
-      return Boolean(current && current.linkedSessionId === item.linkedSessionId
-        && (!current.linkedSessionId || current.linkedSessionId === sessionId))
+      return Boolean(current && !current.done && matchesNote(current, item))
     }
-    if (!bindingIsCurrent()) {
-      report('sessionMismatch')
-      return
+    const noteChanged = () => {
+      // A competing write may be visible before the browser delivers its storage event.
+      notifyTodoChange()
+      report('noteChanged')
     }
+    if (!unchanged()) return noteChanged()
     const retryArchive = hasArchiveRetry(contentKey)
-    const previous = partialForwards.get(partialKey)
-    if (!retryArchive && previous && hasUnresolvedForward(previous, props.getComposerInput(sessionId))) {
-      report('insertPartial')
-      return
-    }
-    partialForwards.delete(partialKey)
-
     const operation = new AbortController()
-    inserting.current.set(key, operation)
-    setInsertingKeys(new Set(inserting.current.keys()))
+    inserting.current.set(key, { operation, target })
+    setInserts(new Map(inserting.current))
     try {
       if (!retryArchive) {
-        const result = await appendToConversation(sessionId, item, props.getComposerInput, operation.signal, bindingIsCurrent)
+        let destination = sessionId
+        if (target) {
+          const address = target === 'workspace' ? { workspaceId: item.workspaceId }
+            : item.linkedSessionId ? { sessionId: item.linkedSessionId } : undefined
+          if (!address || !props.openInsertTarget) return
+          const opened = await props.openInsertTarget(address, operation)
+          if (!opened || operation.signal.aborted) return
+          destination = opened
+        }
+        const bindingIsCurrent = () => props.getActiveSessionId() === destination && unchanged()
+        if (!unchanged()) return noteChanged()
+        if (!destination || props.getActiveSessionId() !== destination) return report('sessionMismatch')
+        const partialKey = JSON.stringify([contentKey, destination])
+        const previous = partialForwards.get(partialKey)
+        if (previous && hasUnresolvedForward(previous, props.getComposerInput(destination))) {
+          report('insertPartial')
+          return
+        }
+        partialForwards.delete(partialKey)
+        // Address only this transfer to the selected editor. Archive against the original binding.
+        const payload = target ? { ...item, linkedSessionId: destination } : item
+        const result = await appendToConversation(destination, payload, props.getComposerInput, operation.signal, bindingIsCurrent)
         if (result.status === 'partial') {
           partialForwards.set(partialKey, result)
           report('insertPartial')
           return
         }
+        if (result.status === 'sessionMismatch' && !unchanged()) return noteChanged()
         if (result.status !== 'inserted') {
           if (result.status !== 'cancelled') report(result.status)
           return
@@ -476,9 +495,9 @@ export function MemoPopover(props: MemoPopoverProps) {
       report(ok ? success : 'archiveFailed')
     } finally {
       operation.abort()
-      if (inserting.current.get(key) === operation) {
+      if (inserting.current.get(key)?.operation === operation) {
         inserting.current.delete(key)
-        setInsertingKeys(new Set(inserting.current.keys()))
+        setInserts(new Map(inserting.current))
       }
     }
   }
@@ -600,8 +619,9 @@ export function MemoPopover(props: MemoPopoverProps) {
       key: item.id,
       item,
       archived: item.done === true,
-      insertPending: insertingKeys.has(noteKey(item)),
-      insertBlockedHint: isMainSurface ? say('item.insertNeedSession') : undefined,
+      insertPending: inserts.has(noteKey(item)),
+      pendingLink: inserts.get(noteKey(item))?.target,
+      main: isMainSurface,
       retryArchive: hasArchiveRetry(noteContentKey(item)),
       sessionLink,
       bindingAction,

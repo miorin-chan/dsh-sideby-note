@@ -57,6 +57,10 @@ function findEditor(sessionId: string, requireSessionMarker: boolean): HTMLEleme
   return candidates.length === 1 ? candidates[0] : undefined
 }
 
+export function hasVisibleSessionEditor(sessionId: string): boolean {
+  return Boolean(findEditor(sessionId, true))
+}
+
 function snapshotOf(editor: HTMLElement, input: ComposerInputSource | undefined): DraftSnapshot {
   return input?.state.getSnapshot() ?? {
     draft: editor instanceof HTMLTextAreaElement ? editor.value : editor.innerText ?? editor.textContent ?? '',

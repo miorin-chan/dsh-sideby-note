@@ -157,5 +157,7 @@ export const es: Record<MessageKey, string> = {
   "knobs.popoverPlacementHint": "«Superior derecha» muestra también el botón superior mientras la ventana flotante está abierta (aunque esté oculto en reposo); «Centrada» la abre en el centro del área principal",
   "knobs.placementRight": "Superior derecha",
   "knobs.placementCenter": "Centrada",
-  "item.insertNeedSession": "Abre una conversación para insertar esta nota"
+  "toast.noteChanged": "La nota ha cambiado. Revísala en Sideby Note antes de volver a intentarlo.",
+  "item.writeWorkspace": "Insertar la nota en el borrador de una conversación nueva en {workspace} y archivarla",
+  "item.writeSession": "Insertar la nota en el borrador de la conversación vinculada y archivarla"
 }

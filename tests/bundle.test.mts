@@ -1904,6 +1904,8 @@ test('two tabs writing at once keep both sets of notes', async t => {
     await act(async () => { row.querySelector('.dsh-an-insert').click() })
     const kept = storedItems().find(item => item.id === 'a')
     assert.equal(kept.text, '另一标签页改过', 'the later edit wins, even when it came from the other tab')
+    assert.equal(kept.done, false)
+    assert.equal(document.querySelector('[data-composer-input]').value, '', 'stale content never reaches the draft')
     assert.ok(popover.textContent.includes('另一标签页改过'), 'the panel renders what was actually stored')
   })
 
