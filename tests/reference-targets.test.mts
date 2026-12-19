@@ -72,6 +72,30 @@ test('空白会话旧链接不可用，工作区入口保留，实时空白状�
   assert.deepEqual(f.stored().w.items, [note])
 })
 
+test('任一目录加载时暂停跳转，加载完成后区分失效与恢复', async t => {
+  const f = await setup(t)
+  for (const catalog of [f.sessions, f.workspaces]) {
+    catalog.phase = 'pending'
+    await f.click('.dsh-an-sessionJump')
+    assert.deepEqual(f.calls, [])
+    await f.render()
+    assert.match(f.stage.textContent, /正在确认会话/)
+    assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+    catalog.phase = 'ready'
+    await f.render()
+  }
+  const saved = f.sessions.byId
+  f.sessions.byId = {}
+  await f.render()
+  assert.match(f.stage.textContent, /会话已失效/)
+  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.deepEqual(f.stored().w.items, [note])
+  f.sessions.byId = saved
+  await f.render()
+  await f.click('.dsh-an-sessionJump')
+  assert.deepEqual(f.calls, ['s'])
+})
+
 test('导航后目标被归档，即使编辑器出现也不写入或归档便笺', async t => {
   const f = await setup(t)
   await f.click('.dsh-an-sessionJump')

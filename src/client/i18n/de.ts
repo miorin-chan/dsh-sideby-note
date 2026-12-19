@@ -86,6 +86,8 @@ export const de: Record<MessageKey, string> = {
   "session.linked": "Verknüpfte Sitzung",
   "session.archived": "Archivierte Sitzung",
   "session.blank": "Leere Sitzung",
+  "session.loading": "Sitzung wird geprüft",
+  "session.missing": "Sitzung nicht gefunden",
   "session.current": "Aktuelle Sitzung",
   "session.open": "Verknüpfte Sitzung öffnen",
   "toast.sessionUnavailable": "Die verknüpfte Sitzung ist nicht verfügbar.",

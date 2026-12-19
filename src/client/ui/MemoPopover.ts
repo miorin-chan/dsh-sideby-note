@@ -235,7 +235,8 @@ interface MemoPopoverProps {
   onOpenSession: (sessionId: string, note: NoteJump) => void
   openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
   getActiveSessionId: () => string
-  sessionIssue: (id: string, allowBlank?: boolean) => 'session.archived' | 'session.blank' | undefined
+  sessionIssue: (id: string, allowBlank?: boolean) =>
+    'session.archived' | 'session.blank' | 'session.missing' | 'session.loading' | 'toast.sessionUnavailable' | undefined
   sessionTitle: (id: string) => string | undefined
   onToast?: (kind: string, vars?: Record<string, string>) => void
   voiceRuntime: VoiceRuntime

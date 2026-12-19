@@ -86,6 +86,8 @@ export const pt: Record<MessageKey, string> = {
   "session.linked": "Sessão vinculada",
   "session.archived": "Sessão arquivada",
   "session.blank": "Sessão vazia",
+  "session.loading": "Verificando sessão",
+  "session.missing": "Sessão não encontrada",
   "session.current": "Sessão atual",
   "session.open": "Abrir sessão vinculada",
   "toast.sessionUnavailable": "A sessão vinculada não está disponível.",

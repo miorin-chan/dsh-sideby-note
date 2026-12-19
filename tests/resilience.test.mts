@@ -1268,9 +1268,10 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
   for (const scenario of ['session', 'workspace', 'changed', 'superseded', 'other', 'retry']) {
     await t.test(scenario, async t => {
       const calls = []
+      const sessions = { phase: 'ready', byId: { 'session-1': { blank: false }, blank: { blank: true } } }
       const app = await bootBundle(t, {
         props: workspaceProps(),
-        services: { uiWorkspace: {
+        services: { sessions: { list: { getSnapshot: () => sessions, subscribe: () => () => {} }, scope: () => undefined }, uiWorkspace: {
           openSession: id => { calls.push(id) },
           openWorkspace: async (id, beforeOpen) => {
             calls.push(id)

@@ -84,6 +84,8 @@ export const zh = {
   "session.linked": "绑定的会话",
   "session.archived": "会话已归档",
   "session.blank": "空白会话",
+  "session.loading": "正在确认会话",
+  "session.missing": "会话已失效",
   "session.current": "当前会话",
   "session.open": "打开绑定的会话",
   "toast.sessionUnavailable": "绑定的会话暂不可用",

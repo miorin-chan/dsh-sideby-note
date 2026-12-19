@@ -66,6 +66,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Blank conversations only offer workspace or unlinked notes, including when saving with `/note`.
 - 空白会话中只能绑定工作区或不绑定，`/note` 遵循同一规则。
   旧空白会话链接暂停使用。
+- Session links show when the list is loading or the session is missing.
+- 会话链接区分目录加载中和会话失效，确认可用前暂停跳转和写入。
 
 ## 0.1.4 — 2026-12-15
 

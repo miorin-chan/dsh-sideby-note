@@ -95,8 +95,14 @@ export function apply(ctx: Context): void {
   let workspaceState: WorkspaceSnapshot | null = null
   const readWorkspaces = () => ctx.get('workspaces')?.list?.getSnapshot() ?? workspaceState
   const sessionIssue = (id: string, allowBlank = false) => {
-    if (readWorkspaces()?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
-    if (!allowBlank && (!sessionReadyFor(id) || readSessionList()?.byId[id as SessionIdOf]?.blank)) return 'session.blank' as const
+    const workspaces = readWorkspaces()
+    const sessions = readSessionList()
+    if (workspaces?.phase === 'pending' || sessions?.phase === 'pending') return 'session.loading' as const
+    if (workspaces?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
+    if (workspaces?.state === 'error') return 'toast.sessionUnavailable' as const
+    if (sessions && !Object.hasOwn(sessions.byId, id)) return 'session.missing' as const
+    if (!sessions && id !== mountedSessionId) return 'toast.sessionUnavailable' as const
+    if (!allowBlank && (!sessionReadyFor(id) || sessions?.byId[id as SessionIdOf]?.blank)) return 'session.blank' as const
   }
 
   // One document-level sheet covers both the panel and the composer dock;
@@ -340,10 +346,8 @@ export function apply(ctx: Context): void {
 
   const navigateSession = (sessionId: string, note?: NoteJump) => {
     const navigation: UiWorkspace | undefined = ctx.get('uiWorkspace')
-    const sessions: ISessions | undefined = ctx.get('sessions')
     const id = sessionId as Parameters<ISessions['scope']>[0]
-    const catalog = sessions?.list?.getSnapshot()
-    if (sessionIssue(id) || typeof navigation?.openSession !== 'function' || (catalog?.phase === 'ready' && !Object.hasOwn(catalog.byId, id))) {
+    if (sessionIssue(id) || typeof navigation?.openSession !== 'function') {
       toastSeat.show('sessionUnavailable')
       return
     }
@@ -708,6 +712,7 @@ export function apply(ctx: Context): void {
     const useSessions = typeof props.useSessions === 'function' ? props.useSessions : useNoSessions
     const snapshot = useWorkspaces(state => state)
     const summary = useSessions(state => state?.byId?.[sessionId as SessionIdOf])
+    const listing = useSessions(state => state?.phase)
     const blank = props.useSession?.(session => session.blank)
     const sessionReady = !blank && !summary?.blank && (!props.newSessionPage || (blank ?? summary?.blank) === false)
     const idle = props.useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
@@ -744,7 +749,7 @@ export function apply(ctx: Context): void {
       const workspaceChanged = workspaceForSession(activeSessionId)?.workspaceId !== workspace?.workspaceId
       workspaceState = snapshot
       workspaceCatalog = catalog
-      bindWorkspace(sessionId, workspace, sessionReady, catalog, () => !sessionIssue(sessionId))
+      bindWorkspace(sessionId, workspace, sessionReady, catalog, () => listing !== 'pending' && !sessionIssue(sessionId))
       activeSessionId = sessionId
       if (panel && (sessionChanged || workspaceChanged)) {
         updatePanel({
@@ -762,7 +767,7 @@ export function apply(ctx: Context): void {
       if (catalog) void migrateWorkspaceNotes(catalog)
       notifyTodoChange()
       refreshHeaderEntry()
-    }, [sessionId, listedWorkspace, sessionReady, catalog, snapshot])
+    }, [sessionId, listedWorkspace, sessionReady, catalog, snapshot, listing])
     return null
   }
 

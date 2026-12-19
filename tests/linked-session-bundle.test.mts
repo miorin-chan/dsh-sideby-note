@@ -434,7 +434,8 @@ test('会话不可用或绑定刚变更时不填入', async t => {
     await f.app.act(async () => {
       f.app.window.dispatchEvent(new f.app.window.StorageEvent('storage', { key: WORKSPACES }))
     })
-    await f.click(clickOf(f.row('旧便笺'), openLabel))
+    assert.equal(f.row('旧便笺')!.querySelector('.dsh-an-sessionJump'), null)
+    assert.match(f.row('旧便笺')!.textContent, /会话已失效/)
     assert.equal(f.navigation, undefined, 'an absent session is not reopened or silently replaced')
     assert.equal(f.items()[0].linkedSessionId, 'deleted-session')
     // Stepping from session -> workspace drops the stale session link while staying in the workspace.
