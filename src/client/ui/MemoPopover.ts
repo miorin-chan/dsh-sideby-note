@@ -6,7 +6,7 @@
  * useSessionMemoStore.
  */
 import React from 'react'
-import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime, RenderFactorySlot, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import { SCOPE_MODE_KEY } from '../constants'
 import {
@@ -237,6 +237,8 @@ interface MemoPopoverProps {
   onClose?: (restoreFocus?: boolean) => void
   onOpenWorkspace?: (note: NoteJump) => void
   onOpenSession: (sessionId: string, note: NoteJump) => void
+  archiveLink: (sessionId: string) => (() => void) | undefined
+  useSessionAccess?: PropsRuntime<'main'>['useSessionAccess']
   openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
   getActiveSessionId: () => string
   sessionIssue: (id: string, allowBlank?: boolean) =>
@@ -637,8 +639,12 @@ export function MemoPopover(props: MemoPopoverProps) {
     const linkedSessionId = item.linkedSessionId
     const issue = linkedSessionId && props.sessionIssue(linkedSessionId)
     const currentSession = !issue && linkedSessionId === sessionId
+    const viewArchive = linkedSessionId && issue === 'session.archived' && props.archiveLink(linkedSessionId)
     const sessionLink = linkedSessionId ? {
       current: currentSession,
+      archive: viewArchive && props.useSessionAccess ? {
+        id: linkedSessionId as SessionIdOf, open: viewArchive, useSessionAccess: props.useSessionAccess,
+      } : undefined,
       unavailable: issue ? say(issue) : undefined,
       title: props.sessionTitle(linkedSessionId),
       onOpen: currentSession || issue ? undefined : (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenSession(linkedSessionId, {

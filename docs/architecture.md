@@ -264,7 +264,12 @@ docs/assets/             # README 截图（preview-* 与 features/）
 录入框按 Enter 添加便笺，按 Shift+Enter 换行，输入法选词时的 Enter 交给输入法。
 
 「填入」把原始附件追加到当前会话草稿，并在已有正文之后另起一行追加便笺正文。
-浮窗中已绑定便笺只可填入对应会话，链接只导航。全局面板的待续条目通过 `uiWorkspace.openSession` 打开绑定会话，
+浮窗中已绑定便笺只可填入对应会话，链接只导航。会话归档后，
+两处面板都通过构建时内联的 `@miorin/dsh-session-list/archive` 请求可选客户端服务 `miorinArchivedSessionViewer`。
+链接按会话订阅读取和跟随权限。点击时复核目录和归档状态，查看器接受请求后收起浮窗，拒绝时保留原面板并提示。
+只读跳转不进入草稿写入流程。
+
+全局面板的待续条目通过 `uiWorkspace.openSession` 打开未归档的绑定会话，
 或从 `uiWorkspace.openWorkspace` 的 `beforeOpen` 取得工作区的新会话 ID。
 打开工作区前，客户端向现有同源存储端点提交 `workspace.check` 和工作区 ID。
 宿主通过 `workspaceRegistry.get(id)` 找到登记项，调用 `status()` 并复核登记项，仅返回可用性。

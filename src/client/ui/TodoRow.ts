@@ -5,6 +5,9 @@
  * open note with text copies it to the clipboard in the same step.
  */
 import React from 'react'
+import type { PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
+import { ARCHIVE_FOLLOW, ARCHIVE_READ } from '@miorin/dsh-session-list/archive'
 import type { BindingLevel } from '../domain/binding'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
@@ -18,6 +21,25 @@ const h = React.createElement
 
 export type WriteLink = 'workspace' | 'session'
 
+interface ArchiveTarget {
+  id: SessionIdOf
+  open: () => void
+  useSessionAccess: PropsRuntime<'main'>['useSessionAccess']
+}
+
+function ArchiveLink({ target, hint, text }: { target: ArchiveTarget; hint: string; text: string }) {
+  const read = target.useSessionAccess(target.id, ARCHIVE_READ)
+  const follow = target.useSessionAccess(target.id, ARCHIVE_FOLLOW)
+  const content = h(React.Fragment, null, h(BindingGlyph, { size: 14, level: 'session' }),
+    h('span', { className: 'dsh-an-contextName' }, text))
+  if (!read || !follow) return h('span', { className: 'dsh-an-sessionLabel', title: text }, content)
+  const label = `${text} — ${hint}`
+  return withTooltip(label, h('button', {
+    type: 'button', className: 'dsh-an-sessionJump', 'aria-label': label,
+    title: Tooltip ? undefined : label, onClick: target.open,
+  }, content, h('span', { className: 'dsh-an-sessionGlyph', 'aria-hidden': true }, h(Glyph, { name: 'IconEyeOutlineRegular', size: 14 }))))
+}
+
 interface TodoRowProps {
   item: WorkspaceNote
   archived: boolean
@@ -29,7 +51,7 @@ interface TodoRowProps {
   removedWorkspaceId?: string
   isCurrentWorkspace: boolean
   onOpenWorkspace?: React.MouseEventHandler<HTMLButtonElement>
-  sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string; unavailable?: string }
+  sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string; unavailable?: string; archive?: ArchiveTarget }
   bindingAction?: {
     actionLevel: BindingLevel
     label: string
@@ -139,7 +161,9 @@ export function TodoRow(props: TodoRowProps) {
       workspaceText,
       )) : workspaceText),
       workspaceName && sessionLink && h('span', { className: 'dsh-an-contextDivider', 'aria-hidden': true }, '/'),
-      sessionLink && (openSessionHint ? withTooltip(openSessionHint, h('button', {
+      sessionLink?.archive ? h(ArchiveLink, {
+        target: sessionLink.archive, text: sessionText, hint: say('session.viewArchive'),
+      }) : sessionLink && (openSessionHint ? withTooltip(openSessionHint, h('button', {
         type: 'button',
         className: 'dsh-an-sessionJump',
         'aria-label': openSessionHint,

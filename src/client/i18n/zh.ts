@@ -85,6 +85,7 @@ export const zh = {
   "binding.toNone": "解除绑定",
   "session.linked": "绑定的会话",
   "session.archived": "会话已归档",
+  "session.viewArchive": "只读查看归档会话",
   "session.blank": "空白会话",
   "session.loading": "正在确认会话",
   "session.missing": "会话已失效",

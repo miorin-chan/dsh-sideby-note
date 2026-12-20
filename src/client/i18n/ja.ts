@@ -87,6 +87,7 @@ export const ja: Record<MessageKey, string> = {
   "binding.toNone": "紐づけを解除",
   "session.linked": "紐づけ先のセッション",
   "session.archived": "アーカイブ済みのセッション",
+  "session.viewArchive": "アーカイブ済みのセッションを読み取り専用で開く",
   "session.blank": "空のセッション",
   "session.loading": "セッションを確認中",
   "session.missing": "セッションが見つかりません",

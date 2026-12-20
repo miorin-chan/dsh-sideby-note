@@ -16,6 +16,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Added
 
+- With **View archived chats** enabled, click the eye beside a linked chat to read it
+  without changing the note or draft.
+- 启用「查看归档会话」后，可从浮窗和全局面板点击带眼睛图标的会话名，只读回看原对话，便笺和草稿保持不变。
 - Refine a dictated passage in the note draft, retry after a failure, or undo and redo the change.
   A warning dot marks changes worth checking.
 - 便笺草稿支持润色刚插入的听写片段，失败可重试，润色后可撤销或重做。

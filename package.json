@@ -53,6 +53,7 @@
     "AGENTS.md",
     "AGENTS.local.md",
     "LICENSE",
+    "LICENSE.dsh-session-list",
     "CHANGELOG.md"
   ],
   "scripts": {
@@ -120,6 +121,7 @@
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
     "@deepseek-ai/dsh-workspace": "0.3.0-rc.4",
     "@miorin/dsh-plugin-knobs-ui": "0.1.1",
+    "@miorin/dsh-session-list": "link:../../packages/dsh-session-list",
     "@miorin/dsh-voice-dictation": "link:../../packages/dsh-voice-dictation",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

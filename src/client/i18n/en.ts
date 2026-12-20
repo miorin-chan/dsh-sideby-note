@@ -87,6 +87,7 @@ export const en: Record<MessageKey, string> = {
   "binding.toNone": "Unlink",
   "session.linked": "Linked session",
   "session.archived": "Archived session",
+  "session.viewArchive": "View archived session in read-only mode",
   "session.blank": "Blank session",
   "session.loading": "Checking session",
   "session.missing": "Session not found",

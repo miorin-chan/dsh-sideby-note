@@ -48,6 +48,8 @@ import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
 import { hasExchange, registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
+import { ARCHIVE_VIEWER_SERVICE, getArchiveOpener, requestArchive } from '@miorin/dsh-session-list/archive'
+import { isListedSession } from '@miorin/dsh-session-list/catalog'
 import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
 
 const h = React.createElement
@@ -101,11 +103,11 @@ export function apply(ctx: Context): void {
     const workspaces = readWorkspaces()
     const sessions = readSessionList()
     if (workspaces?.phase === 'pending' || sessions?.phase === 'pending') return 'session.loading' as const
-    if (workspaces?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
     if (workspaces?.state === 'error') return 'toast.sessionUnavailable' as const
     if (sessions && !Object.hasOwn(sessions.byId, id)) return 'session.missing' as const
     if (!sessions && id !== mountedSessionId) return 'toast.sessionUnavailable' as const
     if (!allowBlank && (!sessionReadyFor(id) || sessions?.byId[id as SessionIdOf]?.blank)) return 'session.blank' as const
+    if (workspaces?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
   }
 
   // One document-level sheet covers both the panel and the composer dock;
@@ -390,6 +392,32 @@ export function apply(ctx: Context): void {
     if (activePopover && sessionId !== activeSessionId) navigateSession(sessionId, note)
   }
 
+  // A read-only link must never fall through to the main panel's draft insertion.
+  let viewerAvailable = false
+  ctx.inject?.([ARCHIVE_VIEWER_SERVICE], scope => {
+    if (!getArchiveOpener(scope)) return
+    scope.effect(() => {
+      viewerAvailable = true
+      notifyTodoChange()
+      return () => { viewerAvailable = false; notifyTodoChange() }
+    })
+  })
+  const archiveLink = (sessionId: string) => {
+    const id = sessionId as SessionIdOf
+    const eligible = () => {
+      const session = readSessionList()?.byId[id]
+      return viewerAvailable && session?.id === id && isListedSession(session)
+    }
+    if (!eligible()) return
+    return () => {
+      if (sessionIssue(id) !== 'session.archived' || !eligible() || !requestArchive(ctx, id)) {
+        toastSeat.show('sessionUnavailable')
+        return
+      }
+      closeMemoPopover(false)
+    }
+  }
+
   // The last active id can still refer to a hidden conversation while main is open.
   // Wait for the destination's dock (or blank-session hero) and its addressed editor.
   let mainMounted = false
@@ -434,7 +462,7 @@ export function apply(ctx: Context): void {
   const subscribeSessions = (listener: () => void) => getSessionList()?.subscribe(listener) ?? (() => {})
   const readSessionList = () => getSessionList()?.getSnapshot()
 
-  function FrameOverlay({ renderFactorySlot, t }: Partial<PropsRenderFactories & PropsLocale<typeof NS>>) {
+  function FrameOverlay({ renderFactorySlot, t, useSessionAccess }: Partial<PropsRuntime<'shell.overlay'> & PropsRenderFactories & PropsLocale<typeof NS>>) {
     const active = React.useSyncExternalStore(subscribePanel, readPanel)
     // Keep only the fading surface mounted. The shortcut, anchor and outside
     // click handlers already see a closed panel and can reopen it immediately.
@@ -568,6 +596,8 @@ export function apply(ctx: Context): void {
         onClose: closeMemoPopover,
         onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateWorkspace(note.workspaceId, note) } : undefined,
         onOpenSession: openNoteSession,
+        archiveLink,
+        useSessionAccess,
         sessionIssue,
         getActiveSessionId: () => activeSessionId,
         sessionTitle: id => Object.hasOwn(sessions?.byId ?? {}, id)
@@ -901,6 +931,8 @@ export function apply(ctx: Context): void {
       focusComposerOnMount: false,
       onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateWorkspace(note.workspaceId) } : undefined,
       onOpenSession: sessionId => { navigateSession(sessionId) },
+      archiveLink,
+      useSessionAccess: props.useSessionAccess,
       sessionIssue,
       openInsertTarget,
       getActiveSessionId: visibleSession,

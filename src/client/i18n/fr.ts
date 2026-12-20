@@ -87,6 +87,7 @@ export const fr: Record<MessageKey, string> = {
   "binding.toNone": "Dissocier",
   "session.linked": "Session liée",
   "session.archived": "Session archivée",
+  "session.viewArchive": "Consulter la session archivée en lecture seule",
   "session.blank": "Session vide",
   "session.loading": "Vérification de la session",
   "session.missing": "Session introuvable",

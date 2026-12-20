@@ -64,12 +64,17 @@ The model saves the topic in **Open** as a short title such as “Fix garbled te
 If the write fails, run the same command before restarting DSH to retry saving the original summary.
 
 In the global view, click a workspace name with a pen icon to open a new chat there,
-or click the session name to return to the linked chat.
+or click a session name with a pen icon to return to the linked chat.
 Both actions append the note and attachments to the selected draft and archive the note without sending a message.
 In the floating window, use **Insert** at the start of the row for the current chat.
 
+Enable **View archived chats** and click a session name with an eye icon to read the archived chat.
+This works for open and archived notes in both the floating window and the global view.
+The chat stays archived and the note and draft stay unchanged.
+If the viewer is disabled or you lack access, the session is marked as archived without a link.
+
 In a blank chat, choose a workspace or leave the note unlinked.
-Links to archived, blank, or missing sessions show their status and are disabled.
+Links to blank or missing sessions show their status and are disabled.
 Notes from removed workspaces stay in **Global**.
 Unlink a note or choose **Rewind**, select a different workspace under **Add to…**, and save it again.
 
