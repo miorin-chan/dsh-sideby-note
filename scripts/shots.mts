@@ -1,10 +1,9 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { startDemoConversation, type Page, type Pilot } from '@miorin/dsh-plugin-shots'
+import { click, pointerAway, q, startDemoConversation, type Page, type Pilot } from '@miorin/dsh-plugin-shots'
 
-const query = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`
-const panel = (locale: string) => query(`.dsh-an-popover[role="dialog"][aria-label=${JSON.stringify(locale === 'zh' ? '边记部' : 'Sideby Note')}]`)
-const toggles = [query('.dsh-an-sectionHead .dsh-an-doneToggle'), query('.dsh-an-doneHead .dsh-an-doneToggle')]
+const panel = (locale: string) => q(`.dsh-an-popover[role="dialog"][aria-label=${JSON.stringify(locale === 'zh' ? '边记部' : 'Sideby Note')}]`)
+const toggles = [q('.dsh-an-sectionHead .dsh-an-doneToggle'), q('.dsh-an-doneHead .dsh-an-doneToggle')]
 const day = (date: number) => Date.UTC(2025, 8, date, 12)
 const notes = (locale: string) => locale === 'zh' ? [
   { id: 'shot-note-1', text: '草稿补上发布前的核对项', done: false, createdAt: day(18), updatedAt: day(18) },
@@ -34,11 +33,6 @@ const expectedRows = (locale: string) => [
   notes(locale).filter(note => note.done).sort((a, b) => b.updatedAt - a.updatedAt).map(note => note.text),
 ]
 
-async function click(page: Page, finder: string) {
-  const outcome = await page.click(finder)
-  if (typeof outcome === 'string') throw new Error(`Sideby Note click ${outcome}: ${finder}`)
-}
-
 async function startWithHeaderEntry(page: Page, locale: string) {
   // The plugin hides its header entry at rest by default; show it for the entry shot.
   await page.eval(`localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')`)
@@ -48,8 +42,8 @@ async function startWithHeaderEntry(page: Page, locale: string) {
   await startDemoConversation(page, locale as 'zh' | 'en')
 }
 
-async function pointerAway(page: Page) {
-  await page.session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 })
+async function blurAndMoveAway(page: Page) {
+  await pointerAway(page)
   await page.eval('document.activeElement?.blur()')
 }
 
@@ -88,13 +82,13 @@ const pilot: Pilot = {
           if (await page.eval(`${toggle}?.getAttribute('aria-expanded') === 'false'`)) await click(page, toggle)
         }
         // Enlarge the real panel with its resize handle so the last archive row is outside the scroll fade.
-        const handle = await page.center(query('.dsh-an-resizeHandle'))
+        const handle = await page.center(q('.dsh-an-resizeHandle'))
         if (handle === null) throw new Error('Sideby Note panel resize handle is missing')
         await page.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...handle, button: 'left', buttons: 1, clickCount: 1 })
         const bottom = { x: handle.x, y: handle.y + 64 }
         await page.session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...bottom, button: 'left', buttons: 1 })
         await page.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...bottom, button: 'left', clickCount: 1 })
-        await pointerAway(page)
+        await blurAndMoveAway(page)
         const witness = await page.waitFor(`(() => {
           const dialog = ${panelFinder}
           const list = dialog?.querySelector('.dsh-an-listArea')
@@ -128,7 +122,7 @@ const pilot: Pilot = {
             sections,
           }
         })()`)
-        return { finder: panelFinder, padding: 26, isolate: true, witness }
+        return { finder: panelFinder, padding: 0, isolate: true, witness }
       },
     },
     {
@@ -138,8 +132,8 @@ const pilot: Pilot = {
         const panelFinder = panel(context.locale)
         await startWithHeaderEntry(page, context.locale)
         await page.waitFor(`Boolean(${badgeFinder})`, 30_000)
-        if (await page.eval(`Boolean(${panelFinder})`)) await click(page, query('.dsh-an-popover .dsh-an-popClose'))
-        await pointerAway(page)
+        if (await page.eval(`Boolean(${panelFinder})`)) await click(page, q('.dsh-an-popover .dsh-an-popClose'))
+        await blurAndMoveAway(page)
         const witness = await page.waitFor(`(() => {
           const button = ${badgeFinder}
           if (!button || button.getAttribute('aria-expanded') !== 'false' || ${panelFinder}) return false
