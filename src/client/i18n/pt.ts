@@ -182,5 +182,15 @@ export const pt: Record<MessageKey, string> = {
   "knobs.placementCenter": "Centralizada",
   "toast.noteChanged": "A nota mudou. Confira no Sideby Note antes de tentar novamente.",
   "item.writeWorkspace": "Inserir a nota no rascunho de uma nova conversa em {workspace} e arquivá-la",
-  "item.writeSession": "Inserir a nota no rascunho da conversa vinculada e arquivá-la"
+  "item.writeSession": "Inserir a nota no rascunho da conversa vinculada e arquivá-la",
+  "tool.summary.title": "Salvar no Sideby Note",
+  "tool.summary.preparing": "Preparando para salvar no Sideby Note",
+  "tool.summary.running": "Salvando",
+  "tool.summary.failed": "Falha",
+  "tool.summary.stopped": "Parado",
+  "tool.summary.saved": "Salvo no Sideby Note",
+  "tool.summary.retry": "Não salvo, tentar novamente",
+  "tool.summary.note": "Nota",
+  "tool.summary.result": "Resultado",
+  "tool.summary.inspect": "Inspecionar"
 }

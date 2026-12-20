@@ -180,7 +180,17 @@ export const zh = {
   "knobs.placementCenter": "居中",
   "toast.noteChanged": "便笺已更改，请回到边记部确认后重试",
   "item.writeWorkspace": "写入 {workspace} 的新会话草稿并归档",
-  "item.writeSession": "写入绑定会话的草稿并归档"
+  "item.writeSession": "写入绑定会话的草稿并归档",
+  "tool.summary.title": "保存至边记部",
+  "tool.summary.preparing": "正在准备保存至边记部",
+  "tool.summary.running": "正在保存",
+  "tool.summary.failed": "保存失败",
+  "tool.summary.stopped": "已停止",
+  "tool.summary.saved": "已保存到边记部",
+  "tool.summary.retry": "未保存，可重试",
+  "tool.summary.note": "便笺",
+  "tool.summary.result": "结果",
+  "tool.summary.inspect": "查看"
 } as const
 
 export type MessageKey = keyof typeof zh

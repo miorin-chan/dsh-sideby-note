@@ -182,5 +182,15 @@ export const fr: Record<MessageKey, string> = {
   "knobs.placementCenter": "Centrée",
   "toast.noteChanged": "La note a changé. Vérifiez-la dans Sideby Note avant de réessayer.",
   "item.writeWorkspace": "Insérer la note dans le brouillon d’une nouvelle conversation dans {workspace} et l’archiver",
-  "item.writeSession": "Insérer la note dans le brouillon de la conversation liée et l’archiver"
+  "item.writeSession": "Insérer la note dans le brouillon de la conversation liée et l’archiver",
+  "tool.summary.title": "Enregistrer dans Sideby Note",
+  "tool.summary.preparing": "Préparation de l’enregistrement dans Sideby Note",
+  "tool.summary.running": "Enregistrement",
+  "tool.summary.failed": "Échec",
+  "tool.summary.stopped": "Arrêté",
+  "tool.summary.saved": "Enregistré dans Sideby Note",
+  "tool.summary.retry": "Non enregistré, réessayer",
+  "tool.summary.note": "Note",
+  "tool.summary.result": "Résultat",
+  "tool.summary.inspect": "Inspecter"
 }

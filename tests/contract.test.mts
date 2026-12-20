@@ -30,6 +30,7 @@ test('package declares the DSH bundle and web client halves', () => {
     '@deepseek-ai/dsh-client-ui-input-trigger',
     '@deepseek-ai/dsh-client-ui-layout',
     '@deepseek-ai/dsh-client-ui-sidebar',
+    '@deepseek-ai/dsh-client-ui-tool',
     '@deepseek-ai/dsh-client-ui-workspace',
   ]) {
     assert.ok(manifest.dsh.client.inject.includes(dependency), `missing inject ${dependency}`)
@@ -95,6 +96,7 @@ test('host and browser entries use the package identity', () => {
   assert.match(client, /ctx\.slots\.inject\('sidebar\.panellist'/)
   assert.match(client, /ctx\.slots\.inject\('sidebar\.panellist\.trailing'/)
   assert.match(client, /ctx\.slots\.inject\('plugins\.bundle\.config'/)
+  assert.match(client, /ctx\.slots\.inject\('tool\.call\.toolview'/)
   assert.match(client, /HIDE_HEADER_ENTRY_KEY/)
   assert.doesNotMatch(client, /HIDE_COMPOSER_ENTRY_KEY|conversation\.input\.right/)
   assert.match(client, /HIDE_ENTRY_DEFAULT = true/)
@@ -216,6 +218,8 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.match(dict.en['composer.noteDescription'], /without sending it to the model/)
   assert.equal(dict.zh['composer.summaryArgs'], '总结命令不接受附加文字，请清空输入框后单独发送 /note-summary')
   assert.match(dict.en['composer.summaryArgs'], /does not take extra text/)
+  assert.equal(dict.zh['tool.summary.title'], '保存至边记部')
+  assert.equal(dict.en['tool.summary.title'], 'Save to Sideby Note')
   for (const id of LOCALE_IDS) {
     assert.notEqual(dict[id]['composer.noteDescription'], dict[id]['composer.noteHint'],
       `${id} menu description must explain the result rather than repeat the input hint`)

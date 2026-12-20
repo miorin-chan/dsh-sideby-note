@@ -1,14 +1,32 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-llm'
 import { z } from 'zod'
 import { MAX_TEXT } from './normalize.js'
 
-const TOOL = 'save_sideby_summary'
+export const SUMMARY_TOOL = 'save_sideby_summary' as const
+export const SUMMARY_SOURCE_KIND = 'sideby-note-summary' as const
+const SUMMARY_NOTICE = 'Summarize conversation to Sideby Note'
+const SAVED_RESULT = 'Saved to Sideby Note.'
+const RETRY_SAVE_RESULT = 'Not saved. The summary was retained for the user to retry saving without generating again.'
+
+export interface SidebySummaryMessageSource {
+  readonly kind: typeof SUMMARY_SOURCE_KIND
+  readonly form: 'notice'
+  readonly summary: string
+}
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'sideby-note-summary': SidebySummaryMessageSource
+  }
+}
+
 const SUMMARY_PROMPT = [
   '为本次请求前的对话写一个简短的待办标题。直接写用户关心的主题，任务写动作和具体对象，问答或讨论写问题本身。',
   '主题明确就停，只有容易混淆时才在主题后补一个限定。不加前缀，不写状态、进度、结论或下一步。',
   '沿用对话语言，中文尽量在 20 字以内。',
-  `只调用 ${TOOL} 保存到边记部，不继续执行原任务，不在聊天里重复正文。`,
+  `只调用 ${SUMMARY_TOOL} 保存到边记部，不继续执行原任务，不在聊天里重复正文。`,
 ].join('')
 const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT).describe('One short, standalone title in plain text.') })
 const { $schema: _, ...parameters } = z.toJSONSchema(input, { target: 'draft-7', io: 'input' })
@@ -34,10 +52,20 @@ export function prepareSummaryTurn(
   }
 
   const definition: Parameters<Context['tools']['register']>[0] = {
-    name: TOOL,
+    name: SUMMARY_TOOL,
     description: 'Save the conversation topic to Sideby Note.',
     parameters,
-    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: String(value) }],
+      presentationMeta(args, value) {
+        const parsed = input.safeParse(args)
+        return {
+          ...(parsed.success ? { text: parsed.data.text } : {}),
+          outcome: value === SAVED_RESULT ? 'saved' : 'retry-save',
+        }
+      },
+    },
     async execute(args, exec) {
       if (exec.agent !== agent || !admitted || !inTurn() || !exec.toolStep) {
         throw new Error('No authorized Sideby Note summary for this turn.')
@@ -47,7 +75,7 @@ export function prepareSummaryTurn(
       const outcome = await write
       // A failed write is retried by the user without another model request.
       exec.concludeTurn()
-      return outcome === 'saved' ? 'Saved to Sideby Note.' : 'Not saved. The summary was retained for the user to retry saving without generating again.'
+      return outcome === 'saved' ? SAVED_RESULT : RETRY_SAVE_RESULT
     },
   }
 
@@ -63,7 +91,7 @@ export function prepareSummaryTurn(
       if (session === agent.session && event.type === 'turn/end' && event.data.turn === turn) return dispose()
     })
     yield agent.ctx.tools.include({
-      get: (name, scope) => name === TOOL && visible(scope) ? definition : undefined,
+      get: (name, scope) => name === SUMMARY_TOOL && visible(scope) ? definition : undefined,
       getAll: scope => visible(scope) ? [definition] : [],
     })
     yield () => { active = false }
@@ -73,7 +101,13 @@ export function prepareSummaryTurn(
     dispose,
     async start(): Promise<SaveOutcome | 'not-saved'> {
       agent.followup({
-        id: messageId, role: 'user', source: { kind: 'user' },
+        id: messageId,
+        role: 'user',
+        source: {
+          kind: SUMMARY_SOURCE_KIND,
+          form: 'notice',
+          summary: SUMMARY_NOTICE,
+        },
         content: [{ type: 'text', text: SUMMARY_PROMPT }],
       })
       await agent.whenIdle()

@@ -182,5 +182,15 @@ export const en: Record<MessageKey, string> = {
   "knobs.placementCenter": "Centered",
   "toast.noteChanged": "The note changed. Review it in Sideby Note before trying again.",
   "item.writeWorkspace": "Insert into a new chat draft in {workspace} and archive the note",
-  "item.writeSession": "Insert into the linked chat draft and archive the note"
+  "item.writeSession": "Insert into the linked chat draft and archive the note",
+  "tool.summary.title": "Save to Sideby Note",
+  "tool.summary.preparing": "Preparing to save to Sideby Note",
+  "tool.summary.running": "Saving",
+  "tool.summary.failed": "Failed",
+  "tool.summary.stopped": "Stopped",
+  "tool.summary.saved": "Saved to Sideby Note",
+  "tool.summary.retry": "Not saved, retry available",
+  "tool.summary.note": "Note",
+  "tool.summary.result": "Result",
+  "tool.summary.inspect": "Inspect"
 }

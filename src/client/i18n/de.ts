@@ -182,5 +182,15 @@ export const de: Record<MessageKey, string> = {
   "knobs.placementCenter": "Zentriert",
   "toast.noteChanged": "Die Notiz wurde geändert. Prüfen Sie sie in Sideby Note und versuchen Sie es erneut.",
   "item.writeWorkspace": "Notiz in den Entwurf eines neuen Chats in {workspace} einfügen und archivieren",
-  "item.writeSession": "Notiz in den Entwurf des verknüpften Chats einfügen und archivieren"
+  "item.writeSession": "Notiz in den Entwurf des verknüpften Chats einfügen und archivieren",
+  "tool.summary.title": "In Sideby Note speichern",
+  "tool.summary.preparing": "Speichern in Sideby Note wird vorbereitet",
+  "tool.summary.running": "Wird gespeichert",
+  "tool.summary.failed": "Fehlgeschlagen",
+  "tool.summary.stopped": "Angehalten",
+  "tool.summary.saved": "In Sideby Note gespeichert",
+  "tool.summary.retry": "Nicht gespeichert, erneut versuchen",
+  "tool.summary.note": "Notiz",
+  "tool.summary.result": "Ergebnis",
+  "tool.summary.inspect": "Inspizieren"
 }

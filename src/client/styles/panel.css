@@ -282,3 +282,20 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-add{padding:var(--an-space-2) var(--an-space-3)}
 .dsh-an-sectionHead,.dsh-an-doneHead{min-height:24px}
 }
+
+/* ── 18 总结工具行 · 复用宿主 DisclosureRow，配色与层级对齐原生工具行 ── */
+.dsh-an-toolRow{display:flex;flex-direction:column;min-width:0}
+.dsh-an-toolSep{flex:none;width:2px;height:2px;border-radius:var(--an-radius-pill);corner-shape:round;margin:0 var(--an-space-2);background:var(--dsw-alias-label-caption)}
+.dsh-an-toolSummary{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--an-fs-row);line-height:24px}
+.dsh-an-toolSummary[data-state="error"]{color:var(--dsw-alias-state-error-primary)}
+.dsh-an-toolSummary[data-state="stopped"],.dsh-an-toolSummary[data-state="retry"]{color:var(--dsw-alias-state-warn-label)}
+.dsh-an-toolBody{display:flex;flex-direction:column;gap:var(--an-space-1)}
+.dsh-an-toolCard{display:flex;flex-direction:column;gap:var(--an-space-2);max-height:240px;margin:var(--an-space-1) 0 var(--an-space-1) var(--an-space-1);padding:var(--an-space-2) var(--an-space-3);overflow:auto;border:0.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-markdown-code-block)}
+.dsh-an-toolSection{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dsh-an-toolLabel{font-size:var(--an-fs-caption);line-height:16px;font-weight:500;color:var(--dsw-alias-label-caption)}
+.dsh-an-toolValue{margin:0;font-size:var(--an-fs-row);line-height:var(--an-lh-row);color:var(--dsw-alias-label-primary);white-space:pre-wrap;overflow-wrap:anywhere}
+.dsh-an-toolValue[data-tone="muted"]{color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption)}
+.dsh-an-toolValue[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
+.dsh-an-toolValue[data-tone="warn"]{color:var(--dsw-alias-state-warn-label)}
+.dsh-an-toolFallback{display:flex;align-items:center;gap:var(--an-space-2);min-width:0;min-height:24px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--an-fs-row);line-height:24px;text-align:left}
+button.dsh-an-toolFallback{cursor:pointer}

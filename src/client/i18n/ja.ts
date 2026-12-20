@@ -182,5 +182,15 @@ export const ja: Record<MessageKey, string> = {
   "knobs.placementCenter": "中央",
   "toast.noteChanged": "メモが変更されました。Sideby Note で確認してから再試行してください",
   "item.writeWorkspace": "{workspace} の新しい会話の下書きに挿入してメモをアーカイブ",
-  "item.writeSession": "紐づけ先の会話の下書きに挿入してメモをアーカイブ"
+  "item.writeSession": "紐づけ先の会話の下書きに挿入してメモをアーカイブ",
+  "tool.summary.title": "Sideby Note に保存",
+  "tool.summary.preparing": "Sideby Note への保存を準備中",
+  "tool.summary.running": "保存中",
+  "tool.summary.failed": "保存に失敗",
+  "tool.summary.stopped": "停止",
+  "tool.summary.saved": "Sideby Note に保存しました",
+  "tool.summary.retry": "未保存（再試行可）",
+  "tool.summary.note": "メモ",
+  "tool.summary.result": "結果",
+  "tool.summary.inspect": "検査"
 }

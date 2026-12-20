@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
@@ -48,6 +49,7 @@ import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
 import { hasExchange, registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
+import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolRowProps } from './ui/SummaryToolRow'
 import { ARCHIVE_VIEWER_SERVICE, getArchiveOpener, requestArchive } from '@miorin/dsh-session-list/archive'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
 import { createVoiceRuntime, type SpeechRemote } from '@miorin/dsh-voice-dictation'
@@ -988,6 +990,21 @@ export function apply(ctx: Context): void {
       locale,
     })
   }
+
+  function SidebySummaryToolRow(props: Omit<SummaryToolRowProps, 'say'>) {
+    return h(SummaryToolRow, { ...props, say: tr })
+  }
+
+  ctx.slots.inject('tool.call.toolview', () =>
+    ctx.slots.register(
+      {
+        name: 'tool.call.toolview',
+        key: SUMMARY_TOOL_NAME,
+        locale: NS,
+      },
+      SidebySummaryToolRow,
+    ),
+  )
 
   const mainPanelId = PANEL_ID as MainPanelId
   ctx.slots.inject('main', () =>

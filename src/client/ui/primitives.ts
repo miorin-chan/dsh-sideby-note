@@ -16,11 +16,17 @@ type IconComponent = React.ComponentType<IconProps>
 type TooltipAnchor = React.ComponentProps<typeof PRIMITIVES_NS.Tooltip>['children']
 const PRIMITIVE_TABLE: Readonly<Record<string, unknown>> = PRIMITIVES_NS
 
+const isComponent = (value: unknown): boolean =>
+  typeof value === 'function' || (typeof value === 'object' && value !== null && '$$typeof' in value)
+
 export const PRIMITIVES = PRIMITIVES_NS
-export const Tooltip = typeof PRIMITIVES.Tooltip === 'function' ? PRIMITIVES.Tooltip : null
-export const Toast = typeof PRIMITIVES.Toast === 'function' ? PRIMITIVES.Toast : null
-export const Switch = typeof PRIMITIVES.Switch === 'function' ? PRIMITIVES.Switch : null
-export const SegmentedControl = typeof PRIMITIVES.SegmentedControl === 'function' ? PRIMITIVES.SegmentedControl : null
+export const Tooltip = isComponent(PRIMITIVES.Tooltip) ? PRIMITIVES.Tooltip : null
+export const Toast = isComponent(PRIMITIVES.Toast) ? PRIMITIVES.Toast : null
+export const Switch = isComponent(PRIMITIVES.Switch) ? PRIMITIVES.Switch : null
+export const SegmentedControl = isComponent(PRIMITIVES.SegmentedControl) ? PRIMITIVES.SegmentedControl : null
+export const DisclosureRow = isComponent(PRIMITIVES.DisclosureRow) ? PRIMITIVES.DisclosureRow : null
+export const InspectButton = isComponent(PRIMITIVES.InspectButton) ? PRIMITIVES.InspectButton : null
+export const TextShimmer = isComponent(PRIMITIVES.TextShimmer) ? PRIMITIVES.TextShimmer : null
 /** Shared menu primitive for workspace pickers. */
 export const { Menu } = PRIMITIVES
 export const icon = (name: string): IconComponent | null => {

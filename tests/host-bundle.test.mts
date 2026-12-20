@@ -600,6 +600,160 @@ for (const blocked of [{ running: true }, { blank: true }, { attachments: ['atta
   })
 }
 
+test('save_sideby_summary 通过 tool.call.toolview 渲染本地化边记部工具行并覆盖各状态', async t => {
+  const app = await bootBundle(t, { locale: 'zh' })
+  const entry = app.registered.find(item => item.meta.name === 'tool.call.toolview' && item.meta.key === 'save_sideby_summary')
+  assert.ok(entry, 'tool.call.toolview entry for save_sideby_summary must be registered')
+  assert.equal(entry.meta.locale, 'dsh-sideby-note')
+
+  const host = app.document.createElement('div')
+  app.document.body.appendChild(host)
+  const root = app.ReactDOMClient.createRoot(host)
+  t.after(async () => { await app.act(async () => { root.unmount() }) })
+
+  let inspected = 0
+  const useDisclosure = () => {
+    const [expanded, setExpanded] = app.React.useState(false)
+    return { expanded, toggle: () => setExpanded(value => !value) }
+  }
+
+  // 1. preparing 阶段：显示运行态且不可展开
+  await app.act(async () => {
+    root.render(app.React.createElement(entry.component, {
+      phase: 'preparing',
+      callId: 'c-1',
+      toolName: 'save_sideby_summary',
+      block: { callId: 'c-1', name: 'save_sideby_summary', phase: 'preparing', time: 1, args: { text: () => undefined } },
+      useDisclosure,
+    }))
+  })
+  assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'preparing')
+  assert.equal(host.querySelector('[data-test-disclosure-title]')?.textContent, '保存至边记部')
+  assert.equal(host.querySelector('[data-test-disclosure-row]')?.hasAttribute('disabled'), true)
+  assert.doesNotMatch(host.textContent ?? '', /save_sideby_summary/)
+
+  // 2. start 阶段：流式显示摘要正文
+  await app.act(async () => {
+    root.render(app.React.createElement(entry.component, {
+      phase: 'start',
+      callId: 'c-2',
+      toolName: 'save_sideby_summary',
+      block: {
+        callId: 'c-2',
+        name: 'save_sideby_summary',
+        phase: 'start',
+        argsRaw: '{"text":"修复订单 CSV 乱码"}',
+        args: { text: key => key === 'text' ? '修复订单 CSV 乱码' : undefined },
+        time: 2,
+        subCalls: [],
+      },
+      useDisclosure,
+    }))
+  })
+  assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'running')
+  assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '修复订单 CSV 乱码')
+
+  // 3. result 成功（带 presentationMeta）：折叠显示标题，展开显示便笺正文、保存结果与查看按钮
+  await app.act(async () => {
+    root.render(app.React.createElement(entry.component, {
+      phase: 'result',
+      callId: 'c-3',
+      toolName: 'save_sideby_summary',
+      block: {
+        kind: 'tool-result',
+        callId: 'c-3',
+        call: { name: 'save_sideby_summary', argsRaw: '{"text":"修复订单 CSV 乱码"}' },
+        content: [{ type: 'text', text: 'Saved to Sideby Note.' }],
+        meta: { text: '修复订单 CSV 乱码', outcome: 'saved' },
+        isError: false,
+        subCalls: [],
+      },
+      useDisclosure,
+      inspect: () => { inspected++ },
+    }))
+  })
+  assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'ok')
+  assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '修复订单 CSV 乱码')
+  assert.equal(host.querySelector('.dsh-an-toolCard'), null, 'expanded card stays closed until clicked')
+  await app.act(async () => {
+    host.querySelector('[data-test-disclosure-row]').click()
+  })
+  assert.match(host.querySelector('.dsh-an-toolCard')?.textContent ?? '', /便笺.*修复订单 CSV 乱码/)
+  assert.match(host.querySelector('.dsh-an-toolCard')?.textContent ?? '', /结果.*已保存到边记部/)
+  await app.act(async () => {
+    host.querySelector('[data-test-inspect]').click()
+  })
+  assert.equal(inspected, 1)
+
+  // 4. result 待重试保存（无 meta 的历史记录也兼容）
+  await app.act(async () => {
+    root.render(app.React.createElement(entry.component, {
+      phase: 'result',
+      callId: 'c-4',
+      toolName: 'save_sideby_summary',
+      block: {
+        kind: 'tool-result',
+        callId: 'c-4',
+        call: { name: 'save_sideby_summary', argsRaw: '{"text":"排查导入超时"}' },
+        content: [{ type: 'text', text: 'Not saved. The summary was retained for the user to retry saving without generating again.' }],
+        isError: false,
+        subCalls: [],
+      },
+      useDisclosure,
+    }))
+  })
+  assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'retry')
+  assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '未保存，可重试 · 排查导入超时')
+  assert.match(host.querySelector('.dsh-an-toolCard')?.textContent ?? '', /再次执行 \/note-summary 只会重试保存/)
+
+  // 5. result 失败与停止（带英文槽位翻译 t 验证语言切换）
+  await app.act(async () => {
+    root.render(app.React.createElement(entry.component, {
+      phase: 'result',
+      callId: 'c-5',
+      toolName: 'save_sideby_summary',
+      block: {
+        kind: 'tool-result',
+        callId: 'c-5',
+        call: { name: 'save_sideby_summary', argsRaw: '{"text":"ignored"}' },
+        content: [{ type: 'text', text: 'No authorized Sideby Note summary for this turn.' }],
+        isError: true,
+        subCalls: [],
+      },
+      useDisclosure,
+      t: key => ({
+        'tool.summary.title': 'Save to Sideby Note',
+        'tool.summary.failed': 'Failed',
+        'tool.summary.note': 'Note',
+        'tool.summary.result': 'Result',
+      }[key] ?? key),
+    }))
+  })
+  assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'error')
+  assert.equal(host.querySelector('[data-test-disclosure-title]')?.textContent, 'Save to Sideby Note')
+  assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, 'No authorized Sideby Note summary for this turn.')
+
+  await app.act(async () => {
+    root.render(app.React.createElement(entry.component, {
+      phase: 'result',
+      callId: 'c-6',
+      toolName: 'save_sideby_summary',
+      block: {
+        kind: 'tool-result',
+        callId: 'c-6',
+        call: { name: 'save_sideby_summary', argsRaw: '{"text":"中断摘要"}' },
+        content: [],
+        isError: true,
+        error: { name: 'AbortError', code: 'interrupted' },
+        subCalls: [],
+      },
+      useDisclosure,
+    }))
+  })
+  assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'stopped')
+  assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '已停止')
+})
+
 test('连续切换范围时旧保存响应不覆盖最新选择', async t => {
   const globalWrite = Promise.withResolvers()
   const workspaceWrite = Promise.withResolvers()

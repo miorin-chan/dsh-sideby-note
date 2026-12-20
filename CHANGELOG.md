@@ -35,6 +35,12 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - The `/note` and `/note-summary` menu entries now use the product icon set and describe their result instead
   of repeating the input hint.
 - 斜杠菜单的 `/note` 与 `/note-summary` 改用宿主图标，并直接说明执行结果，不再重复输入提示。
+- `/note-summary` now wakes the model with a non-human `sideby-note-summary` trigger instead of a visible user bubble,
+  so the internal prompt stays collapsed in chat and does not pollute session titles, turn previews, or human history;
+  the `save_sideby_summary` call now renders as a localized Sideby Note tool row via `tool.call.toolview`.
+- `/note-summary` 改为以非人类 `sideby-note-summary` 来源唤醒模型，
+  在会话界面默认收起为触发通知，不再发送用户气泡，也不会污染会话标题、回合导航预览或人类问答；
+  `save_sideby_summary` 通过 `tool.call.toolview` 渲染为本地化的边记部工具行。
 
 ### Fixed
 

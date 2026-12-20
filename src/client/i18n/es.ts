@@ -182,5 +182,15 @@ export const es: Record<MessageKey, string> = {
   "knobs.placementCenter": "Centrada",
   "toast.noteChanged": "La nota ha cambiado. Revísala en Sideby Note antes de volver a intentarlo.",
   "item.writeWorkspace": "Insertar la nota en el borrador de una conversación nueva en {workspace} y archivarla",
-  "item.writeSession": "Insertar la nota en el borrador de la conversación vinculada y archivarla"
+  "item.writeSession": "Insertar la nota en el borrador de la conversación vinculada y archivarla",
+  "tool.summary.title": "Guardar en Sideby Note",
+  "tool.summary.preparing": "Preparando el guardado en Sideby Note",
+  "tool.summary.running": "Guardando",
+  "tool.summary.failed": "Error",
+  "tool.summary.stopped": "Detenido",
+  "tool.summary.saved": "Guardado en Sideby Note",
+  "tool.summary.retry": "Sin guardar, reintentar",
+  "tool.summary.note": "Nota",
+  "tool.summary.result": "Resultado",
+  "tool.summary.inspect": "Inspeccionar"
 }

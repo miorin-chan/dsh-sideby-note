@@ -39,6 +39,13 @@
   请求通过检查后，`host/summary.ts` 按需加载 `host/summary-tool.ts`，首次加载时创建提示词和工具参数。
   如果等待期间出现新回合、待处理消息或 Agent 更换，本次请求不再唤醒会话。
   DSH 在 `agent/pre-step` 前解析工具，因此在 `followup` 前将保存工具和两个监听一起挂到目标 Agent。
+  唤醒消息使用自定义非人类来源 `sideby-note-summary`（携带标准 `form: 'notice'` 与
+  单行 `summary`）而不是 `kind: 'user'`，
+  让 DSH 将其归类为默认折叠的 `turn-trigger` 通知行（DSH `0.3.0-rc.4` 对第三方触发源固定显示「收到执行请求」，
+  插件不覆写全局 `turn-trigger` 槽位），避免以人类气泡铺开提示词正文或污染会话标题、导航预览与人类权限。
+  `save_sideby_summary` 通过 `output.presentationMeta` 写入结构化便笺正文与保存状态，
+  客户端经公开 `tool.call.toolview` 槽位（`key: 'save_sideby_summary'`）挂载 `SummaryToolRow`，
+  复用宿主 `DisclosureRow`、`TextShimmer` 与 `InspectButton` 呈现本地化工具行，并兼容无 `meta` 的历史调用记录。
   `agent/pre-step` 核对进入回合的请求，`session/event` 在目标回合结束时立即撤销这组注册。
   流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次执行 `/note-summary` 只重试存储，不注册工具。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
@@ -154,6 +161,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | 存储 | `storage/prefs.ts` | 筛选选择在宿主模式写入 `global`，面板宽高、分区状态、顶部入口显隐开关与浮窗显示位置留在设备本地 |
 | UI 组件 | `ui/MemoPopover.ts` | 组合面板 hook 与组件，同时承载 `shell.overlay` 浮窗（右侧锚定或 `main` 区域居中，动态切换缩放把手角位）与 `main` 全局面板视图 |
 | UI 组件 | `ui/BundleSettings.tsx` | 插件详情页设置面板（`plugins.bundle.config`），基于 `@miorin/dsh-plugin-knobs-ui` 提供「隐藏顶部入口按钮」开关与「浮窗显示位置」分段选择 |
+| UI 组件 | `ui/SummaryToolRow.tsx` | 通过 `tool.call.toolview`（`key: 'save_sideby_summary'`）渲染本地化总结工具行与展开详情卡片，兼容无 `meta` 的旧记录 |
 | UI 组件 | `PanelHead` / `ScopeSwitch` / `ComposerForm` / `NoteList` / `ClearConfirm` / `TodoRow` / `EmptyState` | 纯展示，数据与回调由面板传入 |
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
 | UI 组件 | `ui/VoiceControls.tsx` | [语音工具栏](#语音输入接入)与实时电平 |

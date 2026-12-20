@@ -182,5 +182,15 @@ export const ru: Record<MessageKey, string> = {
   "knobs.placementCenter": "По центру",
   "toast.noteChanged": "Заметка изменилась. Проверьте её в Sideby Note и повторите попытку.",
   "item.writeWorkspace": "Вставить заметку в черновик нового чата в «{workspace}» и архивировать её",
-  "item.writeSession": "Вставить заметку в черновик связанного чата и архивировать её"
+  "item.writeSession": "Вставить заметку в черновик связанного чата и архивировать её",
+  "tool.summary.title": "Сохранить в Sideby Note",
+  "tool.summary.preparing": "Подготовка к сохранению в Sideby Note",
+  "tool.summary.running": "Сохранение",
+  "tool.summary.failed": "Не удалось",
+  "tool.summary.stopped": "Остановлено",
+  "tool.summary.saved": "Сохранено в Sideby Note",
+  "tool.summary.retry": "Не сохранено, можно повторить",
+  "tool.summary.note": "Заметка",
+  "tool.summary.result": "Результат",
+  "tool.summary.inspect": "Осмотреть"
 }

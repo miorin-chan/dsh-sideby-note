@@ -15,7 +15,7 @@ await import('../index.js')
 const { registerSummary, SUMMARY_PATH } = await import('../host/summary.js')
 hooks.deregister()
 
-function fixture({ beforeReady = async () => {}, failRegistration = false } = {}) {
+function fixture({ beforeReady = async () => {}, failRegistration = false, userSource = { kind: 'user' } } = {}) {
   let workspace = 'original'
   let open = false
   let turn = 1
@@ -37,7 +37,7 @@ function fixture({ beforeReady = async () => {}, failRegistration = false } = {}
     header: {},
     snapshotEvents: () => [
       { type: 'turn/start', data: { turn: 1 } },
-      { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'question' }] } },
+      { type: 'user/message', data: { source: userSource, content: [{ type: 'text', text: 'question' }] } },
       { type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: 'answer' }] } } },
       { type: 'turn/end', data: { turn: 1, reason: { kind: completed ? 'completed' : 'error' } } },
     ],
@@ -181,6 +181,12 @@ test('the summary request asks for a standalone topic and keeps the note capacit
   const request = f.request()
   await f.started()
   const prompt = f.delivered().content[0].text
+  assert.deepEqual(f.delivered().source, {
+    kind: 'sideby-note-summary',
+    form: 'notice',
+    summary: 'Summarize conversation to Sideby Note',
+  })
+  assert.notEqual(f.delivered().source.kind, 'user', 'summary wake must stay a collapsed non-human trigger')
   assert.match(prompt, /主题/)
   assert.match(prompt, /动作和具体对象/)
   assert.match(prompt, /问题本身/)
@@ -194,7 +200,14 @@ test('the summary request asks for a standalone topic and keeps the note capacit
   f.open(2)
   await f.enter([f.delivered()])
   const title = '修复订单 CSV 在 Windows 版 Excel 中的乱码'
-  assert.equal(await f.invoke(f.agent, title), 'Saved to Sideby Note.')
+  const saved = await f.invoke(f.agent, title)
+  assert.equal(saved, 'Saved to Sideby Note.')
+  assert.deepEqual(f.tool().output.presentationMeta({ text: title }, saved), { text: title, outcome: 'saved' })
+  assert.deepEqual(
+    f.tool().output.presentationMeta({ text: title }, 'Not saved. The summary was retained for the user to retry saving without generating again.'),
+    { text: title, outcome: 'retry-save' },
+  )
+  assert.deepEqual(f.tool().output.presentationMeta({ text: '   ' }, saved), { outcome: 'saved' })
   f.settle()
   assert.deepEqual(await request, { outcome: 'saved' })
   assert.deepEqual(f.listeners(), [0, 0], 'idle cleanup also covers a missing turn-end event')
@@ -287,6 +300,20 @@ test('plain assistant output is not mistaken for a saved note, and failed histor
   f.history(false)
   assert.deepEqual(await f.request(), { outcome: 'unavailable' })
   assert.deepEqual(f.counts(), { follows: 1, ends: 0, attempt: 0 })
+})
+
+test('a session with only non-human summary trigger messages is not treated as a human exchange', async t => {
+  const f = fixture({
+    userSource: {
+      kind: 'sideby-note-summary',
+      form: 'notice',
+      summary: 'Summarize conversation to Sideby Note',
+    },
+  })
+  t.after(f.dispose)
+  assert.deepEqual(await f.request(), { outcome: 'unavailable' })
+  assert.equal(f.registrations(), 0)
+  assert.deepEqual(f.counts(), { follows: 0, ends: 0, attempt: 0 })
 })
 
 test('unloading the plugin revokes the active summary tool', async () => {

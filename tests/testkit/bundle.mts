@@ -69,6 +69,32 @@ export async function bootBundle(t, options = {}) {
     'react-dom/client': ReactDOMClient,
     '@deepseek-ai/dsh-client-ui-primitives': {
       ...menuPrimitives(React),
+      DisclosureRow: React.memo(({
+        icon, title, open, expandable, running, collapsedContent, onToggle, children,
+      }) => React.createElement(
+        'div',
+        { 'data-test-disclosure': 'true', 'data-open': open ? 'true' : undefined, 'data-running': running ? 'true' : undefined },
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            'data-test-disclosure-row': 'true',
+            'aria-expanded': expandable ? open : undefined,
+            disabled: !expandable,
+            onClick: expandable ? onToggle : undefined,
+          },
+          icon,
+          React.createElement('span', { 'data-test-disclosure-title': 'true' }, title),
+          collapsedContent,
+        ),
+        open ? children : null,
+      )),
+      TextShimmer: React.memo(({ children }) => React.createElement('span', { 'data-test-shimmer': 'true' }, children)),
+      InspectButton: ({ label, onClick }) => React.createElement(
+        'button',
+        { type: 'button', 'data-test-inspect': 'true', onClick },
+        label,
+      ),
       Toast: ({ text, tone }) => React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text),
       FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
       IconCloseFillRegular: () => React.createElement('svg'),
