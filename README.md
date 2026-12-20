@@ -17,12 +17,12 @@
 **便笺面板**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="381" alt="边记部面板展开待续与归档便笺" src="docs/assets/screenshots/main-light.png"> </picture>
+width="330" alt="边记部面板展开待续与归档便笺" src="docs/assets/screenshots/main-light.png"> </picture>
 
 **右上角入口**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
-<img width="86" alt="边记部右上角入口按钮与待续计数" src="docs/assets/screenshots/entry-light.png"> </picture>
+<img width="35" alt="边记部右上角入口按钮与待续计数" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 ## 安装与使用
 
