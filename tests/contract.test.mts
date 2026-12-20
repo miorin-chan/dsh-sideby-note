@@ -345,11 +345,14 @@ test('both user guides show the same main and entry shots in their own language'
   const shots = ['main-light', 'main-dark', 'entry-light', 'entry-dark']
     .map(name => `docs/assets/screenshots/${name}.png`)
   assert.deepEqual(JSON.parse(read('screenshots.json')), shots)
-  for (const file of shots) assert.ok(read('README.md').includes(`](${file})`), `README.md does not show ${file}`)
-  for (const file of shots) {
-    const english = file.replace(/\/(main|entry)-(light|dark)\.png$/u, '/$1-en-$2.png')
-    assert.ok(exists(english), `missing English screenshot ${english}`)
-    assert.ok(read('README.en.md').includes(`](${english})`), `README.en.md does not show ${english}`)
+  for (const guide of ['README.md', 'README.en.md']) {
+    const markup = read(guide)
+    for (const shot of shots) {
+      const file = guide === 'README.md' ? shot : shot.replace(/-(light|dark)\.png$/u, '-en-$1.png')
+      const attribute = file.endsWith('-dark.png') ? 'srcset' : 'src'
+      assert.ok(exists(file), `missing screenshot ${file}`)
+      assert.ok(markup.includes(`${attribute}="${file}"`), `${guide} does not show ${file}`)
+    }
   }
 })
 
