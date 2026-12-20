@@ -81,13 +81,22 @@ const pilot: Pilot = {
         for (const toggle of toggles) {
           if (await page.eval(`${toggle}?.getAttribute('aria-expanded') === 'false'`)) await click(page, toggle)
         }
-        // Enlarge the real panel with its resize handle so the last archive row is outside the scroll fade.
-        const handle = await page.center(q('.dsh-an-resizeHandle'))
-        if (handle === null) throw new Error('Sideby Note panel resize handle is missing')
-        await page.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...handle, button: 'left', buttons: 1, clickCount: 1 })
-        const bottom = { x: handle.x, y: handle.y + 64 }
-        await page.session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...bottom, button: 'left', buttons: 1 })
-        await page.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...bottom, button: 'left', clickCount: 1 })
+        // Widen the panel first so wrapped rows collapse to single lines, then trim any remaining scroll overflow.
+        const dragHandle = async (dx: number, dy: number) => {
+          const handle = await page.center(q('.dsh-an-resizeHandle'))
+          if (handle === null) throw new Error('Sideby Note panel resize handle is missing')
+          await page.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...handle, button: 'left', buttons: 1, clickCount: 1 })
+          const next = { x: handle.x + dx, y: handle.y + dy }
+          await page.session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...next, button: 'left', buttons: 1 })
+          await page.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...next, button: 'left', clickCount: 1 })
+        }
+        await dragHandle(-260, 0)
+        await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+        const overflow = await page.eval(`(() => {
+          const list = (${panelFinder})?.querySelector('.dsh-an-listArea')
+          return list ? Math.max(0, Math.ceil(list.scrollHeight - list.clientHeight)) : 0
+        })()`) as number
+        if (overflow > 0) await dragHandle(0, overflow + 12)
         await blurAndMoveAway(page)
         const witness = await page.waitFor(`(() => {
           const dialog = ${panelFinder}
