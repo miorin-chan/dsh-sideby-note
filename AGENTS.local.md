@@ -69,6 +69,9 @@
   验收记录分别写明自动化检查、安装校验和实际界面观察。
 - 版本、标签与发布说明遵循发布手册。
   调整主版本需经用户同意。
+- 功能截图场景定义在 `scripts/shots.mts`，
+  由公开工具 [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) 驱动（运行
+  `npx @miorin/dsh-plugin-shots` 产候选图，加 `--write` 原地更新 `docs/assets/screenshots/`）。
 
 ## Markdown
 

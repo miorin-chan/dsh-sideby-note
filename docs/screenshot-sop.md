@@ -1,8 +1,9 @@
 # 边记部（Sideby Note）截图与预览图 SOP
 
 README、市场和详情页现用的截图位于 `docs/assets/screenshots/`。
-从默认工作区根目录运行 `node tools/dsh-plugin-shots/cli.mts --pilot sideby-note` 重拍。
-逐张检查后，把本次输出中的 `main-light.png`、`main-dark.png`、`entry-light.png` 和 `entry-dark.png` 复制到该目录。
+本仓库通过 [`scripts/shots.mts`](../scripts/shots.mts) 声明截图场景，
+由公开工具 [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) 驱动。
+在仓库根目录运行 `npx @miorin/dsh-plugin-shots` 生成候选图，目检无误后加 `--write` 原地更新 `docs/assets/screenshots/`。
 共用工具使用隔离的 DSH 环境和演示数据，不读取现用 profile。
 
 发版时，把新图提交到打标签之前，便于从版本标签看到对应的界面。
