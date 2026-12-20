@@ -17,7 +17,7 @@
 **便笺面板**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="288" alt="边记部面板展开待续与归档便笺" src="docs/assets/screenshots/main-light.png"> </picture>
+width="496" alt="边记部面板展开待续与归档便笺" src="docs/assets/screenshots/main-light.png"> </picture>
 
 **右上角入口**
 
