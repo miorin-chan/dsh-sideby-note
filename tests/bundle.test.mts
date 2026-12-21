@@ -104,6 +104,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   }
   const ctx = {
     get: name => (name === 'locale' ? locale : undefined),
+    inject: () => {},
     effect: (fn, label) => {
       effects.push(label)
       const dispose = fn()
@@ -662,6 +663,7 @@ test('workspace notes share a list and global actions preserve ownership', async
   }
   const ctx = {
     get: name => ({ locale, uiWorkspace })[name],
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)
@@ -1361,6 +1363,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
   }
   const ctx = {
     get: name => (name === 'locale' ? locale : undefined),
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)
@@ -1619,6 +1622,7 @@ test('handing notes to chat joins them on new lines, without a prefix or list ma
   const registered = []
   const ctx = {
     get: name => (name === 'locale' ? locale : undefined),
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)
@@ -1748,6 +1752,7 @@ test('a damaged note store is set aside before anything overwrites it', async t 
   const locale = { bind: () => key => key, register: () => {}, getLocale: () => ({ active: 'zh' }) }
   const ctx = {
     get: name => (name === 'locale' ? locale : undefined),
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)
@@ -1845,6 +1850,7 @@ test('two tabs writing at once keep both sets of notes', async t => {
   const locale = { bind: () => key => key, register: () => {}, getLocale: () => ({ active: 'zh' }) }
   const ctx = {
     get: name => (name === 'locale' ? locale : undefined),
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)
@@ -1970,6 +1976,7 @@ test('note text rules', async t => {
   const locale = { bind: () => key => key, register: () => {}, getLocale: () => ({ active: 'zh' }) }
   const ctx = {
     get: name => (name === 'locale' ? locale : undefined),
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)

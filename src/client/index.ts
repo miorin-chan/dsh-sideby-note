@@ -52,13 +52,7 @@ import { hasExchange, registerNoteCommands, registerNoteInputSource } from './ui
 import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolRowProps } from './ui/SummaryToolRow'
 import { ARCHIVE_VIEWER_SERVICE, getArchiveOpener, requestArchive } from '@miorin/dsh-session-list/archive'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
-import { createVoiceRuntime, type SpeechRemote, type VoiceRefinement, type VoiceRefinementPlan } from '@miorin/dsh-voice-dictation'
-
-declare module '@deepseek-ai/cordis' {
-  interface Events {
-    'miorin/dictation-refine/plan'(sessionId: string, signal: AbortSignal, workspaceId?: string): Promise<VoiceRefinement | undefined>
-  }
-}
+import { connectVoice } from '@miorin/dsh-voice-dictation'
 
 const h = React.createElement
 const toggleCommandId = `${NS}.toggle` as ShortcutCommandId
@@ -158,32 +152,7 @@ export function apply(ctx: Context): void {
 
   const say = makeSay(ctx, localeId)
 
-  // The optional voice bundle owns recognition; this plugin only consumes the
-  // mounted `remote.speech` service via `scope.get('remote.speech')`, because
-  // top-level `inject` omits `remote` and direct property access throws in Cordis.
-  const voiceRuntime = createVoiceRuntime()
-  ctx.effect(() => {
-    const readPlan: VoiceRefinementPlan = (sessionId, signal, workspaceId) =>
-      ctx.serial('miorin/dictation-refine/plan', sessionId, signal, workspaceId)
-    voiceRuntime.setRefinementPlan(readPlan)
-    return () => voiceRuntime.clearRefinementPlan(readPlan)
-  })
-  ctx.inject?.(['remote.speech'], scope => {
-    const remote = scope.get('remote') as { readonly speech?: SpeechRemote } | undefined
-    const speech = (scope.get('remote.speech') ?? remote?.speech) as SpeechRemote | undefined
-    if (!speech) return
-    voiceRuntime.attach(speech)
-    scope.effect(() => () => voiceRuntime.detach(speech))
-  })
-  ctx.inject?.(['pluginNavigation'], scope => {
-    const navigation = scope.get('pluginNavigation')
-    if (typeof navigation?.openBundle !== 'function') return
-    const open = () => { navigation.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') }
-    voiceRuntime.setOpenSettings(open)
-    scope.effect(() => () => {
-      voiceRuntime.clearOpenSettings(open)
-    })
-  })
+  const voiceRuntime = connectVoice(ctx)
 
   const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
   const hideHeaderPref = createEntryPreference()

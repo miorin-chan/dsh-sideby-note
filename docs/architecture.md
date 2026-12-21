@@ -91,10 +91,8 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 ### 语音输入接入
 
 语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务，不新增 Host 路由。
-`index.ts` 用 `ctx.inject(['remote.speech'], …)` 观察挂载并经 `scope.get('remote.speech')` 读取服务。
-客户端顶层 `inject` 未声明 `remote`，直接读 `scope.remote` 会触发 Cordis 未注入属性异常。
-构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、
-`VoiceRuntime` 桥接、草稿插入与润色操作。
+构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、草稿插入与润色操作。
+`index.ts` 调用其中的 `connectVoice(ctx)`，由它跟随语音服务、语音设置页和润色计划的挂载与卸载。
 源码通过 `link:../../packages/dsh-voice-dictation` 使用工作区版本。
 先在共享包执行 `npm run build`，再安装并构建便笺插件。
 音频仅发送给 `remote.speech`。完整插入后，共享包通过 `miorin/dictation-refine/plan` 查询可选润色计划。

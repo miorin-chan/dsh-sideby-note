@@ -99,6 +99,7 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
   const registered = []
   const ctx = {
     get: name => (name === 'locale' ? current : undefined),
+    inject: () => {},
     effect: fn => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose)
