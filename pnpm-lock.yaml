@@ -106,11 +106,11 @@ importers:
         specifier: 0.1.1
         version: 0.1.1(react@19.3.1)
       '@miorin/dsh-session-list':
-        specifier: link:../../packages/dsh-session-list
-        version: link:../../packages/dsh-session-list
+        specifier: 0.1.0
+        version: 0.1.0(e94edc8842a867e56615f2ff8ca7bd53)
       '@miorin/dsh-voice-dictation':
-        specifier: link:../../packages/dsh-voice-dictation
-        version: link:../../packages/dsh-voice-dictation
+        specifier: 0.2.0
+        version: 0.2.0
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -864,6 +864,11 @@ packages:
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.1
 
+  '@deepseek-ai/dsh-util-text-search@0.3.0-rc.4':
+    resolution: {integrity: sha512-6B/BWUQasTakX2G+KNj0ArcWQVJ/h8lU09neucW7duoAJa4u/91lvaKZNtex5ay3nK139CWLqpx/zLCJbtA0ZQ==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.2.1
+
   '@deepseek-ai/dsh-util-time@0.3.0-rc.4':
     resolution: {integrity: sha512-ZJZ+S6nVrMvwQD7RkhV7E9/jIqbKKKBqG2DfVKddix+ZUtb1wu3TByTu0rxfWkWc0PnKULkkKVHs2txQtnnZQA==}
     peerDependencies:
@@ -1082,6 +1087,16 @@ packages:
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
 
+  '@miorin/dsh-session-list@0.1.0':
+    resolution: {integrity: sha512-qa4HI/MgWrQHng3HcW8JoxCi5Q6KFXUPQlypUKFTVYVRbMzW8GfK/SUv90OAg2KctRaQ3isYUCvoXmcyTJSjZw==}
+    engines: {node: '>=22.18.0'}
+    peerDependencies:
+      react: '>=19 <20'
+
+  '@miorin/dsh-voice-dictation@0.2.0':
+    resolution: {integrity: sha512-avhis/0I/CPIeYkZuQJdJ3y8+xopxG2URf/Akletwplhv3+YjA+Wodl8mRx8vIN6WyMPfTdFR3gOSKrqDQTyMw==}
+    engines: {node: ^22.18.0 || >=24.11.0}
+
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
 
@@ -1145,6 +1160,10 @@ packages:
   bytes@3.1.2:
     resolution: {integrity: sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==}
     engines: {node: '>= 0.8'}
+
+  clsx@2.1.1:
+    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
+    engines: {node: '>=6'}
 
   compressible@2.0.18:
     resolution: {integrity: sha512-AF3r7P5dWxL8MxyITRMlORQNaOA2IkAFaTr4k7BUumjPtRpGDTZpl0Pb1XCO6JeDCBdp126Cgs9sMxqSjgYyRg==}
@@ -1213,6 +1232,9 @@ packages:
   figures@6.1.0:
     resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
     engines: {node: '>=18'}
+
+  fuzzysort@4.0.2:
+    resolution: {integrity: sha512-3c7yD6rK1EXIsqpcu1ZVzXJugODWNMzvUij6yTiziaAHrpNS8kzFOI9mJLE8pmG4K9JOaVgzQRgklfOEk8f4Tg==}
 
   get-stream@9.0.1:
     resolution: {integrity: sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==}
@@ -2350,6 +2372,12 @@ snapshots:
     dependencies:
       '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
 
+  '@deepseek-ai/dsh-util-text-search@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
+      '@deepseek-ai/dsh-package-manifest': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      fuzzysort: 4.0.2
+
   '@deepseek-ai/dsh-util-time@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
@@ -2484,6 +2512,28 @@ snapshots:
     dependencies:
       react: 19.3.1
 
+  '@miorin/dsh-session-list@0.1.0(e94edc8842a867e56615f2ff8ca7bd53)':
+    dependencies:
+      '@deepseek-ai/dsh-api-workspace-controller': 0.3.0-rc.4(eb526f8e2762c64cd9f85a7e9672506a)
+      '@deepseek-ai/dsh-client-ui-workspace': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-util-text-search': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-util-values': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-util-workspace-path': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      clsx: 2.1.1
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@deepseek-ai/cordis'
+      - '@deepseek-ai/dsh-api-gateway'
+      - '@deepseek-ai/dsh-client-connection'
+      - '@deepseek-ai/dsh-error'
+      - '@deepseek-ai/dsh-host-directory-picker'
+      - '@deepseek-ai/dsh-session'
+      - '@deepseek-ai/dsh-storage-domain'
+      - '@deepseek-ai/dsh-typert-protocol'
+      - '@deepseek-ai/dsh-workspace'
+
+  '@miorin/dsh-voice-dictation@0.2.0': {}
+
   '@sec-ant/readable-stream@0.4.1': {}
 
   '@sindresorhus/merge-streams@4.0.0': {}
@@ -2545,6 +2595,8 @@ snapshots:
       require-from-string: 2.0.2
 
   bytes@3.1.2: {}
+
+  clsx@2.1.1: {}
 
   compressible@2.0.18:
     dependencies:
@@ -2644,6 +2696,8 @@ snapshots:
   figures@6.1.0:
     dependencies:
       is-unicode-supported: 2.1.0
+
+  fuzzysort@4.0.2: {}
 
   get-stream@9.0.1:
     dependencies:
