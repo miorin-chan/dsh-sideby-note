@@ -140,9 +140,9 @@ test('insertion is silent, restores the caret and lets the very next Escape clos
 
 const refinement = app => app.document.querySelector('.dsh-an-composerTools > [data-voice-action]:not([data-voice-action="start"])')
 const tomorrow = async () => ({ ok: true, value: { text: '明天' } })
-const planFor = (refine, automatic = false) => async event => {
+const planFor = (refine, automatic = false, extra = {}) => async event => {
   assert.equal(event, 'miorin/dictation-refine/plan')
-  return { model: 'Local', automatic, refine }
+  return { model: 'Local', automatic, ...extra, refine }
 }
 
 test('manual retry and local undo/redo only replace the dictated selection', async t => {
@@ -150,31 +150,33 @@ test('manual retry and local undo/redo only replace the dictated selection', asy
   const requests = []
   const plan = planFor(async (text, signal, trigger) => {
     requests.push([text, trigger])
-    if (requests.length === 1) throw Error('offline')
-    return { text: '今天下午', items: [{ before: '明天', after: '今天' }] }
-  })
+    if (requests.length === 1) return { status: 'timeout' }
+    return { status: 'polished', text: '今天下午', items: [{ before: '明天', after: '今天' }], termCount: 2 }
+  }, false, { termsEnabled: true })
   const { app, textarea, stop, click, edit } = await startDictation(t, {
     draft: '记得稍后开会', selection: [2, 4], transcribe, plan,
   })
   await click(stop)
   assertIdleDraft(app, textarea, '记得明天开会', 4)
   const button = refinement(app)
-  assert.match(button.getAttribute('aria-label'), /润色本次听写 · Local/)
+  assert.match(button.getAttribute('aria-label'), /润色本次听写 · Local · 参考个人术语/)
   assert.deepEqual(requests, [])
   await click(button)
-  assert.match(button.getAttribute('aria-label'), /已保留原文/)
+  assert.equal(button.getAttribute('data-voice-action'), 'timeout')
+  assert.match(button.getAttribute('aria-label'), /润色超时，已保留原文/)
   assert.equal(textarea.value, '记得明天开会')
   await click(button)
   assertIdleDraft(app, textarea, '记得今天下午开会', 6)
-  assert.match(button.getAttribute('aria-label'), /撤销润色.*核对口述变化.*明天.*今天/)
+  assert.match(button.getAttribute('aria-label'), /撤销本次润色.*请核对这些变化.*明天.*今天/)
   assert.ok(button.querySelector('circle'))
   await click(app.document.querySelector('[data-voice-action="compare"]'))
   const dialog = app.document.querySelector('.dsh-an-composerTools [role="dialog"]')
+  assert.match(dialog.textContent, /Local · 随附术语 2/)
   assert.deepEqual([...dialog.querySelectorAll('p')].map(p => p.textContent), ['明天', '今天下午'])
   await click(dialog.querySelector('button'))
   await click(button)
   assertIdleDraft(app, textarea, '记得明天开会', 4)
-  assert.match(button.getAttribute('aria-label'), /重做润色/)
+  assert.match(button.getAttribute('aria-label'), /重做本次润色/)
   await click(button)
   assertIdleDraft(app, textarea, '记得今天下午开会', 6)
   assert.equal(transcribe.mock.callCount(), 1)
@@ -183,13 +185,14 @@ test('manual retry and local undo/redo only replace the dictated selection', asy
   assert.equal(refinement(app), null)
 })
 
-test('auto refinement runs once after confirmation and remains undoable after prepending text', async t => {
-  const refine = t.mock.fn(async () => ({ text: '下午三点开会' }))
+test('auto refinement runs before conflict confirmation and remains undoable after prepending text', async t => {
+  const refine = t.mock.fn(async () => ({ status: 'polished', text: '下午三点开会', termCount: 0 }))
   const plan = t.mock.fn(planFor(refine, true))
   const { app, textarea, stop, click, edit } = await startDictation(t, { plan })
   await edit('提醒')
   await click(stop)
-  assert.equal(plan.mock.callCount(), 0)
+  assert.equal(plan.mock.callCount(), 1)
+  assert.equal(refine.mock.callCount(), 1)
   await click(app.document.querySelector('[data-voice-action="insert"]'))
   assert.equal(textarea.value, '提醒下午三点开会')
   await edit('明天提醒下午三点开会')
@@ -201,20 +204,49 @@ test('auto refinement runs once after confirmation and remains undoable after pr
   assert.deepEqual([text, trigger], ['今天下午三点开会', 'auto'])
 })
 
-test('truncation never requests a refinement plan', async t => {
+test('auto refinement keeps full original on Escape or keep button and opens modal for unchanged', async t => {
+  const pending = Promise.withResolvers()
+  const refine = t.mock.fn((_text, _signal, trigger) =>
+    trigger === 'auto' ? pending.promise : Promise.resolve({ status: 'unchanged', termCount: 1 }))
+  const { app, textarea, stop, click, escape } = await startDictation(t, {
+    transcribe: tomorrow, plan: planFor(refine, true),
+  })
+  await app.act(async () => { stop.click() })
+  await app.settle()
+  const row = app.document.querySelector('[data-voice-activity="refining"]')
+  assert.ok(row)
+  assert.match(row.textContent, /正在润色 · Local/)
+  assert.equal(row.querySelector('[data-voice-action="keep"]')?.textContent, '保留原文')
+  assert.equal(textarea.value, '')
+  await escape()
+  await app.settle()
+  assertIdleDraft(app, textarea, '明天')
+  const button = refinement(app)
+  assert.equal(button.getAttribute('data-voice-action'), 'refine')
+  await click(button)
+  assert.equal(button.getAttribute('data-voice-action'), 'unchanged')
+  await click(button)
+  const dialog = app.document.querySelector('.dsh-an-composerTools [role="dialog"]')
+  assert.ok(dialog)
+  assert.match(dialog.textContent, /Local · 随附术语 1/)
+  assert.match(dialog.textContent, /模型未改动原文/)
+  await click(dialog.querySelector('button'))
+})
+
+test('truncation never attaches refinement history', async t => {
   const draft = '甲'.repeat(279)
-  const plan = t.mock.fn()
+  const plan = t.mock.fn(planFor(async text => ({ status: 'polished', text }), false))
   const { app, textarea, stop, click } = await startDictation(t, { transcribe: tomorrow, draft, plan })
   await click(stop)
   await click(app.document.querySelector('[data-voice-action="insert"]'))
   assertIdleDraft(app, textarea, draft + '明')
-  assert.equal(plan.mock.callCount(), 0)
+  assert.equal(refinement(app), null)
 })
 
 test('refinement cannot silently truncate or overwrite a full draft', async t => {
   const draft = '甲'.repeat(278)
   const { app, textarea, stop, click } = await startDictation(t, {
-    draft, transcribe: tomorrow, plan: planFor(async () => ({ text: '明天上午' })),
+    draft, transcribe: tomorrow, plan: planFor(async () => ({ status: 'polished', text: '明天上午' })),
   })
   await click(stop)
   await click(refinement(app))
@@ -234,7 +266,7 @@ for (const reason of ['edit', 'submit', 'session switch', 'new recording', 'clos
     await click(refinement(app))
     const busy = refinement(app)
     assert.equal(busy.getAttribute('aria-busy'), 'true')
-    assert.match(busy.getAttribute('aria-label'), /取消/)
+    assert.match(busy.getAttribute('aria-label'), /保留原文/)
     assert.equal(refine.mock.callCount(), 1)
     if (reason === 'edit') await edit('改写')
     if (reason === 'submit') await click(app.document.querySelector('.dsh-an-addBtn'))
@@ -245,7 +277,7 @@ for (const reason of ['edit', 'submit', 'session switch', 'new recording', 'clos
     }
     if (reason === 'close') await escape()
     assert.equal(refine.mock.calls[0].arguments[1].aborted, true)
-    await app.act(async () => late.resolve({ text: '迟到' }))
+    await app.act(async () => late.resolve({ status: 'polished', text: '迟到' }))
     assert.equal(refinement(app), null)
     assert.equal(textarea.value, reason === 'edit' ? '改写' : reason === 'submit' ? '' : '明天')
     if (reason === 'submit') assert.equal(app.document.querySelector('.dsh-an-text').textContent, '明天')
