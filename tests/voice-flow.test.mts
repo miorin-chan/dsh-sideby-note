@@ -139,13 +139,15 @@ test('insertion is silent, restores the caret and lets the very next Escape clos
 })
 
 const refinement = app => app.document.querySelector('.dsh-an-composerTools > [data-voice-action]:not([data-voice-action="start"])')
+const voiceButton = (app, action) => app.document.querySelector(`.dsh-an-composerTools > [data-voice-action="${action}"]`)
+const review = app => app.document.querySelector('.dsh-an-add > [data-voice-review]')
 const tomorrow = async () => ({ ok: true, value: { text: '明天' } })
 const planFor = (refine, automatic = false, extra = {}) => async event => {
   assert.equal(event, 'miorin/dictation-refine/plan')
   return { model: 'Local', automatic, ...extra, refine }
 }
 
-test('manual retry and local undo/redo only replace the dictated selection', async t => {
+test('manual retry and the in-place comparison only replace the dictated selection', async t => {
   const transcribe = t.mock.fn(tomorrow)
   const requests = []
   const plan = planFor(async (text, signal, trigger) => {
@@ -167,25 +169,31 @@ test('manual retry and local undo/redo only replace the dictated selection', asy
   assert.equal(textarea.value, '记得明天开会')
   await click(button)
   assertIdleDraft(app, textarea, '记得今天下午开会', 6)
-  assert.match(button.getAttribute('aria-label'), /撤销本次润色.*请核对这些变化.*明天.*今天/)
-  assert.ok(button.querySelector('circle'))
-  await click(app.document.querySelector('[data-voice-action="compare"]'))
-  const dialog = app.document.querySelector('.dsh-an-composerTools [role="dialog"]')
-  assert.match(dialog.textContent, /Local · 随附术语 2/)
-  const compared = () => [...dialog.querySelectorAll('[data-voice-diff] del, [data-voice-diff] ins')]
-    .map(e => [e.localName, e.textContent])
-  assert.deepEqual(compared(), [['del', '明天'], ['ins', '今天下午']])
-  // The compared words switch in place without another request.
-  await click(dialog.querySelector('[data-voice-edit]'))
+  // The comparison opens over the text itself and always shows the draft.
+  const compared = () => [...review(app).querySelectorAll('[data-voice-edit]')]
+    .map(e => [e.textContent, e.getAttribute('aria-label'), e.getAttribute('aria-pressed')])
+  assert.equal(review(app).textContent, textarea.value)
+  assert.equal(textarea.style.opacity, '0')
+  assert.deepEqual(compared(), [['今天下午', '原文 明天 · 润色后 今天下午', 'true']])
+  // Each word switches in place without another request.
+  await click(review(app).querySelector('[data-voice-edit]'))
   assert.equal(textarea.value, '记得明天开会')
-  await click(dialog.querySelector('[data-voice-edit]'))
-  assert.equal(textarea.value, '记得今天下午开会')
-  await click(dialog.querySelector('button'))
-  await click(button)
-  assertIdleDraft(app, textarea, '记得明天开会', 4)
-  assert.match(button.getAttribute('aria-label'), /重做本次润色/)
-  await click(button)
+  assert.deepEqual(compared(), [['明天', '原文 明天 · 润色后 今天下午', 'false']])
+  await click(voiceButton(app, 'redo'))
   assertIdleDraft(app, textarea, '记得今天下午开会', 6)
+  await click(voiceButton(app, 'undo'))
+  assertIdleDraft(app, textarea, '记得明天开会', 4)
+  await click(voiceButton(app, 'redo'))
+  // Done returns the text field. Only the comparison stays offered, with the warning on it.
+  await click(voiceButton(app, 'done'))
+  assert.equal(review(app), null)
+  assert.equal(textarea.style.opacity, '')
+  assert.equal(voiceButton(app, 'undo'), null)
+  const compare = voiceButton(app, 'compare')
+  assert.match(compare.getAttribute('aria-label'), /对照原文 · Local · 随附术语 2 · 请核对这些变化.*明天.*今天/)
+  assert.ok(compare.querySelector('[data-voice-warning]'))
+  await click(compare)
+  assert.ok(review(app))
   assert.equal(transcribe.mock.callCount(), 1)
   assert.deepEqual(requests, Array(2).fill(['明天', 'manual']))
   await edit('手动改写')
@@ -220,8 +228,13 @@ test('selecting draft text offers to refine it without a dictation', async t => 
   await click(refinement(app))
   assertIdleDraft(app, textarea, '记得明早开会', 4)
   assert.deepEqual(requests, [['嗯明天早上', 'manual']])
-  await click(refinement(app))
+  await click(voiceButton(app, 'undo'))
   assert.equal(textarea.value, '记得嗯明天早上开会')
+  // Escape closes the comparison first and leaves the editor open.
+  textarea.focus()
+  await escape()
+  assert.equal(review(app), null)
+  assert.ok(textarea.isConnected)
 })
 
 test('auto refinement runs before conflict confirmation and remains undoable after prepending text', async t => {
@@ -235,7 +248,9 @@ test('auto refinement runs before conflict confirmation and remains undoable aft
   await click(app.document.querySelector('[data-voice-action="insert"]'))
   assert.equal(textarea.value, '提醒下午三点开会')
   await edit('明天提醒下午三点开会')
-  await click(refinement(app))
+  assert.equal(review(app), null)
+  await click(voiceButton(app, 'compare'))
+  await click(voiceButton(app, 'undo'))
   assert.equal(textarea.value, '明天提醒今天下午三点开会')
   assert.equal(plan.mock.callCount(), 1)
   assert.equal(refine.mock.callCount(), 1)
@@ -243,7 +258,7 @@ test('auto refinement runs before conflict confirmation and remains undoable aft
   assert.deepEqual([text, trigger], ['今天下午三点开会', 'auto'])
 })
 
-test('auto refinement keeps full original on Escape or keep button and opens modal for unchanged', async t => {
+test('auto refinement keeps full original on Escape or keep button and reports an unchanged result', async t => {
   const pending = Promise.withResolvers()
   const refine = t.mock.fn((_text, _signal, trigger) =>
     trigger === 'auto' ? pending.promise : Promise.resolve({ status: 'unchanged', termCount: 1 }))
@@ -264,12 +279,10 @@ test('auto refinement keeps full original on Escape or keep button and opens mod
   assert.equal(button.getAttribute('data-voice-action'), 'refine')
   await click(button)
   assert.equal(button.getAttribute('data-voice-action'), 'unchanged')
+  assert.match(button.getAttribute('aria-label'), /模型未改动原文 · Local · 随附术语 1/)
   await click(button)
-  const dialog = app.document.querySelector('.dsh-an-composerTools [role="dialog"]')
-  assert.ok(dialog)
-  assert.match(dialog.textContent, /Local · 随附术语 1/)
-  assert.match(dialog.textContent, /模型未改动原文/)
-  await click(dialog.querySelector('button'))
+  assert.equal(refine.mock.callCount(), 2)
+  assert.equal(app.document.querySelector('.dsh-an-composerTools [role="dialog"]'), null)
 })
 
 test('truncation never attaches refinement history', async t => {

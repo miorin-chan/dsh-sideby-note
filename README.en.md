@@ -92,9 +92,9 @@ When the recognizer is not ready, the panel links to setup instead of downloadin
 
 With **Dictation refinement** enabled, refine the transcript automatically or click the sparkle beside the microphone.
 Selecting text in the composer offers the same button, and only the selection is sent.
-Use the curved arrow to undo or redo the change.
-The comparison button shows the model and the marked edits.
-Click an edit to switch only those words.
+After a manual refinement, the composer shows the edits in place.
+Click one to switch only those words, use the curved arrow for the whole passage, or press the check button to finish.
+The comparison button beside the microphone brings the edits back and names the model.
 You can keep typing around a passage that can still be located.
 Editing the passage itself, switching chats or starting a new recording ends the previous action.
 

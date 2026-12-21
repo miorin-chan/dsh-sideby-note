@@ -19,6 +19,6 @@ test('the client consumes the mounted speech Remote and shared controls without 
   assert.match(entry, /ctx\.inject\?\.\(\['remote\.speech'\]/)
   assert.match(entry, /scope\.get\('remote\.speech'\)/)
   assert.doesNotMatch(entry, /\b(?:ctx|scope)\.remote\b/)
-  assert.match(read('src/client/ui/voice.ts'), /createVoiceControls\(React, PRIMITIVES\)/)
+  assert.match(read('src/client/ui/voice.ts'), /createVoiceControls\(React, PRIMITIVES, createPortal\)/)
   assert.doesNotMatch(read('client/client.js'), /\/api\/dictation-refine\/(transcribe|retry)/)
 })
