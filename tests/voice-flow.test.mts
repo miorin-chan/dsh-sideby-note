@@ -342,11 +342,35 @@ for (const reason of ['edit', 'submit', 'session switch', 'new recording', 'clos
     if (reason === 'close') await escape()
     assert.equal(refine.mock.calls[0].arguments[1].aborted, true)
     await app.act(async () => late.resolve({ status: 'polished', text: '迟到' }))
-    assert.equal(refinement(app), null)
+    if (reason === 'new recording') assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'refine')
+    else assert.equal(refinement(app), null)
     assert.equal(textarea.value, reason === 'edit' ? '改写' : reason === 'submit' ? '' : '明天')
     if (reason === 'submit') assert.equal(app.document.querySelector('.dsh-an-text').textContent, '明天')
   })
 }
+
+test('refine button sits to the left of the mic and consecutive manual dictations merge into one polish', async t => {
+  const spoken = ['嗯第一段', '然后第二段']
+  const requests = []
+  const { app, textarea, stop, click } = await startDictation(t, {
+    transcribe: async () => ({ ok: true, value: { text: spoken.shift() } }),
+    plan: planFor(async (text, _signal, trigger) => {
+      requests.push([text, trigger])
+      return { status: 'polished', text: text.replace(/嗯|然后/g, '') }
+    }),
+  })
+  await click(stop)
+  assertIdleDraft(app, textarea, '嗯第一段')
+  const tools = [...app.document.querySelectorAll('.dsh-an-composerTools > [data-voice-action]')]
+  assert.deepEqual(tools.map(el => el.getAttribute('data-voice-action')), ['refine', 'start'])
+  // Second consecutive recording merges with the first into a single refinement.
+  await click(voiceButton(app, 'start'))
+  await click(app.document.querySelector('[data-voice-action="stop"]'))
+  assertIdleDraft(app, textarea, '嗯第一段然后第二段')
+  await click(refinement(app))
+  assertIdleDraft(app, textarea, '第一段第二段')
+  assert.deepEqual(requests, [['嗯第一段然后第二段', 'manual']])
+})
 
 test('editing during capture requires a decision and explicit insertion also finishes silently', async t => {
   const { app, textarea, stop, click, edit } = await startDictation(t)

@@ -125,7 +125,7 @@
     "@deepseek-ai/dsh-workspace": "0.3.0-rc.4",
     "@miorin/dsh-plugin-knobs-ui": "0.1.1",
     "@miorin/dsh-session-list": "0.1.0",
-    "@miorin/dsh-voice-dictation": "0.2.0",
+    "@miorin/dsh-voice-dictation": "link:../../packages/dsh-voice-dictation",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",
