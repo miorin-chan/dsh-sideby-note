@@ -39,7 +39,7 @@ export const ja: Record<MessageKey, string> = {
   "composer.sendToNotes": "Sideby Note に送る",
   "composer.summarize": "要約を Sideby Note に保存",
   "composer.noteHint": "入力の末尾に /note を入力し、選択または Enter で保存",
-  "composer.noteDescription": "本文を書きかけのメモとして保存し、モデルには送りません",
+  "composer.noteDescription": "本文を書きかけのメモとして保存",
   "composer.saveFailed": "保存に失敗しました。本文は残っています。/note を再入力して選択してください。",
   "composer.summaryHint": "会話のテーマをモデルに要約させてメモに保存",
   "composer.summaryArgs": "要約コマンドには追加の文字を入力できません。入力欄を空にして /note-summary だけを送信してください",

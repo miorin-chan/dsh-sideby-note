@@ -401,7 +401,7 @@ test('斜杠菜单使用共享图标与结果说明，并按标题和命令名�
   assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
   const [note, summary] = slash.rows()
   assert.equal(note.label, '记至边记部')
-  assert.equal(note.description, '把已输入文本存为待续便笺，不发送给模型')
+  assert.equal(note.description, '把已输入文本存为待续便笺')
   assert.equal(summary.label, '总结至边记部')
   assert.equal(summary.description, '让模型把当前会话主题记为便笺')
   assert.equal(note.icon({ size: 16 }).props['data-test-icon'], 'insert')

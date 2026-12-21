@@ -39,7 +39,7 @@ export const fr: Record<MessageKey, string> = {
   "composer.sendToNotes": "Envoyer à Sideby Note",
   "composer.summarize": "Résumer dans Sideby Note",
   "composer.noteHint": "Ajoutez /note à la fin de la saisie, puis sélectionnez-le ou appuyez sur Entrée pour enregistrer",
-  "composer.noteDescription": "Enregistrer le texte comme note ouverte sans l’envoyer au modèle",
+  "composer.noteDescription": "Enregistrer le texte comme note ouverte",
   "composer.saveFailed": "Échec de l’enregistrement. Texte conservé. Retapez et sélectionnez /note pour réessayer.",
   "composer.summaryHint": "Demander au modèle de noter le sujet de la conversation",
   "composer.summaryArgs": "La commande de résumé n’accepte pas de texte supplémentaire. Videz la saisie et envoyez /note-summary seul.",
