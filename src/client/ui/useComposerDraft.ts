@@ -373,20 +373,9 @@ export function useComposerDraft({
     return false
   }
 
-  /**
-   * Insert a transcript at the recorded or current selection.
-   * The decision is pure; this function only persists the chosen text.
-   */
-  const insertDraftText = (
-    text: string,
-    options: { range?: DraftRange } = {},
-  ): InsertResult | { kind: 'blocked' } => {
+  /** Insert a transcript over `range` and save the draft, or refuse while the composer is busy. */
+  const insertDraftText = (text: string, range: DraftRange): InsertResult | { kind: 'blocked' } => {
     if (draftLocked || activeAction || storageInUse || isComposing()) return { kind: 'blocked' }
-    const node = addRef.current
-    const range = options.range ?? {
-      start: typeof node?.selectionStart === 'number' ? node.selectionStart : draftRef.current.add.length,
-      end: typeof node?.selectionEnd === 'number' ? node.selectionEnd : draftRef.current.add.length,
-    }
     const result = insertTranscript(draftRef.current.add, text, range)
     if (result.kind !== 'inserted') return result
     const written = writeDraftText(result.text)
