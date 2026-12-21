@@ -18,6 +18,7 @@
 
 ## next-released
 
+- npm 包随附 Atlas 只读详情声明，八种语言的标题沿用插件管理器文案。
 - 便笺构建改为链接工作区的 `@miorin/dsh-voice-dictation`，共享听写和润色逻辑。
   构建顺序见[架构](docs/architecture.md#语音输入接入)。
 - 新增[存储待修复清单](docs/storage-issues.md)，记录目录同步失败与整库重写的复现方法和验收项。

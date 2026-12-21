@@ -42,6 +42,7 @@
     "client/client.js",
     "scripts/install.mjs",
     "cordis.patch.yml",
+    "atlas/settings.json",
     "locale/*.json",
     "icon.svg",
     "docs/assets",

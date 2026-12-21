@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "owner": "@miorin/dsh-sideby-note",
+  "items": [
+    {
+      "id": "detail",
+      "control": "detail",
+      "title": {
+        "de": "Sideby Note",
+        "en": "Sideby Note",
+        "es": "Sideby Note",
+        "fr": "Sideby Note",
+        "ja": "Sideby Note",
+        "pt": "Sideby Note",
+        "ru": "Sideby Note",
+        "zh": "边记部"
+      }
+    }
+  ]
+}
