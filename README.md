@@ -29,10 +29,8 @@ width="35" alt="Sideby Note button with the open count" src="docs/assets/screens
 
 ## Install and use
 
-Install `@miorin/dsh-sideby-note` in **Plugins** or via `install_bundle`.
-For a source checkout, run `pnpm install --frozen-lockfile` in this directory
-to build the plugin (build `packages/dsh-voice-dictation` first when using the workspace link),
-then select this directory in **Plugins → Add plugin**.
+Install `@miorin/dsh-sideby-note` in **Plugins**.
+For a source checkout, run `pnpm install --frozen-lockfile` in this directory and select it in **Plugins → Add plugin**.
 The bundle appears as **Sideby Note**; disable it in **Plugins** to unload it.
 
 Open **Sideby Note** from the top-left Global panels navigation in the sidebar,

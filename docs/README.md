@@ -13,10 +13,6 @@
 
 ## 重拍宣发截图
 
-截图场景位于 [`scripts/shots.mts`](../scripts/shots.mts)，
-由公开工具 [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) 驱动。
-在本仓库根目录运行 `npx @miorin/dsh-plugin-shots` 生成候选图，
-目检无误后加 `--write` 原地更新 `docs/assets/screenshots/`。
-`screenshots.json` 指向中文主图与入口图的明暗四张；中英文 README 分别展示各自语言的四张，
-DSH 详情页分别展示对应语言的浅色主图。
+截图场景在 [`scripts/shots.mts`](../scripts/shots.mts)，在仓库根目录运行 `npx @miorin/dsh-plugin-shots` 检查候选图，
+加 `--write` 原地更新 `docs/assets/screenshots/`。
 市场位图图标 `icon.png` 由 `docs/assets/storefront-icon.svg` 渲染为 180×180 像素。

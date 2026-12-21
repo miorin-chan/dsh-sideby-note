@@ -7,10 +7,9 @@
 
 - [README.md](README.md) 是英文主用户文档，[README.zh.md](README.zh.md) 是中文版。
   两份都说明安装、使用与数据保存范围。
-- 插件详情页要整体短、每项一眼能懂。在 `locale/*.json` 中设置各语言的 `meta.title` 和 `meta.description`，
-  用 `meta.detail` 指向简短的打包 Markdown，使用入口和安装步骤留在 README 并用绝对 HTTPS 链接指过去。
-  插件文档（含 README、详情页、设计与实现说明、本地约定）不写具体 DSH 版本号；
-  宿主兼容版本统一由 `package.json` 的 `engines.dsh`、npm `dist-tag` 与 Git 标签表达。
+- 插件详情页要短，通过 `locale/*.json` 的 `meta.title`、`meta.description` 与 `meta.detail` 提供本地化摘要，
+  详细入口留在 README。
+  插件文档不写具体 DSH 版本号，宿主兼容版本由 `package.json` 的 `engines.dsh`、npm `dist-tag` 与 Git 标签表达。
 - [产品设计](DESIGN.md)是本项目的产品设计与用户可见行为入口，定义用户问题、目标体验、
   边界与不变量；修改产品行为前先阅读它，成功标准只描述预期目标，不标记为已实现或已通过。
   [测试工程](docs/testing.md)记录代码测试的组织、运行、覆盖与 CI 门禁。
@@ -67,8 +66,7 @@
 - 检出源码运行 `pnpm install --frozen-lockfile`，运行 `npm run check` 执行类型检查、构建、`tests/` 下的全部测试、
   产物校验和 DSH 类型版本校验。
 - 在工作区根目录运行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-sideby-note` 检查骨架。
-- 发版前用 `npm pack --dry-run` 检查发布包内容；
-  有 UI 变化时先运行 `npx @miorin/dsh-plugin-shots --write` 更新 `docs/assets/screenshots/` 并随发版前提交。
+- 发版前用 `npm pack --dry-run` 检查发布包内容；有 UI 变化时先按[重拍宣发截图](docs/README.md#重拍宣发截图)更新截图。
 - 发布编排与 `.github/workflows/publish.yml` 同步统一使用工作区 `node tools/dsh-release/cli.mts`（`plan`
   / `prep` / `sync-workflow`），推送 `vX.Y.Z` 附注标签触发组织级 OIDC 发布工作流。
   升号条件与主版本授权遵循 [AGENTS.md](AGENTS.md#release-versioning)。

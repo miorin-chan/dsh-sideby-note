@@ -114,33 +114,24 @@
 
 ```text
 src/client/
-├─ index.ts              # apply(ctx)：样式、locale、slot 注册、入口、Toast 座位
-├─ constants.ts          # 包身份、存储键、平台相关常量
-├─ scope.ts              # 会话 → 工作区绑定；解析查看筛选与新增便笺的工作区
-├─ env.d.ts              # 内联 CSS 模块等客户端环境类型声明
-├─ i18n/                 # zh.ts（键的唯一来源）、其余 7 种 DSH 官方语言、index.ts（fill / makeSay）
-├─ domain/               # id、binding（三态关联模型与切换规则）、clipboard、forward（写入会话输入框）、
-│                        # items（归一化/排序/时间/手排移动）、order、attachments
-├─ storage/              # 设备本地：codec（含损坏备份）、merge（本地回落时的并发合并）、drafts、
-│                        # draftUploads、archiveRetries、设备级 prefs；
-│                        # 宿主：host-client（HTTP）、state（缓存/模式）、boot（探测/迁移）、
-│                        # ops（diff 写）、legacy（迁移来源与标记）；workspace/session/prefs 双介质分发
-├─ ui/                   # 面板外壳与纯展示组件、hooks、primitives、定位、语音与术语校对接入、
-│                        # BundleSettings、SummaryToolRow、noteCommands、imageMenu、WorkspacePicker
+├─ index.ts              # apply(ctx)：样式、locale、slot 注册、入口与 Toast 座位
+├─ constants.ts          # 包身份、存储键与上限常量
+├─ scope.ts              # 会话 → 工作区绑定与筛选/写入目标解析
+├─ env.d.ts              # 客户端环境类型声明
+├─ i18n/                 # zh.ts（键定义源）、其余 7 种 DSH 语言与英文回退
+├─ domain/               # 纯领域逻辑（不 import React）：三态关联、清洗、排序、递入与剪贴板
+├─ storage/              # 浏览器本地草稿/偏好/回退存储与宿主 HTTP 同步层
+├─ ui/                   # 面板组件、详情页设置、总结工具行、斜杠命令、语音/术语接入与 hooks
 └─ styles/panel.css      # 全局 .dsh-an-* 规则与 --an-* 尺度
 index.ts                 # 宿主入口，注册便笺存储、附件与会话总结端点
-host/                    # TypeScript 宿主模块（构建产物与源码同目录，Git 忽略）：
-                         # store-spec（aside_note 领域与 zod schema）、store（懒打开/快照/原子变更/迁移）、
-                         # store-route（GET/POST /dsh-sideby-note/store）、attachment-metadata / attachment-route、
-                         # summary / summary-tool（会话总结路由与按需工具）、workspace-migration、
-                         # constants、normalize、http、dsh.d.ts
-scripts/                 # build.mts（esbuild 客户端构建）、sync-types.mts（DSH 类型钉住）、shots.mts（截图场景）
+host/                    # TypeScript 宿主模块（构建产物与源码同目录，Git 忽略）
+scripts/                 # 客户端构建、DSH 类型钉住与截图场景脚本
 client/client.js         # esbuild 生成的浏览器产物（Git 忽略，随 npm 包发布）
 index.js                 # tsc 生成的宿主入口（Git 忽略，随 npm 包发布）
 cordis.patch.yml         # profile 组合里的一行
 atlas/settings.json      # Atlas Profile 只读详情声明
-tests/                   # *.test.mts（代码测试）、testkit/（jsdom 装置）、fake-store.mts（内存存储替身）
-docs/assets/screenshots/ # README、详情页与市场截图（由 scripts/shots.mts 生成）
+tests/                   # Node 测试与 jsdom / 内存存储替身
+docs/assets/screenshots/ # README、详情页与市场截图
 ```
 
 ## 3. 模块职责

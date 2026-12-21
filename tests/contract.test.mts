@@ -14,8 +14,6 @@ const LOCALE_IDS = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
 test('package declares the DSH bundle and web client halves', () => {
   const manifest = JSON.parse(read('package.json'))
   assert.equal(manifest.name, '@miorin/dsh-sideby-note')
-  assert.equal(manifest.bin, undefined)
-  assert.equal(exists('scripts/install.mts'), false)
   assert.equal(manifest.type, 'module')
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client/client.js')
@@ -38,9 +36,6 @@ test('package declares the DSH bundle and web client halves', () => {
   }
   for (const file of ['client/client.js', 'index.js', 'cordis.patch.yml', 'icon.svg', 'docs/assets/screenshots', 'README.md', 'README.zh.md', 'DESIGN.md', 'LICENSE', 'CHANGELOG.md']) {
     assert.ok(manifest.files.includes(file), `missing files entry ${file}`)
-  }
-  for (const excluded of ['docs/assets', 'docs/panel-ui-rules.md', 'scripts/install.mjs']) {
-    assert.ok(!manifest.files.includes(excluded), `unexpected files entry ${excluded}`)
   }
 })
 

@@ -26,9 +26,8 @@ width="496" alt="边记部面板展开待续与归档便笺" src="docs/assets/sc
 
 ## 安装与使用
 
-在 **插件** 中安装 `@miorin/dsh-sideby-note`，或通过 `install_bundle` 安装。从源码目录安装时，
-先运行 `pnpm install --frozen-lockfile` 完成构建（使用工作区链接时先构建 `packages/dsh-voice-dictation`），
-再在 **插件 → 添加插件** 中选择本目录。
+在 **插件** 中安装 `@miorin/dsh-sideby-note`。
+从源码目录安装时，先运行 `pnpm install --frozen-lockfile`，再在 **插件 → 添加插件** 中选择本目录。
 插件显示为 **边记部**，可在插件列表中停用。
 
 点击左侧栏上方全局面板栏中的「边记部」入口进入全局视图，
