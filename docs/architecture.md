@@ -42,9 +42,8 @@
   请求通过检查后，`host/summary.ts` 按需加载 `host/summary-tool.ts`，首次加载时创建提示词和工具参数。
   如果等待期间出现新回合、待处理消息或 Agent 更换，本次请求不再唤醒会话。
   DSH 在 `agent/pre-step` 前解析工具，因此在 `followup` 前将保存工具和两个监听一起挂到目标 Agent。
-  唤醒消息使用自定义非人类来源 `sideby-note-summary`（携带标准 `form: 'notice'` 与
-  单行 `summary`）而不是 `kind: 'user'`，
-  让 DSH 将其归类为默认折叠的 `turn-trigger` 通知行（DSH `0.3.0-rc.4` 对第三方触发源固定显示「收到执行请求」，
+  唤醒消息使用自定义非人类来源 `sideby-note-summary`（携带标准 `form: 'notice'` 与单行 `summary`）而不是
+  `kind: 'user'`，让 DSH 将其归类为默认折叠的 `turn-trigger` 通知行（当前 DSH 对第三方触发源固定显示「收到执行请求」，
   插件不覆写全局 `turn-trigger` 槽位），避免以人类气泡铺开提示词正文或污染会话标题、导航预览与人类权限。
   `save_sideby_summary` 通过 `output.presentationMeta` 写入结构化便笺正文与保存状态，
   客户端经公开 `tool.call.toolview` 槽位（`key: 'save_sideby_summary'`）挂载 `SummaryToolRow`，
@@ -80,10 +79,10 @@
 「填入」经目标会话的原生粘贴入口交接，核对附件 ID 与正文提交到草稿后的结果再归档。
 会话附件栏继续显示上传进度和失败。归档失败在当前标签页保留重试记录，再点只重试归档。
 混合写入中断时仅尝试移除本次确认加入的草稿 ID。
-DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释放由原生附件栏管理。
+当前 DSH 的公开移除方法只更新草稿列表，上传及资源释放由原生附件栏管理。
 完整的原子交接仍需要宿主提供成批接收和回滚接口。
 
-同版本的 `requestDraftInitialization({ whenDraftExists: 'append' })` 可保留已有引用和附件，
+宿主的 `requestDraftInitialization({ whenDraftExists: 'append' })` 可保留已有引用和附件，
 会在已有尾换行后多加一个段落分隔，并把追加合并到编辑历史。
 填入沿用可单独撤销的原生粘贴。`conversation.composer.dock` 提供会话绑定的读写接口。
 每个会话的 Lexical 编辑器支持一个可编辑根，复用完整录入区需要可绑定独立便笺草稿的宿主入口。
@@ -98,7 +97,7 @@ DSH `0.2.2-rc.5` 的公开移除方法只更新草稿列表，上传及资源释
 音频仅发送给 `remote.speech`。完整插入后，共享包通过 `miorin/dictation-refine/plan` 查询可选润色计划。
 仅计划中的文本回调接收听写片段。没有监听器时保留原文，便笺不持久化润色历史。
 
-DSH `0.3.0-rc.4` 的原生 `VoiceInput` 挂在会话槽位 `conversation.input.activity`，通过会话的 `inputActions` 写草稿。
+当前 DSH 的原生 `VoiceInput` 挂在会话槽位 `conversation.input.activity`，通过会话的 `inputActions` 写草稿。
 宿主没有公开能绑定独立草稿的语音组件工厂，也未单独公开录音器和波形组件。
 边记部通过已有的原语入口使用 `Button`、图标、`StateDot`、`Tooltip` 和 `observeComposition`。
 `createVoiceControls` 绑定共享听写包的 `VoiceControls`、`useVoiceDictation` 和八语种文案。
