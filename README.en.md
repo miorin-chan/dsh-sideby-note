@@ -63,7 +63,8 @@ then select `/note-summary` in the slash menu.
 The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
 To change how one note is written, type a request of up to 500 characters before selecting it,
 for example `include the conclusion and next steps /note-summary`.
-If the write fails, your request stays in the input. Run the same command before restarting DSH to retry saving the original summary.
+If the write fails, your request stays in the input.
+Run the same command before restarting DSH to retry saving the original summary.
 
 In the global view, click a workspace name with a pen icon to open a new chat there,
 or click a session name with a pen icon to return to the linked chat.
@@ -90,13 +91,17 @@ stop, and review the transcript before pressing `Enter` to save.
 When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
 
 With **Dictation refinement** enabled, refine the transcript automatically or click the sparkle beside the microphone.
-Use the curved arrow to undo or redo the change. The comparison button shows both versions and the model used.
-You can keep typing around a passage that can still be located. Editing the passage itself, switching chats
-or starting a new recording ends the previous action.
+Selecting text in the composer offers the same button, and only the selection is sent.
+Use the curved arrow to undo or redo the change.
+The comparison button shows the model and the marked edits.
+Click an edit to switch only those words.
+You can keep typing around a passage that can still be located.
+Editing the passage itself, switching chats or starting a new recording ends the previous action.
 
 With **Draft glossary** enabled, click the suggestion count to review and apply local corrections.
-This also works for typed or pasted text without a microphone. The note's destination determines which workspace
-terms apply. Shorten the draft first if the result would exceed 280 characters.
+This also works for typed or pasted text without a microphone.
+The note's destination determines which workspace terms apply.
+Shorten the draft first if the result would exceed 280 characters.
 
 [Project documentation](docs/README.md) · [Behavior spec](docs/behavior.md) · [Changelog](CHANGELOG.md)
 · [MIT License](LICENSE)

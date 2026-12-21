@@ -22,8 +22,12 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Refine a dictated passage automatically or by hand with any speech engine.
   Keep writing around it and undo or redo the change while the passage is still identifiable.
   Review local terminology suggestions for typed, pasted and dictated text in the note toolbar.
+  Select any text in the composer to refine it without dictating.
+  The comparison marks each edit, and clicking one switches only those words.
 - 各识别引擎均可自动或手动润色便笺听写，继续写作后仍能撤销、重做可定位的片段。
   在工具栏里可预览和采用本地术语建议，键入、粘贴和听写均可使用。
+  选中录入区里的任意文字也能润色。
+  对照弹窗标出每处改动，点击可单独换回旧词。
 - Type a request before selecting `/note-summary` to steer that one note,
   for example `include the conclusion and next steps /note-summary`.
   An empty input still summarizes right away.

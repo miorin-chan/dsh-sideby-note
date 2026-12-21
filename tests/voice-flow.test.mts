@@ -172,7 +172,14 @@ test('manual retry and local undo/redo only replace the dictated selection', asy
   await click(app.document.querySelector('[data-voice-action="compare"]'))
   const dialog = app.document.querySelector('.dsh-an-composerTools [role="dialog"]')
   assert.match(dialog.textContent, /Local · 随附术语 2/)
-  assert.deepEqual([...dialog.querySelectorAll('p')].map(p => p.textContent), ['明天', '今天下午'])
+  const compared = () => [...dialog.querySelectorAll('[data-voice-diff] del, [data-voice-diff] ins')]
+    .map(e => [e.localName, e.textContent])
+  assert.deepEqual(compared(), [['del', '明天'], ['ins', '今天下午']])
+  // The compared words switch in place without another request.
+  await click(dialog.querySelector('[data-voice-edit]'))
+  assert.equal(textarea.value, '记得明天开会')
+  await click(dialog.querySelector('[data-voice-edit]'))
+  assert.equal(textarea.value, '记得今天下午开会')
   await click(dialog.querySelector('button'))
   await click(button)
   assertIdleDraft(app, textarea, '记得明天开会', 4)
@@ -183,6 +190,38 @@ test('manual retry and local undo/redo only replace the dictated selection', asy
   assert.deepEqual(requests, Array(2).fill(['明天', 'manual']))
   await edit('手动改写')
   assert.equal(refinement(app), null)
+})
+
+test('selecting draft text offers to refine it without a dictation', async t => {
+  const requests = []
+  const plan = t.mock.fn(planFor(async (text, signal, trigger) => {
+    requests.push([text, trigger])
+    return { status: 'polished', text: '明早' }
+  }))
+  const { app, textarea, click, edit, escape } = await startDictation(t, { plan })
+  await escape()
+  await edit('记得嗯明天早上开会')
+  const select = async (start, end) => {
+    await app.act(async () => {
+      textarea.focus()
+      textarea.setSelectionRange(start, end)
+      app.document.dispatchEvent(new app.window.Event('selectionchange'))
+    })
+    await app.settle()
+  }
+  assert.equal(refinement(app), null)
+  await select(2, 7)
+  assert.equal(refinement(app).getAttribute('data-voice-action'), 'selection')
+  assert.match(refinement(app).getAttribute('aria-label'), /润色选中文字 · Local/)
+  await select(2, 2)
+  assert.equal(refinement(app), null)
+  await select(2, 7)
+  assert.deepEqual(requests, [])
+  await click(refinement(app))
+  assertIdleDraft(app, textarea, '记得明早开会', 4)
+  assert.deepEqual(requests, [['嗯明天早上', 'manual']])
+  await click(refinement(app))
+  assert.equal(textarea.value, '记得嗯明天早上开会')
 })
 
 test('auto refinement runs before conflict confirmation and remains undoable after prepending text', async t => {
