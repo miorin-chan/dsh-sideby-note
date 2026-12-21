@@ -1,4 +1,3 @@
-import { MAX_TEXT } from '../constants'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, uploadAttachment, type NoteAttachment } from '../domain/attachments'
 import { uid } from '../domain/id'
 import { notifyDraftAttachments, readDraft, RESET_DRAFT_SESSION_LINK, saveDraft } from './drafts'
@@ -96,8 +95,7 @@ export function hasDraftUploads() {
 export function acceptDraftUploadText(value: string, workspaceId: string | undefined) {
   if (!uploads) return
   const queue = uploads
-  const add = value.slice(0, MAX_TEXT)
-  queue.saved = { ...queue.saved, add, workspaceId: add || queue.saved.attachments.length ? workspaceId : undefined }
+  queue.saved = { ...queue.saved, add: value, workspaceId: value || queue.saved.attachments.length ? workspaceId : undefined }
 }
 
 /** Keep the queue's owner guard in sync when this composer cycles its own binding. */
@@ -124,7 +122,7 @@ export function acceptDraftUploadBinding(
 function saveEntries(queue: DraftUploads, entries: DraftEntry[]) {
   const attachments = entries.filter((entry): entry is NoteAttachment => !isUpload(entry))
   const unresolved = entries.some(isUpload)
-  const add = queue.saved.add.slice(0, MAX_TEXT)
+  const add = queue.saved.add
   const workspaceId = (add.trim() || attachments.length || unresolved) ? queue.workspaceId : undefined
   const { saved: previousSaved, entries: previousEntries } = queue
   // saveDraft notifies listeners synchronously. They should see the matching

@@ -69,7 +69,7 @@ export function useComposerDraft({
       const saved = readDraft()
       const uploads = readDraftUploadView(saved)
       setUploadView(uploads)
-      const sameText = saved.add === draftRef.current.add.slice(0, MAX_TEXT)
+      const sameText = saved.add === draftRef.current.add
       const next = inheritedAction.current ? saved : {
         ...saved,
         add: draftRef.current.add,
@@ -188,10 +188,14 @@ export function useComposerDraft({
 
   const add = async () => {
     const submitted = draftRef.current
-    const text = submitted.add.trim().slice(0, MAX_TEXT)
+    const text = submitted.add.trim()
     const { attachments } = submitted
     const targetWorkspace = submitted.workspaceId ?? workspaceId
     if (!targetWorkspace || !hasContent(submitted) || activeAction || hasDraftUploads() || storageInUse) return
+    if (text.length > MAX_TEXT) {
+      report('tooLong', { n: String(MAX_TEXT) })
+      return
+    }
     const latest = readDraft()
     if (!sameAttachments(attachments, latest.attachments) || !sameDraftLocation(submitted, latest)) {
       notifyDraftAttachments()
@@ -199,7 +203,7 @@ export function useComposerDraft({
       return
     }
     const cleanup = pendingCleanup
-    if (cleanup && latest.add === submitted.add.slice(0, MAX_TEXT) && latest.add === cleanup.saved.add
+    if (cleanup && latest.add === submitted.add && latest.add === cleanup.saved.add
       && sameDraftLocation(latest, cleanup.saved) && sameAttachments(latest.attachments, cleanup.saved.attachments)) {
       clearSavedAttachments(cleanup)
       return
@@ -229,7 +233,7 @@ export function useComposerDraft({
       const saved = readDraft()
       const current = draftRef.current
       if (!sameAttachments(saved.attachments, attachments) || !sameDraftLocation(saved, submitted)
-        || saved.add !== current.add.slice(0, MAX_TEXT)) {
+        || saved.add !== current.add) {
         if (current === submitted) showDraft(saved)
         return
       }
@@ -255,7 +259,7 @@ export function useComposerDraft({
     activeAction = 'recall'
     onRecallStart?.()
     notifyDraftAttachments()
-    const recalledText = String(item.text || '').slice(0, MAX_TEXT)
+    const recalledText = String(item.text || '')
     try {
       const before = readDraft()
       const next = {
@@ -359,7 +363,7 @@ export function useComposerDraft({
 
   /** Glossary suggestions refer to the complete draft, including its original whitespace. */
   const replaceDraftText = (expected: string, next: string) => {
-    if (draftLocked || activeAction || storageInUse || isComposing() || next.length > MAX_TEXT) return false
+    if (draftLocked || activeAction || storageInUse || isComposing()) return false
     const current = draftRef.current
     const saved = readDraft()
     if (expected !== current.add || expected !== saved.add || !sameDraftLocation(current, saved)) return false
@@ -375,7 +379,7 @@ export function useComposerDraft({
    */
   const insertDraftText = (
     text: string,
-    options: { range?: DraftRange; truncate?: boolean } = {},
+    options: { range?: DraftRange } = {},
   ): InsertResult | { kind: 'blocked' } => {
     if (draftLocked || activeAction || storageInUse || isComposing()) return { kind: 'blocked' }
     const node = addRef.current
@@ -383,7 +387,7 @@ export function useComposerDraft({
       start: typeof node?.selectionStart === 'number' ? node.selectionStart : draftRef.current.add.length,
       end: typeof node?.selectionEnd === 'number' ? node.selectionEnd : draftRef.current.add.length,
     }
-    const result = insertTranscript(draftRef.current.add, text, range, MAX_TEXT, { truncate: options.truncate })
+    const result = insertTranscript(draftRef.current.add, text, range)
     if (result.kind !== 'inserted') return result
     const written = writeDraftText(result.text)
     if (!written.written) report('saveFailed')

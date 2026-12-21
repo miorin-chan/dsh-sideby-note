@@ -6,7 +6,7 @@
  * text. A draft remembers its destination workspace and optional session link
  * while it has content.
  */
-import { DRAFT_STORAGE_KEY, MAX_TEXT } from '../constants'
+import { DRAFT_STORAGE_KEY } from '../constants'
 import { setAsideUnreadable, storage } from './codec'
 import { normalizeAttachments, type NoteAttachment } from '../domain/attachments'
 import { normalizeLinkedSessionId } from '../domain/id'
@@ -90,7 +90,7 @@ export function saveDraft(
   if (previous.attachments.length) record.attachments = previous.attachments
   if (previous.workspaceId) record.workspaceId = previous.workspaceId
   if (previous.linkedSessionId !== undefined) record.linkedSessionId = previous.linkedSessionId
-  const value = String(text || '').slice(0, MAX_TEXT)
+  const value = String(text || '')
   if (value) record.add = value
   else delete record.add
   if (attachments?.length) record.attachments = attachments

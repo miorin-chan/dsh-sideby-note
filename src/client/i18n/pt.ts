@@ -139,7 +139,6 @@ export const pt: Record<MessageKey, string> = {
   "toast.clearPartial": "Algumas notas arquivadas foram limpas. Tente novamente para limpar as demais",
   "toast.cleared": "Arquivo limpo",
   "toast.saveFailed": "Não foi possível salvar. Tente novamente",
-  "voice.refinement.overflow": "A revisão excede o limite em {count} caracteres. Original mantido",
   "knobs.heading": "Entrada e exibição",
   "knobs.hideHeaderEntry": "Ocultar botão superior",
   "knobs.hideHeaderEntryHint": "Oculta o botão no topo da conversa quando fechado; ainda é possível abrir a janela flutuante pelo atalho ou pelo painel global na barra lateral",

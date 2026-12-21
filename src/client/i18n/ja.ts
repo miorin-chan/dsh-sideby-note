@@ -139,7 +139,6 @@ export const ja: Record<MessageKey, string> = {
   "toast.clearPartial": "一部のアーカイブ済みメモを削除しました。残りを削除するには再試行してください",
   "toast.cleared": "アーカイブを削除しました",
   "toast.saveFailed": "保存できませんでした。再試行してください",
-  "voice.refinement.overflow": "推敲後の文が上限を {count} 文字超えたため、原文を保持しました",
   "knobs.heading": "入り口と表示",
   "knobs.hideHeaderEntry": "上部の入り口ボタンを隠す",
   "knobs.hideHeaderEntryHint": "通常時は会話右上のボタンを非表示にします。ショートカットでのフローティング表示や左サイドバーのグローバルパネルは引き続き利用できます",

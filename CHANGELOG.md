@@ -37,6 +37,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
+- The note composer now accepts drafts longer than 280 characters during typing, pasting, dictation, refinement,
+  and glossary review, checking the 280-character limit right before saving instead of blocking or truncating input.
+- 边记部录入框不再在输入、粘贴、听写、润色或术语校对期间拦截或截断超过 280 字的文本，改为仅在提交前校验字数上限并提示。
 - `/note` no longer requires a space before the command; append it directly and press `Enter`,
   while space- or punctuation-separated invocations keep using the native slash menu.
   The menu description now refers to the entered text.

@@ -139,7 +139,6 @@ export const es: Record<MessageKey, string> = {
   "toast.clearPartial": "Se borraron algunas notas archivadas. Vuelve a intentarlo para borrar las demás",
   "toast.cleared": "Archivo borrado",
   "toast.saveFailed": "No se pudo guardar. Inténtalo de nuevo",
-  "voice.refinement.overflow": "La revisión supera el límite en {count} caracteres. Se conservó el original",
   "knobs.heading": "Entrada y visualización",
   "knobs.hideHeaderEntry": "Ocultar botón superior",
   "knobs.hideHeaderEntryHint": "Oculta el botón superior de la conversación en reposo; aún puedes abrir la ventana flotante con el atajo o usar el panel global lateral",

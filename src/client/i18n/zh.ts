@@ -137,7 +137,6 @@ export const zh = {
   "toast.clearPartial": "部分归档已清空，可以重试清除剩余便笺",
   "toast.cleared": "归档已清空",
   "toast.saveFailed": "保存失败，请重试",
-  "voice.refinement.overflow": "润色后超出 {count} 字，已保留原文",
   "knobs.heading": "入口与显示",
   "knobs.hideHeaderEntry": "隐藏顶部入口按钮",
   "knobs.hideHeaderEntryHint": "平时隐藏会话右上角的边记部按钮；仍可通过快捷键打开浮窗，或从左侧全局面板进入",

@@ -8,7 +8,7 @@
 import React from 'react'
 import type { PropsRuntime, RenderFactorySlot, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { MAX_TEXT, SCOPE_MODE_KEY } from '../constants'
+import { SCOPE_MODE_KEY } from '../constants'
 import {
   bindingActionKey,
   bindingContextOf,
@@ -101,9 +101,7 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
     editorRef: addRef,
     workspaceId: owner ?? undefined,
     sessionId: binding?.sessionId,
-    maxLength: MAX_TEXT,
     copyText: text => { void copyText(text).then(ok => report(ok ? 'copied' : 'copyFailed')) },
-    onOverflow: over => report('refinementOverflow', { count: String(over) }),
     getDraft: getDraftText,
     getRange: () => {
       const node = addRef.current

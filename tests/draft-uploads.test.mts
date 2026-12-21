@@ -353,3 +353,30 @@ test('a full reload drops the in-memory unresolved files and restores the settle
   assert.equal(view(), undefined)
   assert.deepEqual(savedNames(), ['saved.txt'])
 })
+
+test('over-long drafts survive attachment uploads and are rejected before submit without losing attachments', async t => {
+  const { requests } = setup(t)
+  const reports: Array<[string, Record<string, string> | undefined]> = []
+  let commits = 0
+  const { result, unmount } = renderHook(() => useComposerDraft({
+    workspaceId: 'mine', canUpload: true, storageInUse: false, focusOnMount: false,
+    commit: async () => { commits++; return true },
+    report: (kind, vars) => { reports.push([kind, vars]) },
+  }))
+  try {
+    const longText = '字'.repeat(290)
+    act(() => result.current.addFiles([file('keep.txt')]))
+    act(() => result.current.onDraftChange({ target: { value: longText, style: {} } }))
+    await act(async () => { requests[0].succeed(hostId(9)); await settle() })
+    assert.equal(result.current.draft.add, longText)
+    assert.equal(readDraft().add, longText)
+    assert.deepEqual(savedNames(), ['keep.txt'])
+    await act(async () => { await result.current.add() })
+    assert.equal(commits, 0)
+    assert.deepEqual(reports, [['tooLong', { n: '280' }]])
+    assert.equal(result.current.draft.add, longText)
+    assert.deepEqual(savedNames(), ['keep.txt'])
+  } finally {
+    unmount()
+  }
+})

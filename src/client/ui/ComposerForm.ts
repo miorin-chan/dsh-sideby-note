@@ -1,7 +1,6 @@
 /** The add form: one growing textarea and its submit button. */
 import React from 'react'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { MAX_TEXT } from '../constants'
 import type { BindingLevel } from '../domain/binding'
 import { AttachmentList } from './AttachmentList'
 import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
@@ -146,7 +145,6 @@ export function ComposerForm(props: ComposerFormProps) {
       className: 'dsh-an-input',
       value: draft,
       rows: 1,
-      maxLength: MAX_TEXT,
       readOnly: draftLocked,
       placeholder: hasContent ? '' : placeholder,
       'aria-describedby': destination ? destinationId : undefined,

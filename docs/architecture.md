@@ -111,7 +111,7 @@ DSH `0.3.0-rc.4` 的原生 `VoiceInput` 挂在会话槽位 `conversation.input.a
 
 草稿有内容且可编辑时，通过可选工厂 `dsh-draft-glossary.review` 展示本地术语校对。
 受控文本框通过工具栏计数打开预览。校对组件随编辑上下文重新挂载，旧回调失效。
-`replaceDraftText` 比对当前和已存草稿，核对编辑状态、归属和 280 字上限后经原写入路径保存整段正文。
+`replaceDraftText` 比对当前和已存草稿，核对编辑状态和归属后经原写入路径保存整段正文。
 
 ## 2. 目录
 

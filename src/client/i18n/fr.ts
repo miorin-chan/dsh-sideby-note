@@ -139,7 +139,6 @@ export const fr: Record<MessageKey, string> = {
   "toast.clearPartial": "Certaines notes archivées ont été effacées. Réessayez pour effacer les autres",
   "toast.cleared": "Archive effacée",
   "toast.saveFailed": "Échec de l’enregistrement. Veuillez réessayer",
-  "voice.refinement.overflow": "La révision dépasse la limite de {count} caractères. Original conservé",
   "knobs.heading": "Entrée et affichage",
   "knobs.hideHeaderEntry": "Masquer le bouton supérieur",
   "knobs.hideHeaderEntryHint": "Masque le bouton en haut à droite de la conversation au repos ; vous pouvez toujours ouvrir la fenêtre flottante via le raccourci ou le panneau global latéral",

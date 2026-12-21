@@ -139,7 +139,6 @@ export const de: Record<MessageKey, string> = {
   "toast.clearPartial": "Einige archivierte Notizen wurden gelöscht. Erneut versuchen, um die übrigen zu löschen",
   "toast.cleared": "Archiv geleert",
   "toast.saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen",
-  "voice.refinement.overflow": "Überarbeitung um {count} Zeichen zu lang. Original beibehalten",
   "knobs.heading": "Einstieg & Anzeige",
   "knobs.hideHeaderEntry": "Obere Schaltfläche ausblenden",
   "knobs.hideHeaderEntryHint": "Blendet die Schaltfläche oben rechts im Gespräch im Ruhezustand aus; das schwebende Fenster lässt sich weiterhin per Tastenkürzel oder über das globale Seitenleisten-Panel öffnen",

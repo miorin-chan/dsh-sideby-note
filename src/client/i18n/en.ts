@@ -139,7 +139,6 @@ export const en: Record<MessageKey, string> = {
   "toast.clearPartial": "Some archived notes were cleared. Retry to clear the rest",
   "toast.cleared": "Archive cleared",
   "toast.saveFailed": "Could not save. Please retry",
-  "voice.refinement.overflow": "Refinement exceeds the limit by {count} characters. Original kept",
   "knobs.heading": "Entry & display",
   "knobs.hideHeaderEntry": "Hide top entry button",
   "knobs.hideHeaderEntryHint": "Hide the Sideby Note button in the conversation header when idle; you can still open the floating window with the shortcut or use the sidebar global panel",

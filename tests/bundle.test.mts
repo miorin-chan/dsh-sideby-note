@@ -1955,7 +1955,10 @@ test('note text rules', async t => {
     'react/jsx-runtime': ReactJSXRuntime,
     'react-dom': await import('react-dom'),
     'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
+    '@deepseek-ai/dsh-client-ui-primitives': {
+      ...menuPrimitives(React),
+      Toast: ({ text, tone }) => React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text),
+    },
   }
   const exported = loaded.factory(id => {
     if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
@@ -2009,20 +2012,38 @@ test('note text rules', async t => {
     assert.equal(storedItems().length, 0, 'a rejected submit writes nothing')
   })
 
-  await t.test('超长文本截断到 280 字符', async () => {
+  await t.test('超长文本允许录入与暂存，仅在提交前按 280 字符拦截', async () => {
+    assert.equal(field.getAttribute('maxlength'), null, 'the textarea itself does not block long input')
     const exact = '边'.repeat(280)
-    await type(exact)
+    await type(`  ${exact}\n`)
     assert.equal(addButton.disabled, false)
     await act(async () => { addButton.click() })
-    assert.equal(storedItems()[0].text.length, 280, 'exactly 280 characters are kept in full')
+    assert.equal(storedItems()[0].text.length, 280, 'exactly 280 trimmed characters are kept in full')
     assert.equal(storedItems()[0].text, exact)
 
     const over = '长'.repeat(281)
     await type(over)
+    assert.equal(field.value, over, 'the input keeps all 281 characters')
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).add, over,
+      'draft storage keeps the full over-long text without truncating')
+    assert.equal(addButton.disabled, false, 'the submit button stays unchanged so clicking surfaces the limit notice')
+    await act(async () => { addButton.click() })
+    assert.equal(storedItems().length, 1, 'submitting over 280 characters via button is blocked before saving')
+    assert.equal(field.value, over, 'blocked submit preserves the full draft')
+    assert.equal(document.querySelector('[data-test-toast="warning"]')?.textContent, '便笺最多 280 字，请缩短草稿后重试')
+
+    await act(async () => {
+      field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    assert.equal(storedItems().length, 1, 'submitting over 280 characters via Enter is also blocked before saving')
+    assert.equal(field.value, over)
+
+    await type('长'.repeat(280))
     await act(async () => { addButton.click() })
     const head = storedItems()[0]
-    assert.equal(head.text.length, 280, 'the 281st character is truncated, not rejected')
+    assert.equal(head.text.length, 280, 'shortening back to 280 characters allows submitting')
     assert.equal(head.text, '长'.repeat(280))
+    assert.equal(field.value, '')
 
     // The store itself can hold an over-long record (hand-edited, or written by
     // an older version): reading it must clip to 280 as well, not just the form.

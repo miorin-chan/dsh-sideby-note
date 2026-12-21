@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bootBundle } from './testkit/bundle.mts'
 
-test('glossary edits use the actual note owner and reject stale, oversized and detached requests without speech', async t => {
+test('glossary edits use the actual note owner, allow over-long drafts, and reject stale or detached requests without speech', async t => {
   const stored = { version: 1, add: ' github ', linkedSessionId: null, workspaceId: 'target' }
   const key = 'dsh.aside-note.drafts'
   let current
@@ -28,9 +28,11 @@ test('glossary edits use the actual note owner and reject stale, oversized and d
   assert.equal(original.workspaceId, 'target')
   assert.equal(original.read(), stored.add)
   assert.equal(original.replace('github', 'wrong'), false)
-  assert.equal(original.replace(stored.add, 'x'.repeat(281)), false)
-  assert.equal(field.value, stored.add)
-  await app.act(async () => { assert.equal(original.replace(stored.add, ' GitHub '), true) })
+  const over = 'x'.repeat(281)
+  await app.act(async () => { assert.equal(original.replace(stored.add, over), true) })
+  assert.equal(field.value, over)
+  assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), { ...stored, add: over })
+  await app.act(async () => { assert.equal(original.replace(over, ' GitHub '), true) })
   assert.equal(field.value, ' GitHub ')
   assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), { ...stored, add: ' GitHub ' })
   assert.equal(original.replace(stored.add, 'wrong'), false)

@@ -285,26 +285,38 @@ test('auto refinement keeps full original on Escape or keep button and reports a
   assert.equal(app.document.querySelector('.dsh-an-composerTools [role="dialog"]'), null)
 })
 
-test('truncation never attaches refinement history', async t => {
-  const draft = '甲'.repeat(279)
+test('dictation past 280 characters inserts in full, attaches refinement, and blocks only on submit', async t => {
+  const draft = '甲'.repeat(280)
   const plan = t.mock.fn(planFor(async text => ({ status: 'polished', text }), false))
   const { app, textarea, stop, click } = await startDictation(t, { transcribe: tomorrow, draft, plan })
   await click(stop)
-  await click(app.document.querySelector('[data-voice-action="insert"]'))
-  assertIdleDraft(app, textarea, draft + '明')
-  assert.equal(refinement(app), null)
+  assertIdleDraft(app, textarea, draft + '明天')
+  assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'refine')
+  await click(app.document.querySelector('.dsh-an-addBtn'))
+  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '便笺最多 280 字，请缩短草稿后重试')
+  assert.equal(app.document.querySelector('.dsh-an-text'), null)
+  assert.equal(textarea.value, draft + '明天')
+  assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'refine')
 })
 
-test('refinement cannot silently truncate or overwrite a full draft', async t => {
+test('refinement can expand a draft past 280 characters without blocking until submit', async t => {
   const draft = '甲'.repeat(278)
-  const { app, textarea, stop, click } = await startDictation(t, {
+  const { app, textarea, stop, click, edit } = await startDictation(t, {
     draft, transcribe: tomorrow, plan: planFor(async () => ({ status: 'polished', text: '明天上午' })),
   })
   await click(stop)
   await click(refinement(app))
-  assertIdleDraft(app, textarea, draft + '明天')
-  assert.equal(refinement(app), null)
-  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '润色后超出 2 字，已保留原文')
+  assertIdleDraft(app, textarea, draft + '明天上午', 282)
+  assert.ok(review(app))
+  assert.equal(app.document.querySelector('[data-test-toast="warning"]'), null)
+  await click(app.document.querySelector('.dsh-an-addBtn'))
+  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '便笺最多 280 字，请缩短草稿后重试')
+  assert.equal(app.document.querySelector('.dsh-an-text'), null)
+  assert.equal(textarea.value, draft + '明天上午')
+  await edit(draft + '明早')
+  await click(app.document.querySelector('.dsh-an-addBtn'))
+  assert.equal(app.document.querySelector('.dsh-an-text')?.textContent, draft + '明早')
+  assert.equal(textarea.value, '')
 })
 
 for (const reason of ['edit', 'submit', 'session switch', 'new recording', 'close']) {
@@ -354,42 +366,6 @@ test('editing during capture requires a decision and explicit insertion also fin
   assert.ok(tools.querySelector('.dsh-an-addBtn:disabled'))
   await click(tools.querySelector('[data-voice-action="insert"]'))
   assertIdleDraft(app, textarea, '保留今天下午三点开会')
-})
-
-test('overflow retains the draft and the full text until the user chooses truncation', async t => {
-  const draft = '甲'.repeat(278)
-  const { app, textarea, stop, click } = await startDictation(t, { draft })
-  await click(stop)
-  assert.equal(textarea.value, draft)
-  const tools = app.document.querySelector('.dsh-an-composerTools')
-  assert.match(tools.textContent, /超出 6 字/)
-  assert.match(tools.textContent, /复制全文/)
-  const insert = tools.querySelector('[data-voice-action="insert"]')
-  assert.equal(insert.textContent, '截断插入')
-  await click(insert)
-  assertIdleDraft(app, textarea, draft + '今天')
-})
-
-test('when the draft is full, focus goes to Copy and making room re-enables insertion', async t => {
-  const draft = '甲'.repeat(280)
-  const { app, textarea, stop, click, edit } = await startDictation(t, { draft })
-  await click(stop)
-  assert.equal(textarea.value, draft)
-  assert.ok(app.document.querySelector('[data-voice-action="insert"]:disabled'))
-  assert.equal(app.document.activeElement.textContent, '复制全文')
-  await edit(draft.slice(0, -2))
-  const insert = app.document.querySelector('[data-voice-action="insert"]')
-  assert.equal(insert.disabled, false)
-  assert.equal(insert.textContent, '截断插入')
-  await app.act(async () => {
-    textarea.focus()
-    textarea.setSelectionRange(0, 6)
-    textarea.dispatchEvent(new app.window.Event('select', { bubbles: true }))
-  })
-  assert.equal(insert.textContent, '插入')
-  assert.ok(app.document.activeElement === textarea)
-  await click(insert)
-  assertIdleDraft(app, textarea, '今天下午三点开会' + draft.slice(8), 8)
 })
 
 test('insertion on a touch screen does not summon the keyboard', async t => {

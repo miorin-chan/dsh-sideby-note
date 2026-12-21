@@ -270,6 +270,7 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
     'resize.height',
     'item.copy',
     'item.more',
+    'voice.refinement.overflow',
   ]
   for (const id of LOCALE_IDS) {
     for (const gone of retiredKeys) {
