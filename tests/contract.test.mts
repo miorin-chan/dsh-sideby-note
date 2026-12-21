@@ -214,7 +214,7 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.equal(dict.en['nav.label'], 'Sideby Note')
   assert.equal(dict.en['add.placeholder'], 'Jot one down')
   assert.match(dict.en['popover.empty.body'], /while the agent is working/)
-  assert.equal(dict.zh['composer.noteDescription'], '把正文存为待续便笺，不发送给模型')
+  assert.equal(dict.zh['composer.noteDescription'], '把已输入文本存为待续便笺，不发送给模型')
   assert.match(dict.en['composer.noteDescription'], /without sending it to the model/)
   assert.equal(dict.zh['composer.summaryArgs'], '总结命令不接受附加文字，请清空输入框后单独发送 /note-summary')
   assert.match(dict.en['composer.summaryArgs'], /does not take extra text/)

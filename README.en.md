@@ -49,9 +49,9 @@ View and create notes in another workspace while staying in the same chat.
 Select **Global** or close the panel to leave. An existing draft keeps its destination.
 Click **Add to…** in the editor to change it.
 
-**Want to keep your chat draft as a note?** Add a space and `/note` at the end of the draft,
-as in `Check order exports tomorrow /note`.
-Click `/note` in the menu or press `Tab` or `Enter` while it’s highlighted.
+**Want to keep your chat draft as a note?** Append `/note` at the end of the draft,
+as in `Check order exports tomorrow/note`, and press `Enter`.
+With a space or punctuation separator you can also click `/note` in the menu or press `Tab`.
 This saves “Check order exports tomorrow” in **Open** without sending it to the model.
 Drafts can contain up to 280 characters of plain text.
 If saving fails, your text stays in the input.

@@ -401,7 +401,7 @@ test('斜杠菜单使用共享图标与结果说明，并按标题和命令名�
   assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
   const [note, summary] = slash.rows()
   assert.equal(note.label, '记至边记部')
-  assert.equal(note.description, '把正文存为待续便笺，不发送给模型')
+  assert.equal(note.description, '把已输入文本存为待续便笺，不发送给模型')
   assert.equal(summary.label, '总结至边记部')
   assert.equal(summary.description, '让模型把当前会话主题记为便笺')
   assert.equal(note.icon({ size: 16 }).props['data-test-icon'], 'insert')
@@ -436,6 +436,33 @@ test('末尾 /note 由 DSH 菜单确认，Tab、回车和点击均只保存正�
   }
   assert.deepEqual((await notes()).map(note => note.text), ['click', 'enter', 'tab'].map(key => `检查 /api\n订单 ${key}`))
   assert.equal(calls.some(call => call.url.endsWith('/summary')), false)
+})
+
+test('/note 无需前置空格：可直接按回车保存，也可用标点分隔后从菜单保存', async t => {
+  const { type, choose, snapshot, slash, notes, act, window } = await commandSession(t)
+  const card = window.document.createElement('div')
+  card.setAttribute('data-composer-card', '')
+  const editor = window.document.createElement('div')
+  editor.setAttribute('data-composer-input', '')
+  editor.setAttribute('contenteditable', 'true')
+  card.append(editor)
+  window.document.body.append(card)
+  await type('直接相连/note')
+  assert.equal(slash.controller.menu.getSnapshot().open, false)
+  await act(async () => {
+    const event = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    editor.dispatchEvent(event)
+    assert.equal(event.defaultPrevented, true)
+    await new Promise(resolve => window.setTimeout(resolve, 20))
+  })
+  assert.equal(snapshot().draft, '')
+  assert.deepEqual((await notes()).map(note => note.text), ['直接相连'])
+  await type('直接相连，/note')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note'])
+  await choose('enter')
+  assert.equal(snapshot().draft, '')
+  assert.deepEqual((await notes()).map(note => note.text), ['直接相连，', '直接相连'])
+  card.remove()
 })
 
 test('/note 拒绝附件与超长文本，保存失败保留正文，重试和重复确认只写一条', async t => {

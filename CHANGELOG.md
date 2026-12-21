@@ -26,6 +26,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 
 ### Changed
 
+- `/note` no longer requires a space before the command; append it directly and press `Enter`,
+  while space- or punctuation-separated invocations keep using the native slash menu.
+  The menu description now refers to the entered text.
+- `/note` 不再要求前置空格，可直接接在输入后按 `Enter` 保存；用空格或标点分隔时仍使用原生斜杠菜单，
+  命令描述中的「正文」改为「已输入文本」。
 - Merged **Copy** and **Archive** into a single inline **Copy and archive** button
   at the end of open text notes, removing the **More** menu.
   Attachment-only notes keep **Archive**, archived notes show **Unarchive** without touching the clipboard,

@@ -225,7 +225,8 @@ export function apply(ctx: Context): void {
   let summarySessionId: string | undefined
   ctx.inject?.(['commandUi'], scope => {
     const dispose = registerNoteCommands(scope.commandUi, {
-      getComposerInput, canSummarize: id => id === summarySessionId && !sessionIssue(id),
+      getComposerInput, getActiveSessionId: () => activeSessionId,
+      canSummarize: id => id === summarySessionId && !sessionIssue(id),
       say: tr, showToast: toastSeat.showText,
     })
     scope.effect?.(() => dispose)

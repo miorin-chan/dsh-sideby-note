@@ -22,6 +22,7 @@ export function hasExchange(conversation: ConversationSnapshot) {
 
 interface NoteCommands {
   getComposerInput(sessionId: string): SessionInput | undefined
+  getActiveSessionId(): string
   canSummarize(sessionId: string): boolean
   say(key: MessageKey, vars?: Record<string, number>): string
   showToast(text: string, tone: 'success' | null): void
@@ -39,12 +40,29 @@ interface SaveAttempt {
 // it consumes only the slash token, leaving the user's separator in place.
 function notePrefix(draft: string) {
   const slash = draft.lastIndexOf('/')
-  if (slash < 0 || (slash > 0 && draft[slash - 1] !== ' ') || /\s/u.test(draft.slice(slash))) return undefined
+  if (slash < 0 || /\s/u.test(draft.slice(slash))) return undefined
   return draft.slice(0, slash)
 }
 
+const NOTE_COMMAND = '/note'
+const WORD_CHAR = /[\p{L}\p{N}_]/u
+const WHITESPACE = /\s/u
+
+/** A trailing /note that DSH's trigger detector skips after a word character.
+ * Direct adjacency still saves on Enter; other boundaries use the native menu. */
+export function directNotePrefix(draft: string): string | undefined {
+  if (!draft.endsWith(NOTE_COMMAND)) return undefined
+  const slash = draft.length - NOTE_COMMAND.length
+  if (slash === 0) return undefined
+  const previous = draft.charAt(slash - 1)
+  const blocked = WORD_CHAR.test(previous)
+    || previous === '/'
+    || (previous === ':' && slash >= 2 && !WHITESPACE.test(draft.charAt(slash - 2)))
+  return blocked ? draft.slice(0, slash) : undefined
+}
+
 export function registerNoteCommands(commands: CommandUiContract, {
-  getComposerInput, canSummarize, say, showToast,
+  getComposerInput, getActiveSessionId, canSummarize, say, showToast,
 }: NoteCommands) {
   const lifetime = new AbortController()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -52,11 +70,11 @@ export function registerNoteCommands(commands: CommandUiContract, {
   const summaries = new Map<string, 'running' | 'retry'>()
   const live = () => !lifetime.signal.aborted
 
-  async function save(sessionId: string, input: SessionInput, before: InputState) {
+  async function save(sessionId: string, input: SessionInput, before: InputState, body = before.draft) {
     if (!live()) return
     if (before.attachmentIds.length) return showToast(say('composer.attachments'), null)
-    const text = before.draft.trim()
-    if (!text || !before.draft.endsWith(' ')) return showToast(say('composer.noteHint'), null)
+    const text = body.trim()
+    if (!text) return showToast(say('composer.noteHint'), null)
     if (text.length > MAX_TEXT) return showToast(say('composer.tooLong', { n: MAX_TEXT }), null)
     if (!workspaceCatalogReady()) return showToast(say('scope.loading'), null)
     const previous = attempts.get(input.state)
@@ -80,10 +98,11 @@ export function registerNoteCommands(commands: CommandUiContract, {
       if (!live()) return
       if (!saved) return showToast(say('composer.saveFailed'), null)
       attempts.delete(input.state)
-      // Only discard a plain draft plus the one command separator. Quotes
-      // have a Markdown projection and cannot be reconstructed from text.
+      // Only discard a plain draft or its one optional command separator.
+      // Quotes have a Markdown projection and cannot be reconstructed from text.
       const current = input.state.getSnapshot()
-      const plain = !before.occurrences.length && before.draft === `${text} ` && !/>[ \n]/u.test(text)
+      const bodyMatches = body === text || body === `${text} `
+      const plain = !before.occurrences.length && bodyMatches && !/>[ \n]/u.test(text)
       let cleared = false
       if (plain && getComposerInput(sessionId)?.state === input.state && current.phase === 'plain'
         && current.draftRev === before.draftRev && current.draft === before.draft && !current.attachmentIds.length
@@ -188,6 +207,32 @@ export function registerNoteCommands(commands: CommandUiContract, {
     },
     ui: { kind: 'action', run: ({ sessionId }) => run(sessionId, 'note-summary') },
   })
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('keydown', event => {
+      if (!live() || event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+        || event.repeat || event.defaultPrevented || event.isComposing || event.keyCode === 229
+        || event.getModifierState?.('AltGraph') === true) return
+      const target = event.target as Element | null
+      if (target === null || typeof target.matches !== 'function'
+        || !target.matches('[data-composer-input][contenteditable="true"]')
+        || target.closest('[data-composer-card]') === null
+        || target.closest('[data-composer-composing]') !== null) return
+      if (document.querySelector('[data-trigger-menu] [role="listbox"][aria-activedescendant]') !== null) return
+      const hostSession = target.closest('[data-conversation-session]')?.getAttribute('data-conversation-session')
+      const sessionId = hostSession || getActiveSessionId()
+      if (!sessionId) return
+      const input = getComposerInput(sessionId)
+      if (!input) return
+      const before = input.state.getSnapshot()
+      if (before.phase !== 'plain') return
+      const body = directNotePrefix(before.draft)
+      if (body === undefined) return
+      event.preventDefault()
+      event.stopPropagation()
+      void save(sessionId, input, before, body)
+    }, { capture: true, signal: lifetime.signal })
+  }
 
   return () => {
     lifetime.abort()

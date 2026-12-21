@@ -38,7 +38,7 @@ export const es: Record<MessageKey, string> = {
   "add.action": "Añadir",
   "composer.sendToNotes": "Enviar a Sideby Note",
   "composer.summarize": "Resumir en Sideby Note",
-  "composer.noteHint": "Añade un espacio y /note y selecciona el comando para guardar",
+  "composer.noteHint": "Añade /note al final de la entrada y selecciónalo o pulsa Enter para guardar",
   "composer.noteDescription": "Guardar el texto como nota abierta sin enviarlo al modelo",
   "composer.saveFailed": "No se pudo guardar. El texto sigue aquí. Vuelve a escribir y seleccionar /note.",
   "composer.summaryHint": "Pedir al modelo que guarde el tema del chat como nota",
