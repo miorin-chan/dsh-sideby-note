@@ -23,6 +23,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
   A warning dot marks changes worth checking.
 - 便笺草稿支持润色刚插入的听写片段，失败可重试，润色后可撤销或重做。
   警告圆点提醒核对口述变化。
+- Add a request after `/note-summary` to steer that one note,
+  for example `/note-summary include the conclusion and next steps`.
+  If the summary cannot start or saves nothing, the command and request return to the input while it is still empty.
+- `/note-summary` 后可附上对这一条便笺的要求，例如 `/note-summary 带上结论和下一步`。
+  未能开始或没有保存时，若输入框仍为空，会放回原命令与要求。
 
 ### Changed
 
@@ -52,9 +57,8 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Unloading Sideby Note aborts pending summary requests and delayed `/note` actions,
   so late results no longer show stale notices or clear the draft.
 - 停用边记部时会中止未完成的总结请求和待执行的 `/note` 动作，迟到的结果不会再显示过期提示或清空草稿。
-- `/note-summary` with extra text is now refused with a localized notice and keeps the draft instead
-  of being sent as a chat message.
-- 附带文字的 `/note-summary` 会被拒绝并保留草稿，不再作为普通消息发送。
+- `/note-summary` with extra text is no longer sent as a chat message.
+- 附带文字的 `/note-summary` 不再作为普通消息发送。
 
 ## 0.1.5 — 2026-12-19
 

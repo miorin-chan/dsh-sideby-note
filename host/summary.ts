@@ -6,11 +6,36 @@ import { workspaceForSession, workspaceMembership } from './workspace-migration.
 
 export const SUMMARY_PATH = '/api/dsh-sideby-note/summary'
 type Agent = NonNullable<ReturnType<Context['agents']['get']>>
-type Outcome = SaveOutcome | 'not-saved' | 'unavailable' | 'busy'
+type Outcome = SaveOutcome | 'not-saved' | 'unavailable' | 'busy' | 'retry-pending'
+
+/** Longest one-off request accepted after /note-summary. */
+const MAX_INSTRUCTION = 500
+// Leaves room for a fully JSON-escaped instruction next to the session id.
+const MAX_BODY = 4096
+
+interface SummaryRequest {
+  readonly sessionId: Agent['id']
+  readonly retryOnly: boolean
+  readonly instruction: string
+}
 
 interface PendingNote {
   readonly workspaceId: string
   readonly note: Note & { readonly linkedSessionId: Agent['id'] }
+}
+
+function parseRequest(body: string): SummaryRequest | undefined {
+  let input: { sessionId?: unknown; retryOnly?: unknown; instruction?: unknown } | null
+  try { input = JSON.parse(body) } catch { return undefined }
+  const sessionId = input?.sessionId
+  if (typeof sessionId !== 'string' || !sessionId || /\s/u.test(sessionId)) return undefined
+  const raw = input?.instruction ?? ''
+  if (typeof raw !== 'string') return undefined
+  const instruction = raw.trim()
+  const retryOnly = input?.retryOnly === true
+  // A save-only retry never reaches the model, so an instruction would be lost.
+  if (instruction.length > MAX_INSTRUCTION || (retryOnly && instruction)) return undefined
+  return { sessionId: sessionId as Agent['id'], retryOnly, instruction }
 }
 
 function busy(agent: Agent): boolean {
@@ -53,13 +78,14 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
     }
   }
 
-  async function summarize(sessionId: Agent['id'], signal: AbortSignal, retryOnly: boolean): Promise<Outcome> {
+  async function summarize({ sessionId, retryOnly, instruction }: SummaryRequest, signal: AbortSignal): Promise<Outcome> {
     if (closed || signal.aborted) return 'unavailable'
     if (running.has(sessionId)) return 'busy'
     running.set(sessionId, undefined)
     try {
       const retry = pending.get(sessionId)
-      if (retry) return await save(retry)
+      // The retained summary predates this instruction. Neither may be dropped silently.
+      if (retry) return instruction ? 'retry-pending' : await save(retry)
       if (retryOnly) return 'unavailable'
       const membership = workspaceMembership(ctx.get('workspaceRegistry'))
       if (!membership) return 'unavailable'
@@ -76,7 +102,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
       if (closed || signal.aborted || ctx.agents.get(sessionId) !== agent) return 'unavailable'
       if (busy(agent) || ctx.agents.turnBoundaryOf(agent.session).lastTurn !== lastTurn) return 'busy'
 
-      const run = prepareSummaryTurn(ctx, agent, lastTurn + 1, (id, text) => {
+      const run = prepareSummaryTurn(ctx, agent, lastTurn + 1, instruction, (id, text) => {
         const time = Date.now()
         const note = { id, text, done: false, createdAt: time, updatedAt: time, linkedSessionId: agent.id }
         const entry = { workspaceId, note }
@@ -99,12 +125,10 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
     path: SUMMARY_PATH, methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
       const body = await request.text()
-      if (body.length > 1024) return new Response(null, { status: 413 })
-      let input: { sessionId?: unknown; retryOnly?: unknown } | undefined
-      try { input = JSON.parse(body) } catch { /* invalid JSON */ }
-      const sessionId = input?.sessionId
-      if (typeof sessionId !== 'string' || !sessionId || /\s/u.test(sessionId)) return new Response(null, { status: 400 })
-      return Response.json({ outcome: await summarize(sessionId as Agent['id'], request.signal, input?.retryOnly === true) }, {
+      if (body.length > MAX_BODY) return new Response(null, { status: 413 })
+      const input = parseRequest(body)
+      if (!input) return new Response(null, { status: 400 })
+      return Response.json({ outcome: await summarize(input, request.signal) }, {
         headers: { 'cache-control': 'no-store' },
       })
     },

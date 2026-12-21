@@ -39,6 +39,7 @@ export const PANEL_HEIGHT_KEY = 'dsh.aside-note.panel-height'
 export const PANEL_MIN_HEIGHT = 240
 /** A note is meant to stay brief; this is the hard cap. */
 export const MAX_TEXT = 280
+export const MAX_SUMMARY_INSTRUCTION = 500
 /** Same-origin host endpoint owned by this package (keep in sync with host/store-route.js). */
 export const HOST_STORE_PATH = '/dsh-sideby-note/store'
 /** Browser-side marker: written only after the one-way switch to host storage succeeded. */

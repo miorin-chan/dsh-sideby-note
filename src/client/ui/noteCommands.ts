@@ -1,7 +1,7 @@
 import type { CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
-import type { ConversationSnapshot, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InputTriggerServiceContract, PickOutcome } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import { MAX_TEXT } from '../constants'
+import type { CommandClaim, ConversationSnapshot, InputState, SessionInput, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import { MAX_SUMMARY_INSTRUCTION, MAX_TEXT } from '../constants'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
 import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession } from '../scope'
@@ -21,7 +21,10 @@ export function hasExchange(conversation: ConversationSnapshot) {
 }
 
 interface NoteCommands {
+  /** The composer of the session on screen. */
   getComposerInput(sessionId: string): SessionInput | undefined
+  /** The composer of any live session, including one the user has left. */
+  getSessionInput(sessionId: string): SessionInput | undefined
   getActiveSessionId(): string
   canSummarize(sessionId: string): boolean
   say(key: MessageKey, vars?: Record<string, number>): string
@@ -45,6 +48,13 @@ function notePrefix(draft: string) {
 }
 
 const NOTE_COMMAND = '/note'
+const SUMMARY_COMMAND = '/note-summary'
+
+/** A draft that holds only the summary command and its optional instruction. */
+export function isSummaryDraft(draft: string): boolean {
+  return /^\s*\/note-summary(?:\s|$)/u.test(draft)
+}
+
 const WORD_CHAR = /[\p{L}\p{N}_]/u
 const WHITESPACE = /\s/u
 
@@ -62,7 +72,7 @@ export function directNotePrefix(draft: string): string | undefined {
 }
 
 export function registerNoteCommands(commands: CommandUiContract, {
-  getComposerInput, getActiveSessionId, canSummarize, say, showToast,
+  getComposerInput, getSessionInput, getActiveSessionId, canSummarize, say, showToast,
 }: NoteCommands) {
   const lifetime = new AbortController()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -121,7 +131,16 @@ export function registerNoteCommands(commands: CommandUiContract, {
       && canSummarize(sessionId) && summaries.get(sessionId) !== 'running'
   }
 
-  async function summarize(sessionId: string) {
+  /** Put an unused instruction back unless the user has started something else. */
+  function restoreInstruction(sessionId: string, instruction: string) {
+    const input = instruction ? getSessionInput(sessionId) : undefined
+    const current = input?.state.getSnapshot()
+    if (!input || current?.phase !== 'plain' || current.draft || current.attachmentIds.length
+      || document.querySelector('[data-composer-composing]')) return
+    input.setDraft(`${SUMMARY_COMMAND} ${instruction}`)
+  }
+
+  async function summarize(sessionId: string, instruction = '') {
     if (!live()) return
     if (storageMode() !== 'host') return showToast(say('composer.summaryUnavailable'), null)
     const wasRetry = summaries.get(sessionId) === 'retry'
@@ -129,22 +148,26 @@ export function registerNoteCommands(commands: CommandUiContract, {
     let retry = wasRetry
     try {
       const response = await fetch('/api/dsh-sideby-note/summary', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, retryOnly: wasRetry }),
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(instruction ? { sessionId, instruction } : { sessionId, retryOnly: wasRetry }),
         signal: lifetime.signal,
       })
       if (!live()) return
       const outcome: unknown = response.ok ? (await response.json())?.outcome : 'unavailable'
       if (!live()) return
-      retry = outcome === 'retry-save' || (wasRetry && (outcome === 'busy' || !response.ok))
+      retry = outcome === 'retry-save' || outcome === 'retry-pending' || (wasRetry && (outcome === 'busy' || !response.ok))
       if (outcome === 'saved') {
         requestHostRefresh()
         showToast(say('composer.saved'), 'success')
       } else {
+        if (outcome !== 'retry-save') restoreInstruction(sessionId, instruction)
         showToast(say(outcome === 'retry-save' ? 'composer.summaryRetrySave'
+          : outcome === 'retry-pending' ? 'composer.summaryPending'
           : outcome === 'not-saved' ? 'composer.summaryNotSaved' : 'composer.summaryUnavailable'), null)
       }
     } catch {
       if (!live()) return
+      restoreInstruction(sessionId, instruction)
       showToast(say('composer.summaryUnavailable'), null)
     } finally {
       if (!live()) summaries.delete(sessionId)
@@ -201,7 +224,7 @@ export function registerNoteCommands(commands: CommandUiContract, {
       if (!input) return false
       // An unclaimed bare command falls through to chat on Enter. Always
       // handle an exact invocation, even if we can only report a refusal.
-      if (input.draft.trim() === '/note-summary') return true
+      if (input.draft.trim() === SUMMARY_COMMAND) return true
       return input.phase === 'plain' && (input.draft === '' || /^\/\S*$/u.test(input.draft))
         && summaryReady(sessionId, input)
     },
@@ -234,31 +257,52 @@ export function registerNoteCommands(commands: CommandUiContract, {
     }, { capture: true, signal: lifetime.signal })
   }
 
-  return () => {
-    lifetime.abort()
-    for (const timer of timers) clearTimeout(timer)
-    timers.clear()
-    summaries.clear()
+  function summaryClaim(sessionId: string, token: string): CommandClaim | undefined {
+    if (!live() || token !== SUMMARY_COMMAND) return undefined
+    // A command chip can outlive this registration and its translations.
+    const unavailable: SubmitOutcome = { kind: 'error', text: say('composer.summaryUnavailable') }
+    return {
+      name: 'note-summary', token: `${SUMMARY_COMMAND} `, hint: say('composer.summaryInstruction'),
+      async submit(args) {
+        const input = live() ? getComposerInput(sessionId)?.state.getSnapshot() : undefined
+        if (!input || storageMode() !== 'host' || !summaryReady(sessionId, input)) return unavailable
+        const instruction = args.trim()
+        if (instruction.length > MAX_SUMMARY_INSTRUCTION) {
+          return { kind: 'error', text: say('composer.summaryInstructionTooLong', { n: MAX_SUMMARY_INSTRUCTION }) }
+        }
+        // The composer stays locked until this settles, but the request lasts a whole model turn.
+        void summarize(sessionId, instruction)
+        return { kind: 'success' }
+      },
+    }
   }
-}
 
-const SUMMARY_COMMAND = '/note-summary'
-
-/** Refuse /note-summary lines that carry trailing text instead of sending them as chat. */
-export function registerNoteInputSource(inputTriggers: InputTriggerServiceContract, {
-  say,
-}: Pick<NoteCommands, 'say'>) {
-  return inputTriggers.registerSource({
+  /** The menu action takes no arguments. This source adds them without a second menu row. */
+  const summarySource: InputTriggerSource = {
     trigger: '/',
     name: 'sideby-note',
     showGroupTitle: false,
     candidates: async () => [],
     onPick: () => undefined,
-    async matchEnter(_session, line, signal): Promise<PickOutcome> {
-      const rest = line.slice(SUMMARY_COMMAND.length)
-      if (!line.startsWith(SUMMARY_COMMAND) || !/^\s/u.test(rest) || rest.trim() === '') return
-      signal.throwIfAborted()
-      throw new Error(say('composer.summaryArgs'))
+    matchSpace({ sessionId }, token) {
+      const claim = summaryClaim(sessionId, token)
+      return claim && { claim }
     },
-  })
+    matchClaim: async ({ sessionId }, token) => summaryClaim(sessionId, token),
+    async matchEnter({ sessionId }, line, signal) {
+      signal.throwIfAborted()
+      const claim = summaryClaim(sessionId, line.split(/\s/u, 1)[0]!)
+      return claim && { claim }
+    },
+  }
+
+  return {
+    summarySource,
+    dispose() {
+      lifetime.abort()
+      for (const timer of timers) clearTimeout(timer)
+      timers.clear()
+      summaries.clear()
+    },
+  }
 }

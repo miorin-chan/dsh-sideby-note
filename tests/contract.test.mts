@@ -216,8 +216,8 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.match(dict.en['popover.empty.body'], /while the agent is working/)
   assert.equal(dict.zh['composer.noteDescription'], '把已输入文本存为待续便笺')
   assert.equal(dict.en['composer.noteDescription'], 'Save the text as an open note')
-  assert.equal(dict.zh['composer.summaryArgs'], '总结命令不接受附加文字，请清空输入框后单独发送 /note-summary')
-  assert.match(dict.en['composer.summaryArgs'], /does not take extra text/)
+  assert.equal(dict.zh['composer.summaryInstruction'], '补充要求（可选）')
+  assert.match(dict.en['composer.summaryInstruction'], /optional/)
   assert.equal(dict.zh['tool.summary.title'], '保存至边记部')
   assert.equal(dict.en['tool.summary.title'], 'Save to Sideby Note')
   for (const id of LOCALE_IDS) {
@@ -640,6 +640,13 @@ test('a failed write keeps the row and says so', () => {
   assert.match(client, /setSyncError\(!ok\)\n\s+if \(ok\) setAllItems\(readVisibleNotes\(null\)\)/)
   assert.match(client, /if \(!ok\) \{\n\s+report\('saveFailed'\)/)
   assert.match(client, /A failed write keeps the row/)
+})
+
+test('the composer and the host accept the same summary instruction length', () => {
+  const client = read('src/client/constants.ts').match(/MAX_SUMMARY_INSTRUCTION = (\d+)/)?.[1]
+  const host = read('host/summary.ts').match(/MAX_INSTRUCTION = (\d+)/)?.[1]
+  assert.ok(client)
+  assert.equal(client, host)
 })
 
 test('notes stay behind one host-owned domain file', () => {

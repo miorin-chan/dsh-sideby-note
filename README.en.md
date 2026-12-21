@@ -59,9 +59,11 @@ If saving fails, your text stays in the input.
 With the menu closed, `Enter` may send the message.
 
 **To summarize the conversation**, wait until the chat is idle after a completed exchange,
-then run `/note-summary` on its own in the empty input.
+then run `/note-summary` in the empty input.
 The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
-If the write fails, run the same command before restarting DSH to retry saving the original summary.
+To change how one note is written, add a request of up to 500 characters after the command,
+for example `/note-summary include the conclusion and next steps`.
+If the write fails, run `/note-summary` on its own before restarting DSH to retry saving the original summary.
 
 In the global view, click a workspace name with a pen icon to open a new chat there,
 or click a session name with a pen icon to return to the linked chat.

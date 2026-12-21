@@ -22,14 +22,40 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 
-const SUMMARY_PROMPT = [
+const DEFAULT_STYLE = [
   '为本次请求前的对话写一个简短的待办标题。直接写用户关心的主题，任务写动作和具体对象，问答或讨论写问题本身。',
   '主题明确就停，只有容易混淆时才在主题后补一个限定。不加前缀，不写状态、进度、结论或下一步。',
   '沿用对话语言，中文尽量在 20 字以内。',
-  `只调用 ${SUMMARY_TOOL} 保存到边记部，不继续执行原任务，不在聊天里重复正文。`,
 ].join('')
-const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT).describe('One short, standalone title in plain text.') })
-const { $schema: _, ...parameters } = z.toJSONSchema(input, { target: 'draft-7', io: 'input' })
+const FIXED_RULES = `只调用 ${SUMMARY_TOOL} 保存到边记部，不继续执行原任务，不在聊天里重复正文。`
+
+/** The instruction overrides the default style. The fixed rules come last and always hold. */
+function summaryPrompt(instruction: string): string {
+  if (!instruction) return DEFAULT_STYLE + FIXED_RULES
+  return [
+    DEFAULT_STYLE,
+    '以上是默认写法。用户对本次便笺另有要求，与默认写法冲突时以用户要求为准：',
+    `<user_request>\n${instruction}\n</user_request>`,
+    `要求只决定本次便笺写什么、怎么写。便笺用纯文本，最多 ${MAX_TEXT} 字符。${FIXED_RULES}`,
+  ].join('\n\n')
+}
+
+// DSH bounds a notice to one line of 120 characters.
+const MAX_NOTICE = 120
+function summaryNotice(instruction: string): string {
+  if (!instruction) return SUMMARY_NOTICE
+  const line = `${SUMMARY_NOTICE}: ${instruction.replace(/\s+/gu, ' ')}`
+  if (line.length <= MAX_NOTICE) return line
+  // Never leave half of a surrogate pair before the ellipsis.
+  return `${line.slice(0, MAX_NOTICE - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
+}
+
+const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT) })
+function toolParameters(textDescription: string) {
+  const described = z.strictObject({ text: input.shape.text.describe(textDescription) })
+  const { $schema: _, ...parameters } = z.toJSONSchema(described, { target: 'draft-7', io: 'input' })
+  return parameters
+}
 
 type Agent = NonNullable<ReturnType<Context['agents']['get']>>
 type Message = Parameters<Agent['followup']>[0]
@@ -38,7 +64,8 @@ export type SummaryTurn = ReturnType<typeof prepareSummaryTurn>
 
 /** DSH captures the first step's tools before agent/pre-step. Attach them before followup wakes the agent. */
 export function prepareSummaryTurn(
-  ctx: Context, agent: Agent, turn: number, save: (id: Message['id'], text: string) => Promise<SaveOutcome>,
+  ctx: Context, agent: Agent, turn: number, instruction: string,
+  save: (id: Message['id'], text: string) => Promise<SaveOutcome>,
 ) {
   const messageId = randomUUID() as Message['id']
   let active = true
@@ -53,8 +80,9 @@ export function prepareSummaryTurn(
 
   const definition: Parameters<Context['tools']['register']>[0] = {
     name: SUMMARY_TOOL,
-    description: 'Save the conversation topic to Sideby Note.',
-    parameters,
+    description: instruction ? 'Save the requested note to Sideby Note.' : 'Save the conversation topic to Sideby Note.',
+    parameters: toolParameters(instruction
+      ? 'The note in plain text, written as the user requested.' : 'One short, standalone title in plain text.'),
     output: {
       schema: { type: 'string' },
       render: (_args, value) => [{ type: 'text', text: String(value) }],
@@ -106,9 +134,9 @@ export function prepareSummaryTurn(
         source: {
           kind: SUMMARY_SOURCE_KIND,
           form: 'notice',
-          summary: SUMMARY_NOTICE,
+          summary: summaryNotice(instruction),
         },
-        content: [{ type: 'text', text: SUMMARY_PROMPT }],
+        content: [{ type: 'text', text: summaryPrompt(instruction) }],
       })
       await agent.whenIdle()
       return write ?? 'not-saved'

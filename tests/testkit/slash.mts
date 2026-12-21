@@ -48,7 +48,7 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
     remote: { $on() {}, commands: { list: async () => ({ ok: true, value: [] }) } },
   })
   const sessionId = 'session-1'
-  let snapshot = { phase: 'plain', draft: '', draftRev: 0, attachmentIds: [], occurrences: [], queue: [] }
+  let snapshot: any = { phase: 'plain', draft: '', draftRev: 0, attachmentIds: [], occurrences: [], queue: [] }
   const listeners = new Set<() => void>()
   const input = {
     state: {
@@ -61,7 +61,12 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
   let keyboard = false
   const actx = {
     get: name => name === 'conversation' ? { input: { for: () => input } } : undefined,
-    bail: (_, event, { guard }) => {
+    bail: (_, event, { guard, claim }) => {
+      if (event === 'slash/input-begin-command') {
+        snapshot = { ...snapshot, phase: 'claimed', claim }
+        edit(claim.token)
+        return true
+      }
       assert.equal(event, 'slash/input-consume-token')
       if (guard.kind === 'bare-token') {
         assert.equal(snapshot.draft.trim(), guard.token)
@@ -85,8 +90,12 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
   })
   function edit(draft, attachmentIds = [], occurrences = []) {
     snapshot = { ...snapshot, draft, attachmentIds, occurrences, draftRev: snapshot.draftRev + 1 }
+    // Deleting the command chip returns the composer to plain editing.
+    if (snapshot.phase === 'claimed' && !draft.startsWith(snapshot.claim.token)) {
+      snapshot = { ...snapshot, phase: 'plain', claim: undefined }
+    }
     for (const listener of listeners) listener()
-    controller.track(draft, draft.length, { tier: 'plain' }, snapshot.draftRev)
+    controller.track(draft, draft.length, { tier: snapshot.phase === 'claimed' ? 'claimed' : 'plain' }, snapshot.draftRev)
   }
   const rows = () => controller.menu.getSnapshot().groups.flatMap(group => group.items)
   function pick(key, expected) {
@@ -109,5 +118,22 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
     assert.equal(result, 'handled', 'unclaimed commands fall through to ordinary chat submission')
     snapshot = { ...snapshot, phase: 'plain' }
   }
-  return { commandUi, inputTriggers, edit, pick, rows, state: input.state, controller, submitBare }
+  /** Press Enter on a command that carries arguments, following the composer's submit phases. */
+  async function submitClaim() {
+    const { draft, attachmentIds } = snapshot
+    let { claim } = snapshot
+    if (!claim) {
+      snapshot = { ...snapshot, phase: 'adjudicating' }
+      const outcome = await controller.adjudicate(draft.trim(), new AbortController().signal, { attachments: attachmentIds.length })
+      claim = outcome?.claim
+      assert.ok(claim, 'unclaimed commands fall through to ordinary chat submission')
+    }
+    snapshot = { ...snapshot, phase: 'submitting', claim }
+    const outcome = await claim.submit(draft.trimStart().slice(claim.token.length), actx, [])
+    snapshot = { ...snapshot, phase: 'plain', claim: undefined }
+    if (outcome.kind === 'success') edit('', attachmentIds)
+    // The bundle runs in the jsdom realm. Copy the result for strict comparisons.
+    return { ...outcome }
+  }
+  return { commandUi, inputTriggers, edit, pick, rows, state: input.state, controller, submitBare, submitClaim }
 }

@@ -86,6 +86,10 @@ function fixture({ beforeReady = async () => {}, failRegistration = false, userS
   const makeRequest = (retryOnly = false) => new Request(`http://localhost${SUMMARY_PATH}`, {
     method: 'POST', body: JSON.stringify({ sessionId: agent.id, retryOnly }),
   })
+  const post = (body: unknown) => gateway.fetch(new Request(`http://localhost${SUMMARY_PATH}`, {
+    method: 'POST', body: JSON.stringify(body),
+  }), connection.browserPeer)
+  const ask = async (instruction: unknown) => (await post({ sessionId: agent.id, instruction })).json()
   const request = async (retryOnly = false) => (await gateway.fetch(makeRequest(retryOnly), connection.browserPeer)).json()
   const guest = () => gateway.fetch(makeRequest(), { principal: { kind: 'guest' } } as never)
   const invoke = (subject = agent, text = '修复订单 CSV 乱码', admitted: boolean = true) => tool.execute({ text }, {
@@ -93,7 +97,7 @@ function fixture({ beforeReady = async () => {}, failRegistration = false, userS
   })
   const enter = async (messages, admitted = messages) => ctx.waterfall('agent/pre-step', { agent, turn, messages },
     async () => ({ kind: 'enter', messages: admitted }))
-  return { agent, store, request, guest, invoke, enter, dispose,
+  return { agent, store, request, post, ask, guest, invoke, enter, dispose,
     listeners: () => [
       ctx.events.dispatch('waterfall', ['agent/pre-step']).length,
       ctx.events.dispatch('emit', ['session/event']).length,
@@ -212,6 +216,96 @@ test('the summary request asks for a standalone topic and keeps the note capacit
   assert.deepEqual(await request, { outcome: 'saved' })
   assert.deepEqual(f.listeners(), [0, 0], 'idle cleanup also covers a missing turn-end event')
   assert.equal((await f.store.snapshot()).data.workspaces.original.items[0].text, title)
+})
+
+test('an instruction overrides the default style for one note but never the fixed rules', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  const instruction = '带上结论\n和下一步'
+  const request = f.ask(`  ${instruction} `)
+  await f.started()
+  const { content: [{ text: prompt }], source } = f.delivered()
+  const order = ['中文尽量在 20 字以内', '以用户要求为准', `<user_request>\n${instruction}\n</user_request>`, '最多 280 字符', '不继续执行原任务']
+    .map(part => prompt.indexOf(part))
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1)), `unexpected prompt order ${order}`)
+  assert.deepEqual(source, {
+    kind: 'sideby-note-summary',
+    form: 'notice',
+    summary: 'Summarize conversation to Sideby Note: 带上结论 和下一步',
+  })
+  assert.doesNotMatch(f.tool().parameters.properties.text.description, /title/i)
+  assert.equal(f.tool().parameters.properties.text.maxLength, 280)
+  f.open(2)
+  await f.enter([f.delivered()])
+  assert.equal(await f.invoke(f.agent, '已改用 UTF-8 BOM\n下一步：回归测试'), 'Saved to Sideby Note.')
+  f.endTurn()
+  f.settle()
+  assert.deepEqual(await request, { outcome: 'saved' })
+  assert.equal((await f.store.snapshot()).data.workspaces.original.items[0].text, '已改用 UTF-8 BOM\n下一步：回归测试')
+
+  const plain = f.request()
+  await f.started()
+  assert.doesNotMatch(f.delivered().content[0].text, /带上结论|user_request|280/)
+  assert.match(f.tool().parameters.properties.text.description, /title/i)
+  f.settle()
+  assert.deepEqual(await plain, { outcome: 'not-saved' })
+})
+
+test('the host accepts instructions up to 500 characters and rejects malformed ones before waking the model', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  const sessionId = f.agent.id
+  for (const [body, status] of [
+    [{ sessionId, instruction: '长'.repeat(501) }, 400],
+    [{ sessionId, instruction: 1 }, 400],
+    [{ sessionId, instruction: ['用英文'] }, 400],
+    [{ sessionId, instruction: '用英文', retryOnly: true }, 400],
+    [{ instruction: '用英文' }, 400],
+    [null, 400],
+    [{ sessionId, instruction: 'x'.repeat(5000) }, 413],
+  ] as const) assert.equal((await f.post(body)).status, status, JSON.stringify(body)?.slice(0, 60))
+  assert.deepEqual(f.counts(), { follows: 0, ends: 0, attempt: 0 })
+
+  // The longest instruction still fits when every character needs a JSON escape.
+  for (const instruction of ['长'.repeat(500), '\u0001'.repeat(500), '😀'.repeat(250)]) {
+    const request = f.ask(instruction)
+    await f.started()
+    assert.ok(f.delivered().content[0].text.includes(instruction))
+    const { summary } = f.delivered().source
+    assert.ok(summary.length <= 120 && summary.endsWith('…') && summary.isWellFormed())
+    f.settle()
+    assert.deepEqual(await request, { outcome: 'not-saved' })
+  }
+  const blank = f.ask(' \n ')
+  await f.started()
+  assert.doesNotMatch(f.delivered().content[0].text, /user_request/)
+  f.settle()
+  assert.deepEqual(await blank, { outcome: 'not-saved' })
+})
+
+test('a retained summary is neither replaced nor saved in place of a new instruction', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  f.fail(true)
+  const first = f.request()
+  await f.started()
+  const id = f.delivered().id
+  f.open(2)
+  await f.enter([f.delivered()])
+  await f.invoke()
+  f.endTurn()
+  f.settle()
+  assert.deepEqual(await first, { outcome: 'retry-save' })
+  f.fail(false)
+  assert.deepEqual(await f.ask('用英文'), { outcome: 'retry-pending' })
+  assert.deepEqual(f.counts(), { follows: 1, ends: 1, attempt: 1 })
+  assert.deepEqual(await f.request(true), { outcome: 'saved' })
+  assert.deepEqual((await f.store.snapshot()).data.workspaces.original.items.map(note => note.id), [id])
+  const next = f.ask('用英文')
+  await f.started()
+  assert.equal(f.counts().follows, 2)
+  f.settle()
+  assert.deepEqual(await next, { outcome: 'not-saved' })
 })
 
 test('only the exact admitted original agent and turn can save and conclude', async t => {
