@@ -8,7 +8,7 @@ export const SUMMARY_PATH = '/api/dsh-sideby-note/summary'
 type Agent = NonNullable<ReturnType<Context['agents']['get']>>
 type Outcome = SaveOutcome | 'not-saved' | 'unavailable' | 'busy' | 'retry-pending'
 
-/** Longest one-off request accepted after /note-summary. */
+/** Longest one-off request accepted with /note-summary. */
 const MAX_INSTRUCTION = 500
 // Leaves room for a fully JSON-escaped instruction next to the session id.
 const MAX_BODY = 4096
@@ -21,6 +21,7 @@ interface SummaryRequest {
 
 interface PendingNote {
   readonly workspaceId: string
+  readonly instruction: string
   readonly note: Note & { readonly linkedSessionId: Agent['id'] }
 }
 
@@ -32,10 +33,8 @@ function parseRequest(body: string): SummaryRequest | undefined {
   const raw = input?.instruction ?? ''
   if (typeof raw !== 'string') return undefined
   const instruction = raw.trim()
-  const retryOnly = input?.retryOnly === true
-  // A save-only retry never reaches the model, so an instruction would be lost.
-  if (instruction.length > MAX_INSTRUCTION || (retryOnly && instruction)) return undefined
-  return { sessionId: sessionId as Agent['id'], retryOnly, instruction }
+  if (instruction.length > MAX_INSTRUCTION) return undefined
+  return { sessionId: sessionId as Agent['id'], retryOnly: input?.retryOnly === true, instruction }
 }
 
 function busy(agent: Agent): boolean {
@@ -84,8 +83,9 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
     running.set(sessionId, undefined)
     try {
       const retry = pending.get(sessionId)
-      // The retained summary predates this instruction. Neither may be dropped silently.
-      if (retry) return instruction ? 'retry-pending' : await save(retry)
+      // The same instruction retries the save. A different one may neither
+      // replace the retained summary nor be dropped silently.
+      if (retry) return !instruction || instruction === retry.instruction ? await save(retry) : 'retry-pending'
       if (retryOnly) return 'unavailable'
       const membership = workspaceMembership(ctx.get('workspaceRegistry'))
       if (!membership) return 'unavailable'
@@ -105,7 +105,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
       const run = prepareSummaryTurn(ctx, agent, lastTurn + 1, instruction, (id, text) => {
         const time = Date.now()
         const note = { id, text, done: false, createdAt: time, updatedAt: time, linkedSessionId: agent.id }
-        const entry = { workspaceId, note }
+        const entry = { workspaceId, instruction, note }
         pending.set(agent.id, entry)
         return save(entry)
       })

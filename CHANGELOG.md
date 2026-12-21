@@ -23,11 +23,12 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
   A warning dot marks changes worth checking.
 - 便笺草稿支持润色刚插入的听写片段，失败可重试，润色后可撤销或重做。
   警告圆点提醒核对口述变化。
-- Add a request after `/note-summary` to steer that one note,
-  for example `/note-summary include the conclusion and next steps`.
-  If the summary cannot start or saves nothing, the command and request return to the input while it is still empty.
-- `/note-summary` 后可附上对这一条便笺的要求，例如 `/note-summary 带上结论和下一步`。
-  未能开始或没有保存时，若输入框仍为空，会放回原命令与要求。
+- Type a request before selecting `/note-summary` to steer that one note,
+  for example `include the conclusion and next steps /note-summary`.
+  An empty input still summarizes right away.
+  The request stays in the input until the note is saved.
+- 先输入要求再选择 `/note-summary`，即可调整这一条便笺的写法，例如 `带上结论和下一步 /note-summary`。
+  输入框为空时仍直接总结。要求会留在输入框里，直到便笺保存成功。
 
 ### Changed
 
@@ -36,6 +37,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
   The menu description now refers to the entered text.
 - `/note` 不再要求前置空格，可直接接在输入后按 `Enter` 保存；用空格或标点分隔时仍使用原生斜杠菜单，
   命令描述中的「正文」改为「已输入文本」。
+- `/note-summary` now works like `/note`: append it to text or run it alone,
+  press `Enter` when it directly follows the text, and find it in the menu even when it cannot run,
+  with the reason shown on selection.
+- `/note-summary` 的操作与 `/note` 一致：可接在文字后面或单独执行，直接相连时按 `Enter` 即可，
+  暂时不能总结时仍在菜单中，选中后提示原因。
 - Merged **Copy** and **Archive** into a single inline **Copy and archive** button
   at the end of open text notes, removing the **More** menu.
   Attachment-only notes keep **Archive**, archived notes show **Unarchive** without touching the clipboard,
@@ -57,8 +63,9 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - Unloading Sideby Note aborts pending summary requests and delayed `/note` actions,
   so late results no longer show stale notices or clear the draft.
 - 停用边记部时会中止未完成的总结请求和待执行的 `/note` 动作，迟到的结果不会再显示过期提示或清空草稿。
-- `/note-summary` with extra text is no longer sent as a chat message.
-- 附带文字的 `/note-summary` 不再作为普通消息发送。
+- Text typed after `/note` or `/note-summary` is now refused with a localized notice and keeps the draft instead
+  of being sent as a chat message.
+- 文字写在 `/note` 或 `/note-summary` 后面时会提示移到指令前并保留草稿，不再作为普通消息发送。
 
 ## 0.1.5 — 2026-12-19
 

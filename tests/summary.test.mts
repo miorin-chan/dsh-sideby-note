@@ -89,7 +89,7 @@ function fixture({ beforeReady = async () => {}, failRegistration = false, userS
   const post = (body: unknown) => gateway.fetch(new Request(`http://localhost${SUMMARY_PATH}`, {
     method: 'POST', body: JSON.stringify(body),
   }), connection.browserPeer)
-  const ask = async (instruction: unknown) => (await post({ sessionId: agent.id, instruction })).json()
+  const ask = async (instruction: unknown, retryOnly = false) => (await post({ sessionId: agent.id, instruction, retryOnly })).json()
   const request = async (retryOnly = false) => (await gateway.fetch(makeRequest(retryOnly), connection.browserPeer)).json()
   const guest = () => gateway.fetch(makeRequest(), { principal: { kind: 'guest' } } as never)
   const invoke = (subject = agent, text = '修复订单 CSV 乱码', admitted: boolean = true) => tool.execute({ text }, {
@@ -259,7 +259,6 @@ test('the host accepts instructions up to 500 characters and rejects malformed o
     [{ sessionId, instruction: '长'.repeat(501) }, 400],
     [{ sessionId, instruction: 1 }, 400],
     [{ sessionId, instruction: ['用英文'] }, 400],
-    [{ sessionId, instruction: '用英文', retryOnly: true }, 400],
     [{ instruction: '用英文' }, 400],
     [null, 400],
     [{ sessionId, instruction: 'x'.repeat(5000) }, 413],
@@ -283,27 +282,33 @@ test('the host accepts instructions up to 500 characters and rejects malformed o
   assert.deepEqual(await blank, { outcome: 'not-saved' })
 })
 
-test('a retained summary is neither replaced nor saved in place of a new instruction', async t => {
+test('a retained summary is saved for the same or no instruction and never replaced by a different one', async t => {
   const f = fixture()
   t.after(f.dispose)
-  f.fail(true)
-  const first = f.request()
+  assert.deepEqual(await f.ask('用英文', true), { outcome: 'unavailable' }, 'an expired retry can never generate anew')
+  const ids: string[] = []
+  for (const [turn, retry] of [[2, '用英文'], [3, '']] as const) {
+    f.fail(true)
+    const first = f.ask('用英文')
+    await f.started()
+    ids.push(f.delivered().id)
+    f.open(turn)
+    await f.enter([f.delivered()])
+    await f.invoke()
+    f.endTurn()
+    f.settle()
+    assert.deepEqual(await first, { outcome: 'retry-save' })
+    f.fail(false)
+    const { follows, attempt } = f.counts()
+    assert.deepEqual(await f.ask('用中文'), { outcome: 'retry-pending' })
+    assert.equal(f.counts().attempt, attempt)
+    assert.deepEqual(await f.ask(retry), { outcome: 'saved' })
+    assert.equal(f.counts().follows, follows, 'retrying a save never wakes the model')
+    assert.deepEqual((await f.store.snapshot()).data.workspaces.original.items.map(note => note.id).sort(), [...ids].sort())
+  }
+  const next = f.ask('用中文')
   await f.started()
-  const id = f.delivered().id
-  f.open(2)
-  await f.enter([f.delivered()])
-  await f.invoke()
-  f.endTurn()
-  f.settle()
-  assert.deepEqual(await first, { outcome: 'retry-save' })
-  f.fail(false)
-  assert.deepEqual(await f.ask('用英文'), { outcome: 'retry-pending' })
-  assert.deepEqual(f.counts(), { follows: 1, ends: 1, attempt: 1 })
-  assert.deepEqual(await f.request(true), { outcome: 'saved' })
-  assert.deepEqual((await f.store.snapshot()).data.workspaces.original.items.map(note => note.id), [id])
-  const next = f.ask('用英文')
-  await f.started()
-  assert.equal(f.counts().follows, 2)
+  assert.equal(f.counts().follows, 3)
   f.settle()
   assert.deepEqual(await next, { outcome: 'not-saved' })
 })

@@ -216,8 +216,8 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.match(dict.en['popover.empty.body'], /while the agent is working/)
   assert.equal(dict.zh['composer.noteDescription'], '把已输入文本存为待续便笺')
   assert.equal(dict.en['composer.noteDescription'], 'Save the text as an open note')
-  assert.equal(dict.zh['composer.summaryInstruction'], '补充要求（可选）')
-  assert.match(dict.en['composer.summaryInstruction'], /optional/)
+  assert.equal(dict.zh['composer.textAfterCommand'], '请把文字写在 {command} 前面，再选择该指令')
+  assert.match(dict.en['composer.textAfterCommand'], /before \{command\}/)
   assert.equal(dict.zh['tool.summary.title'], '保存至边记部')
   assert.equal(dict.en['tool.summary.title'], 'Save to Sideby Note')
   for (const id of LOCALE_IDS) {

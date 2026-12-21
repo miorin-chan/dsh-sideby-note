@@ -48,7 +48,7 @@ import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
-import { hasExchange, isSummaryDraft, registerNoteCommands } from './ui/noteCommands'
+import { hasExchange, registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
 import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolRowProps } from './ui/SummaryToolRow'
 import { ARCHIVE_VIEWER_SERVICE, getArchiveOpener, requestArchive } from '@miorin/dsh-session-list/archive'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
@@ -224,16 +224,16 @@ export function apply(ctx: Context): void {
   const toastSeat = createToastSeat(tr)
   let summarySessionId: string | undefined
   ctx.inject?.(['commandUi'], scope => {
-    const commands = registerNoteCommands(scope.commandUi, {
+    const dispose = registerNoteCommands(scope.commandUi, {
       getComposerInput, getSessionInput, getActiveSessionId: () => activeSessionId,
       canSummarize: id => id === summarySessionId && !sessionIssue(id),
       say: tr, showToast: toastSeat.showText,
     })
-    scope.effect?.(() => commands.dispose)
-    scope.inject?.(['inputTriggers'], triggers => {
-      const unregister = triggers.inputTriggers.registerSource(commands.summarySource)
-      triggers.effect?.(() => unregister)
-    })
+    scope.effect?.(() => dispose)
+  })
+  ctx.inject?.(['inputTriggers'], scope => {
+    const unregister = registerNoteInputSource(scope.inputTriggers, { say: tr })
+    scope.effect?.(() => unregister)
   })
   let refreshHeaderEntry = () => {}
 
@@ -757,9 +757,7 @@ export function apply(ctx: Context): void {
     const sessionReady = !blank && !summary?.blank && (!props.newSessionPage || (blank ?? summary?.blank) === false)
     const idle = props.useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
       && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
-    const empty = props.useInput?.(input => !input.attachmentIds.length && !input.occurrences.length && !input.queue?.length
-      && (input.draft === '' || /^\/\S*$/u.test(input.draft) || isSummaryDraft(input.draft)))
-    const canSummarize = props.useConversation?.(conversation => idle && empty && hasExchange(conversation))
+    const canSummarize = props.useConversation?.(conversation => idle && hasExchange(conversation))
     React.useLayoutEffect(() => {
       summarySessionId = canSummarize && sessionReady && !snapshot?.archivedSessionIds?.includes(sessionId as SessionIdOf)
         ? sessionId : undefined

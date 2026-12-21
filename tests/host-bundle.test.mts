@@ -208,22 +208,28 @@ async function setup(options = {}) {
   const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, locale, composerScopes) : undefined
   const menu = options.imageMenu && imageMenu(window, React, ReactJSXRuntime, options.imageMenu === 'desktop')
   const scopeDisposers = []
-  const injectCommands = (deps, mount) => {
-    if (!slash || !deps.every(name => name === 'commandUi' || name === 'inputTriggers')) return
-    mount({
-      commandUi: slash.commandUi,
-      inputTriggers: slash.inputTriggers,
-      inject: injectCommands,
-      effect: fn => {
-        const dispose = fn()
-        if (typeof dispose === 'function') scopeDisposers.push(dispose)
-        return dispose
-      },
-    })
-  }
   const ctx = {
     inject: (deps, mount) => {
-      injectCommands(deps, mount)
+      if (slash && deps.includes('commandUi')) {
+        mount({
+          commandUi: slash.commandUi,
+          effect: fn => {
+            const dispose = fn()
+            if (typeof dispose === 'function') scopeDisposers.push(dispose)
+            return dispose
+          },
+        })
+      }
+      if (slash && deps.includes('inputTriggers')) {
+        mount({
+          inputTriggers: slash.inputTriggers,
+          effect: fn => {
+            const dispose = fn()
+            if (typeof dispose === 'function') scopeDisposers.push(dispose)
+            return dispose
+          },
+        })
+      }
       if (menu && deps.includes('contextMenus')) mount(menu.ctx)
     },
     get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
@@ -397,7 +403,10 @@ test('斜杠菜单使用共享图标与结果说明，并按标题和命令名�
   assert.equal(note.label, '记至边记部')
   assert.equal(note.description, '把已输入文本存为待续便笺')
   assert.equal(summary.label, '总结至边记部')
-  assert.equal(summary.description, '让模型把会话主题记为便笺，命令后可补充要求')
+  assert.equal(summary.description, '让模型把会话主题记为便笺，可先输入要求')
+  await type('带上结论 /')
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
+  assert.equal(slash.rows()[1].description, '按已输入的要求，把会话总结为便笺')
   assert.equal(note.icon({ size: 16 }).props['data-test-icon'], 'insert')
   assert.equal(summary.icon({ size: 16 }).props['data-test-icon'], 'sparkle')
   await type('/边记')
@@ -413,7 +422,7 @@ test('斜杠菜单使用共享图标与结果说明，并按标题和命令名�
 test('末尾 /note 由 DSH 菜单确认，Tab、回车和点击均只保存正文，Esc 保留整段输入', async t => {
   const { type, choose, snapshot, slash, notes, calls } = await commandSession(t)
   await type('明天检查订单 /note')
-  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note'])
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
   await choose('escape')
   assert.equal(slash.controller.menu.getSnapshot().open, false)
   assert.equal(snapshot().draft, '明天检查订单 /note')
@@ -452,7 +461,7 @@ test('/note 无需前置空格：可直接按回车保存，也可用标点分�
   assert.equal(snapshot().draft, '')
   assert.deepEqual((await notes()).map(note => note.text), ['直接相连'])
   await type('直接相连，/note')
-  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note'])
+  assert.deepEqual(Array.from(slash.rows(), row => row.name), ['note', 'note-summary'])
   await choose('enter')
   assert.equal(snapshot().draft, '')
   assert.deepEqual((await notes()).map(note => note.text), ['直接相连，', '直接相连'])
@@ -565,186 +574,199 @@ test('命令作用域释放后迟到的保存结果不提示也不清空草稿',
   assert.equal(toast(), undefined)
 })
 
-test('/note-summary 只在空草稿发起原会话总结，失败重试不重复生成', async t => {
-  const result = Promise.withResolvers()
-  const requests = []
-  const { type, choose, snapshot, slash, act, toast } = await commandSession(t, { summarize: request => {
-    requests.push(request)
-    return requests.length === 1 ? result.promise : json(200, { outcome: 'saved' })
-  } })
-  await type('有正文 /note-summary')
-  assert.equal(slash.rows().some(row => row.name === 'note-summary'), false)
-  await type('/note-summary')
-  await choose('escape', 'note-summary')
-  assert.equal(snapshot().draft, '/note-summary')
-  assert.deepEqual(requests, [])
-  await type('')
-  await type('/note-summary')
-  await choose('enter', 'note-summary')
-  assert.deepEqual(requests, [{ sessionId: 'session-1', retryOnly: false }])
-  await type('顺手写的新草稿')
-  await act(async () => result.resolve(json(200, { outcome: 'retry-save' })))
-  assert.equal(snapshot().draft, '顺手写的新草稿')
-  assert.match(toast(), /note-summary/)
-  await type('/note-summary')
-  await choose('tab', 'note-summary')
-  assert.deepEqual(requests, [{ sessionId: 'session-1', retryOnly: false }, { sessionId: 'session-1', retryOnly: true }])
-  assert.match(toast(), /已发至边记部/)
-})
-
-test('/note-summary 后按空格提示可选要求，回车只发送本次要求且不等待模型回合', async t => {
-  const result = Promise.withResolvers()
-  const requests = []
-  const { type, snapshot, slash, act, toast } = await commandSession(t, { summarize: request => {
-    requests.push(request)
-    return requests.length === 1 ? result.promise : json(200, { outcome: 'saved' })
-  } })
-  const submit = async () => {
-    let outcome
-    await act(async () => { outcome = await slash.submitClaim() })
-    return outcome
-  }
-  await type('/note-summary')
-  await act(async () => { assert.equal(slash.controller.onSpace(), true) })
-  assert.equal(snapshot().phase, 'claimed')
-  assert.equal(snapshot().claim.hint, '补充要求（可选）')
-  assert.deepEqual(requests, [], '进入参数状态不执行总结')
-  await type('/note-summary 带上结论\n和下一步 ')
-  assert.deepEqual(await submit(), { kind: 'success' }, '模型回合尚未结束时输入框已解锁')
-  assert.equal(snapshot().draft, '')
-  assert.equal(toast(), undefined)
-  assert.deepEqual(requests, [{ sessionId: 'session-1', instruction: '带上结论\n和下一步' }])
-  await type('/note-summary 再来一条')
-  assert.equal((await submit()).kind, 'error', '同一会话的总结尚未结束')
-  assert.equal(snapshot().draft, '/note-summary 再来一条')
-  await act(async () => result.resolve(json(200, { outcome: 'saved' })))
-  assert.match(toast(), /已发至边记部/)
-
-  // A pasted line reaches Enter without the Space step.
-  await type('/note-summary 用英文')
-  assert.equal(snapshot().phase, 'plain')
-  assert.deepEqual(await submit(), { kind: 'success' })
-  await type('/note-summary')
-  await act(async () => { slash.controller.onSpace() })
-  assert.deepEqual(await submit(), { kind: 'success' })
-  assert.deepEqual(requests.slice(1), [
-    { sessionId: 'session-1', instruction: '用英文' },
-    { sessionId: 'session-1', retryOnly: false },
-  ])
-})
-
-test('恢复的 /note-summary 指令标记可继续使用，相近的命令不受影响', async t => {
-  const { slash, disposeCommands } = await commandSession(t)
-  const { signal } = new AbortController()
-  assert.equal((await slash.controller.resolveClaim('/note-summary', signal)).token, '/note-summary ')
-  assert.equal(await slash.controller.resolveClaim('/note', signal), undefined)
-  for (const line of ['/note-summary2 要求', '/note 要求', '有正文 /note-summary 要求']) {
-    assert.equal(await slash.controller.adjudicate(line, signal, { attachments: 0 }), undefined, line)
-  }
-  const restored = await slash.controller.resolveClaim('/note-summary', signal)
-  disposeCommands()
-  assert.equal(await slash.controller.resolveClaim('/note-summary', signal), undefined)
-  assert.deepEqual({ ...await restored.submit('要求') }, { kind: 'error', text: '当前无法总结至边记部' })
-})
-
-test('/note-summary 的要求最多 500 字符，超长时保留草稿且不发起总结', async t => {
-  const requests = []
-  const { type, snapshot, slash, act } = await commandSession(t, { summarize: request => {
-    requests.push(request)
-    return json(200, { outcome: 'saved' })
-  } })
-  const long = `/note-summary ${'长'.repeat(501)}`
-  await type(long)
-  await act(async () => {
-    assert.deepEqual(await slash.submitClaim(), { kind: 'error', text: '补充要求最多 500 字符，请缩短后重试' })
-  })
-  assert.equal(snapshot().draft, long)
-  assert.deepEqual(requests, [])
-  await type(long.slice(0, -1))
-  await act(async () => { assert.deepEqual(await slash.submitClaim(), { kind: 'success' }) })
-  assert.equal(requests[0].instruction.length, 500)
-})
-
-for (const [name, respond, message] of [
-  ['没有保存', () => json(200, { outcome: 'not-saved' }), /本轮未将总结写入/],
-  ['会话忙碌', () => json(200, { outcome: 'busy' }), /当前无法总结/],
-  ['上次总结待保存', () => json(200, { outcome: 'retry-pending' }), /先单独执行 \/note-summary/],
-  ['请求被拒绝', () => json(500, {}), /当前无法总结/],
-  ['网络中断', () => { throw new Error('offline') }, /当前无法总结/],
-] as const) {
-  test(`带要求的总结${name}时把要求放回空输入框，不覆盖新草稿`, async t => {
-    const { type, snapshot, slash, act, toast } = await commandSession(t, { summarize: async () => {
-      await gate.promise
-      return respond()
-    } })
-    let gate
-    for (const next of ['', '新草稿']) {
-      gate = Promise.withResolvers()
-      await type('/note-summary 用英文')
-      await act(async () => { assert.deepEqual(await slash.submitClaim(), { kind: 'success' }) })
-      assert.equal(snapshot().draft, '')
-      if (next) await type(next)
+// Both commands must pass the same cases, so one cannot drift from the other.
+for (const { name, limit, options } of [
+  { name: 'note', limit: 280, options: run => ({ beforeStoreWrite: async op => {
+    if (op.op !== 'list.patch') return undefined
+    return await run() ? undefined : json(400, { ok: false, code: 'STORE_FAILED' })
+  } }) },
+  { name: 'note-summary', limit: 500, options: run => ({ summarize: async () =>
+    json(200, { outcome: await run() ? 'saved' : 'not-saved' }) }) },
+]) {
+  const open = async (t, run = async () => true) => {
+    let runs = 0
+    const session = await commandSession(t, options(() => { runs++; return run() }))
+    const { act, window } = session
+    const card = window.document.createElement('div')
+    card.setAttribute('data-composer-card', '')
+    const editor = window.document.createElement('div')
+    editor.setAttribute('data-composer-input', '')
+    editor.setAttribute('contenteditable', 'true')
+    card.append(editor)
+    window.document.body.append(card)
+    const pressEnter = async () => {
+      const event = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
       await act(async () => {
-        gate.resolve()
-        await new Promise(resolve => setTimeout(resolve, 0))
+        editor.dispatchEvent(event)
+        await new Promise(resolve => window.setTimeout(resolve, 20))
       })
-      assert.equal(snapshot().draft, next || '/note-summary 用英文')
-      assert.match(toast(), message)
+      return event.defaultPrevented
     }
+    return { ...session, pressEnter, choose: key => session.choose(key, name), runs: () => runs }
+  }
+
+  test(`共用指令流程 /${name}：Tab、回车、点击和直接相连都执行一次，成功后清空草稿`, async t => {
+    const { type, choose, pressEnter, snapshot, slash, toast, settle, runs } = await open(t)
+    let expected = 0
+    for (const separator of [' ', '，']) for (const key of ['tab', 'enter', 'click']) {
+      await type(`文字${separator}/${name}`)
+      await choose(key)
+      await settle(20)
+      assert.equal(runs(), ++expected)
+      assert.equal(snapshot().draft, '')
+      assert.match(toast(), /已发至边记部/)
+    }
+    await type(`文字/${name}`)
+    assert.equal(slash.controller.menu.getSnapshot().open, false)
+    assert.equal(await pressEnter(), true)
+    await settle(20)
+    assert.equal(runs(), ++expected)
+    assert.equal(snapshot().draft, '')
+    await type('普通消息')
+    assert.equal(await pressEnter(), false)
+    await type(`文字 /${name}`)
+    await choose('escape')
+    assert.equal(snapshot().draft, `文字 /${name}`)
+    assert.equal(runs(), expected)
+  })
+
+  test(`共用指令流程 /${name}：执行期间文字留在输入框，重复确认只执行一次，失败后原样保留`, async t => {
+    let gate = Promise.withResolvers()
+    const { type, choose, pressEnter, snapshot, act, settle, toast, runs } = await open(t, () => gate.promise)
+    await type(`文字 /${name}`)
+    await choose('click')
+    assert.equal(snapshot().draft, '文字 ')
+    await type(`文字 /${name}`)
+    await choose('click')
+    assert.equal(runs(), 1)
+    await act(async () => { gate.resolve(false) })
+    await settle(20)
+    assert.equal(snapshot().draft, '文字 ')
+    assert.doesNotMatch(toast(), /已发至边记部|已保存便笺/)
+
+    gate = Promise.withResolvers()
+    await type(`文字/${name}`)
+    await pressEnter()
+    await act(async () => { gate.resolve(false) })
+    await settle(20)
+    assert.equal(snapshot().draft, `文字/${name}`)
+
+    gate = Promise.withResolvers()
+    await type(`文字 /${name}`)
+    await choose('click')
+    await type('刚编辑的新内容')
+    await act(async () => { gate.resolve(true) })
+    await settle(20)
+    assert.equal(runs(), 3)
+    assert.equal(snapshot().draft, '刚编辑的新内容')
+    assert.match(toast(), /原草稿已保留/)
+  })
+
+  test(`共用指令流程 /${name}：切到其他会话后，原会话未改动的草稿仍在成功后清空`, async t => {
+    const gate = Promise.withResolvers()
+    const { type, choose, snapshot, act, settle, openPanel } = await open(t, () => gate.promise)
+    await type(`文字 /${name}`)
+    await choose('click')
+    const { reactRoot } = await openPanel({ sessionId: 'session-2' })
+    assert.equal(snapshot().draft, '文字 ')
+    await act(async () => { gate.resolve(true) })
+    await settle(20)
+    assert.equal(snapshot().draft, '')
+    await act(async () => reactRoot.unmount())
+  })
+
+  test(`共用指令流程 /${name}：引用和首尾格式保留，附件、超长和写在后面的文字被拒绝`, async t => {
+    const { type, choose, snapshot, slash, act, settle, toast, runs } = await open(t)
+    for (const [draft, occurrences] of [
+      ['核对 @"README.md"', [{ occurrenceId: 1 }]], ['看这里 > 引文'], ['  首行缩进\n'],
+    ] as const) {
+      await type(`${draft} /${name}`, [], [...(occurrences ?? [])])
+      await choose('tab')
+      await settle(20)
+      assert.equal(snapshot().draft, `${draft} `)
+      assert.match(toast(), /原草稿已保留/)
+    }
+    await type(`${'长'.repeat(limit)} /${name}`)
+    await choose('enter')
+    await settle(20)
+    assert.equal(snapshot().draft, '')
+    assert.equal(runs(), 4)
+
+    await type(`${'长'.repeat(limit + 1)} /${name}`)
+    await choose('enter')
+    assert.match(toast(), new RegExp(`${limit}`))
+    assert.equal(snapshot().draft, `${'长'.repeat(limit + 1)} `)
+    await type(`文字 /${name}`, ['attachment-1'])
+    await choose('enter')
+    assert.equal(snapshot().draft, '文字 ')
+    assert.deepEqual(snapshot().attachmentIds, ['attachment-1'])
+    const trailing = `/${name} 写在后面`
+    await type(trailing)
+    await act(async () => {
+      await assert.rejects(slash.controller.adjudicate(trailing, new AbortController().signal, { attachments: 0 }),
+        { message: `请把文字写在 /${name} 前面，再选择该指令` })
+    })
+    assert.equal(slash.controller.onSpace(), false)
+    assert.equal(snapshot().draft, trailing)
+    assert.equal(await slash.controller.adjudicate(`/${name}s 写在后面`, new AbortController().signal, { attachments: 0 }), undefined)
+    assert.equal(runs(), 4)
   })
 }
 
-test('切到其他会话后，未用上的要求仍回到原会话', async t => {
-  const result = Promise.withResolvers()
-  const { type, snapshot, slash, act, openPanel } = await commandSession(t, { summarize: () => result.promise })
-  await type('/note-summary 用英文')
-  await act(async () => { assert.deepEqual(await slash.submitClaim(), { kind: 'success' }) })
-  const { reactRoot } = await openPanel({ sessionId: 'session-2' })
-  await act(async () => result.resolve(json(200, { outcome: 'not-saved' })))
-  assert.equal(snapshot().draft, '/note-summary 用英文')
-  await act(async () => reactRoot.unmount())
+test('/note-summary 把指令前的文字作为要求，没有文字时直接总结，失败重试不重复生成', async t => {
+  const requests = []
+  const outcomes = ['saved', 'saved', 'retry-save', 'retry-pending', 'busy', 'retry-save', 'saved', 'unavailable']
+  const { type, choose, snapshot, toast, settle, notes } = await commandSession(t, { summarize: request => {
+    requests.push(request)
+    return json(200, { outcome: outcomes[requests.length - 1] })
+  } })
+  const send = async (text, message) => {
+    await type(`${text}/note-summary`)
+    await choose('click', 'note-summary')
+    await settle(20)
+    assert.match(toast(), message)
+    const { sessionId, ...request } = requests.at(-1)
+    assert.equal(sessionId, 'session-1')
+    return request
+  }
+  assert.deepEqual(await send('', /已发至边记部/), { instruction: '', retryOnly: false })
+  assert.deepEqual(await send('带上结论\n和下一步 ', /已发至边记部/), { instruction: '带上结论\n和下一步', retryOnly: false })
+  assert.equal(snapshot().draft, '')
+  assert.deepEqual(await send('用英文 ', /只会重试保存/), { instruction: '用英文', retryOnly: false })
+  assert.equal(snapshot().draft, '用英文 ', '要求留在输入框，再次点选即可重试')
+  assert.deepEqual(await send('用中文 ', /上次总结还没保存/), { instruction: '用中文', retryOnly: false })
+  assert.deepEqual(await send('用英文 ', /当前无法总结/), { instruction: '用英文', retryOnly: true })
+  assert.deepEqual(await send('', /只会重试保存/), { instruction: '', retryOnly: true })
+  assert.deepEqual(await send('用英文 ', /已发至边记部/), { instruction: '用英文', retryOnly: true })
+  assert.deepEqual(await send('用英文 ', /当前无法总结/), { instruction: '用英文', retryOnly: false })
+  assert.deepEqual(await notes(), [], '要求本身不存为便笺')
 })
 
-test('带要求的总结写入失败后只重试保存，不把要求放回输入框', async t => {
-  const requests = []
-  const { type, choose, snapshot, slash, act, toast } = await commandSession(t, { summarize: request => {
-    requests.push(request)
-    return json(200, { outcome: ['retry-save', 'retry-pending', 'saved'][requests.length - 1] })
-  } })
-  await type('/note-summary 用英文')
-  await act(async () => { await slash.submitClaim() })
-  assert.equal(snapshot().draft, '')
-  assert.match(toast(), /只会重试保存/)
-  await type('/note-summary 用中文')
-  await act(async () => {
-    await slash.submitClaim()
-    await new Promise(resolve => setTimeout(resolve, 0))
+for (const [name, respond] of [
+  ['请求被拒绝', () => json(500, {})],
+  ['网络中断', () => { throw new Error('offline') }],
+] as const) {
+  test(`带要求的总结${name}时提示并保留要求`, async t => {
+    const { type, choose, snapshot, toast, settle } = await commandSession(t, { summarize: async () => respond() })
+    await type('用英文 /note-summary')
+    await choose('click', 'note-summary')
+    await settle(20)
+    assert.match(toast(), /当前无法总结/)
+    assert.equal(snapshot().draft, '用英文 ')
   })
-  await type('/note-summary')
-  await choose('enter', 'note-summary')
-  assert.deepEqual(requests, [
-    { sessionId: 'session-1', instruction: '用英文' },
-    { sessionId: 'session-1', instruction: '用中文' },
-    { sessionId: 'session-1', retryOnly: true },
-  ])
-  assert.match(toast(), /已发至边记部/)
-})
+}
 
 for (const blocked of [{ running: true }, { blank: true }, { attachments: ['attachment-1'] }]) {
-  test(`/note-summary 在${blocked.running ? '生成中' : blocked.blank ? '没有问答' : '有附件'}时不执行，也不回落到普通发送`, async t => {
-    const { type, snapshot, slash, act, settle, toast, calls } = await commandSession(t, blocked)
-    await type('/note-s', blocked.attachments)
-    assert.equal(slash.rows().some(row => row.name === 'note-summary'), false)
+  test(`/note-summary 在${blocked.running ? '生成中' : blocked.blank ? '没有问答' : '有附件'}时提示原因，也不回落到普通发送`, async t => {
+    const { type, choose, snapshot, slash, act, settle, toast, calls } = await commandSession(t, blocked)
+    await type('用英文 /note-s', blocked.attachments)
+    await choose('click', 'note-summary')
+    assert.match(toast(), /当前无法总结/)
+    assert.equal(snapshot().draft, '用英文 ')
     await type('/note-summary', blocked.attachments)
     await act(async () => { await slash.submitBare() })
     await settle(5)
     assert.match(toast(), /当前无法总结/)
-    assert.deepEqual(snapshot().attachmentIds, blocked.attachments ?? [])
-    await type('/note-summary 用英文', blocked.attachments)
-    await act(async () => {
-      assert.deepEqual(await slash.submitClaim(), { kind: 'error', text: '当前无法总结至边记部' })
-    })
-    assert.equal(snapshot().draft, '/note-summary 用英文')
     assert.deepEqual(snapshot().attachmentIds, blocked.attachments ?? [])
     assert.equal(calls.some(call => call.url.endsWith('/summary')), false)
   })

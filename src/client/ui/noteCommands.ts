@@ -1,6 +1,6 @@
-import type { CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
-import type { CommandClaim, ConversationSnapshot, InputState, SessionInput, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
+import type { ConversationSnapshot, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { MAX_SUMMARY_INSTRUCTION, MAX_TEXT } from '../constants'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
@@ -27,8 +27,28 @@ interface NoteCommands {
   getSessionInput(sessionId: string): SessionInput | undefined
   getActiveSessionId(): string
   canSummarize(sessionId: string): boolean
-  say(key: MessageKey, vars?: Record<string, number>): string
+  say(key: MessageKey, vars?: Record<string, string | number>): string
   showToast(text: string, tone: 'success' | null): void
+}
+
+const COMMAND_NAMES = ['note', 'note-summary'] as const
+type CommandName = (typeof COMMAND_NAMES)[number]
+
+/** What one command does with the text typed before it. Menu rows, Enter, body
+ * extraction, repeat protection and draft handling are shared by every command. */
+interface DraftCommand {
+  readonly name: CommandName
+  readonly icon: CommandContribution['icon']
+  readonly label: MessageKey
+  description(text: string): MessageKey
+  readonly limit: number
+  readonly tooLong: MessageKey
+  /** Refusal for a missing text. Absent when the text is optional. */
+  readonly emptyHint?: MessageKey
+  /** Why the command cannot run now, regardless of its text. */
+  refuse(sessionId: string, input: InputState): MessageKey | undefined
+  /** Settles with nothing once a note is saved, otherwise with the notice to show. */
+  submit(sessionId: string, input: SessionInput, text: string): Promise<MessageKey | undefined>
 }
 
 interface SaveAttempt {
@@ -36,68 +56,31 @@ interface SaveAttempt {
   text: string
   id: string
   writtenAt: number
-  pending: boolean
 }
 
-// DSH checks availability with the trigger still in the draft. After a pick
-// it consumes only the slash token, leaving the user's separator in place.
-function notePrefix(draft: string) {
-  const slash = draft.lastIndexOf('/')
-  if (slash < 0 || /\s/u.test(draft.slice(slash))) return undefined
-  return draft.slice(0, slash)
-}
-
-const NOTE_COMMAND = '/note'
-const SUMMARY_COMMAND = '/note-summary'
-
-/** A draft that holds only the summary command and its optional instruction. */
-export function isSummaryDraft(draft: string): boolean {
-  return /^\s*\/note-summary(?:\s|$)/u.test(draft)
-}
-
-const WORD_CHAR = /[\p{L}\p{N}_]/u
-const WHITESPACE = /\s/u
-
-/** A trailing /note that DSH's trigger detector skips after a word character.
- * Direct adjacency still saves on Enter; other boundaries use the native menu. */
-export function directNotePrefix(draft: string): string | undefined {
-  if (!draft.endsWith(NOTE_COMMAND)) return undefined
-  const slash = draft.length - NOTE_COMMAND.length
-  if (slash === 0) return undefined
-  const previous = draft.charAt(slash - 1)
-  const blocked = WORD_CHAR.test(previous)
-    || previous === '/'
-    || (previous === ':' && slash >= 2 && !WHITESPACE.test(draft.charAt(slash - 2)))
-  return blocked ? draft.slice(0, slash) : undefined
-}
-
-export function registerNoteCommands(commands: CommandUiContract, {
-  getComposerInput, getSessionInput, getActiveSessionId, canSummarize, say, showToast,
-}: NoteCommands) {
-  const lifetime = new AbortController()
-  const timers = new Set<ReturnType<typeof setTimeout>>()
+function saveCommand(): DraftCommand {
   const attempts = new WeakMap<SessionInput['state'], SaveAttempt>()
-  const summaries = new Map<string, 'running' | 'retry'>()
-  const live = () => !lifetime.signal.aborted
-
-  async function save(sessionId: string, input: SessionInput, before: InputState, body = before.draft) {
-    if (!live()) return
-    if (before.attachmentIds.length) return showToast(say('composer.attachments'), null)
-    const text = body.trim()
-    if (!text) return showToast(say('composer.noteHint'), null)
-    if (text.length > MAX_TEXT) return showToast(say('composer.tooLong', { n: MAX_TEXT }), null)
-    if (!workspaceCatalogReady()) return showToast(say('scope.loading'), null)
-    const previous = attempts.get(input.state)
-    if (previous?.pending) return
-    const workspaceId = workspaceForSession(sessionId)?.workspaceId ?? UNASSIGNED_WORKSPACE
-    const linkedSessionId = bindableSessionId(sessionId)
-    // Retyping /note advances draftRev. Reuse the id for the same failed
-    // payload in case the host committed it before the response timed out.
-    const attempt = previous?.text === text && previous.workspaceId === workspaceId
-      ? previous : { workspaceId, text, id: uid(), writtenAt: Date.now(), pending: false }
-    attempts.set(input.state, attempt)
-    attempt.pending = true
-    try {
+  return {
+    name: 'note',
+    icon: icon('IconListPenOutlineRegular') ?? undefined,
+    label: 'composer.sendToNotes',
+    description: () => 'composer.noteDescription',
+    limit: MAX_TEXT,
+    tooLong: 'composer.tooLong',
+    emptyHint: 'composer.noteHint',
+    refuse(_sessionId, input) {
+      if (input.attachmentIds.length) return 'composer.attachments'
+      return workspaceCatalogReady() ? undefined : 'scope.loading'
+    },
+    async submit(sessionId, input, text) {
+      const workspaceId = workspaceForSession(sessionId)?.workspaceId ?? UNASSIGNED_WORKSPACE
+      const linkedSessionId = bindableSessionId(sessionId)
+      // Retyping /note advances draftRev. Reuse the id for the same failed
+      // payload in case the host committed it before the response timed out.
+      const previous = attempts.get(input.state)
+      const attempt = previous?.text === text && previous.workspaceId === workspaceId
+        ? previous : { workspaceId, text, id: uid(), writtenAt: Date.now() }
+      attempts.set(input.state, attempt)
       const saved = await updateWorkspaceNotes(workspaceId, items => {
         if (items.some(item => item.id === attempt.id)) return items
         return [{
@@ -105,131 +88,170 @@ export function registerNoteCommands(commands: CommandUiContract, {
           ...(linkedSessionId ? { linkedSessionId } : {}),
         }, ...items]
       }).catch(() => false)
-      if (!live()) return
-      if (!saved) return showToast(say('composer.saveFailed'), null)
+      if (!saved) return 'composer.saveFailed'
       attempts.delete(input.state)
-      // Only discard a plain draft or its one optional command separator.
-      // Quotes have a Markdown projection and cannot be reconstructed from text.
-      const current = input.state.getSnapshot()
-      const bodyMatches = body === text || body === `${text} `
-      const plain = !before.occurrences.length && bodyMatches && !/>[ \n]/u.test(text)
-      let cleared = false
-      if (plain && getComposerInput(sessionId)?.state === input.state && current.phase === 'plain'
-        && current.draftRev === before.draftRev && current.draft === before.draft && !current.attachmentIds.length
-        && !document.querySelector('[data-composer-composing]')) {
-        input.setDraft('')
-        cleared = input.state.getSnapshot().draft === ''
-      }
-      showToast(say(cleared ? 'composer.saved' : 'composer.savedDraftKept'), 'success')
-    } finally {
-      attempt.pending = false
-    }
-  }
-
-  function summaryReady(sessionId: string, input: InputState) {
-    return !input.attachmentIds.length && !input.occurrences.length && !input.queue?.length
-      && canSummarize(sessionId) && summaries.get(sessionId) !== 'running'
-  }
-
-  /** Put an unused instruction back unless the user has started something else. */
-  function restoreInstruction(sessionId: string, instruction: string) {
-    const input = instruction ? getSessionInput(sessionId) : undefined
-    const current = input?.state.getSnapshot()
-    if (!input || current?.phase !== 'plain' || current.draft || current.attachmentIds.length
-      || document.querySelector('[data-composer-composing]')) return
-    input.setDraft(`${SUMMARY_COMMAND} ${instruction}`)
-  }
-
-  async function summarize(sessionId: string, instruction = '') {
-    if (!live()) return
-    if (storageMode() !== 'host') return showToast(say('composer.summaryUnavailable'), null)
-    const wasRetry = summaries.get(sessionId) === 'retry'
-    summaries.set(sessionId, 'running')
-    let retry = wasRetry
-    try {
-      const response = await fetch('/api/dsh-sideby-note/summary', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(instruction ? { sessionId, instruction } : { sessionId, retryOnly: wasRetry }),
-        signal: lifetime.signal,
-      })
-      if (!live()) return
-      const outcome: unknown = response.ok ? (await response.json())?.outcome : 'unavailable'
-      if (!live()) return
-      retry = outcome === 'retry-save' || outcome === 'retry-pending' || (wasRetry && (outcome === 'busy' || !response.ok))
-      if (outcome === 'saved') {
-        requestHostRefresh()
-        showToast(say('composer.saved'), 'success')
-      } else {
-        if (outcome !== 'retry-save') restoreInstruction(sessionId, instruction)
-        showToast(say(outcome === 'retry-save' ? 'composer.summaryRetrySave'
-          : outcome === 'retry-pending' ? 'composer.summaryPending'
-          : outcome === 'not-saved' ? 'composer.summaryNotSaved' : 'composer.summaryUnavailable'), null)
-      }
-    } catch {
-      if (!live()) return
-      restoreInstruction(sessionId, instruction)
-      showToast(say('composer.summaryUnavailable'), null)
-    } finally {
-      if (!live()) summaries.delete(sessionId)
-      else if (retry) summaries.set(sessionId, 'retry')
-      else summaries.delete(sessionId)
-    }
-  }
-
-  // Keyboard picks can run inside an editor transaction. Wait for its commit
-  // when the old token is still visible. Never act on a subsequent edit.
-  function run(sessionId: string, kind: 'note' | 'note-summary') {
-    if (!live()) return
-    const input = getComposerInput(sessionId)
-    if (!input) return
-    const initial = input.state.getSnapshot()
-    const expected = kind === 'note' ? notePrefix(initial.draft) ?? initial.draft : ''
-    const execute = () => {
-      if (!live()) return
-      const current = input.state.getSnapshot()
-      if (getComposerInput(sessionId)?.state !== input.state || current.phase !== 'plain'
-        || current.draft !== expected || document.querySelector('[data-composer-composing]')) return
-      if (kind === 'note') void save(sessionId, input, current)
-      else if (summaryReady(sessionId, current)) void summarize(sessionId)
-      else showToast(say('composer.summaryUnavailable'), null)
-    }
-    if (initial.draft === expected && initial.phase === 'plain') execute()
-    else {
-      const timer = setTimeout(() => {
-        timers.delete(timer)
-        execute()
-      }, 0)
-      timers.add(timer)
-    }
-  }
-
-  const noteIcon = icon('IconListPenOutlineRegular') ?? undefined
-  const summaryIcon = icon('IconSparkleRegular') ?? undefined
-
-  commands.register({
-    name: 'note', label: () => say('composer.sendToNotes'), icon: noteIcon,
-    description: () => say('composer.noteDescription'),
-    available: ({ sessionId }) => {
-      const input = getComposerInput(sessionId)?.state.getSnapshot()
-      return !!input && (input.phase === 'adjudicating' && input.draft.trim() === '/note'
-        || input.phase === 'plain' && (input.draft === '' || notePrefix(input.draft) !== undefined))
+      return undefined
     },
-    ui: { kind: 'action', run: ({ sessionId }) => run(sessionId, 'note') },
-  })
-  commands.register({
-    name: 'note-summary', label: () => say('composer.summarize'), icon: summaryIcon,
-    description: () => say('composer.summaryHint'),
-    available: ({ sessionId }) => {
-      const input = getComposerInput(sessionId)?.state.getSnapshot()
-      if (!input) return false
-      // An unclaimed bare command falls through to chat on Enter. Always
-      // handle an exact invocation, even if we can only report a refusal.
-      if (input.draft.trim() === SUMMARY_COMMAND) return true
-      return input.phase === 'plain' && (input.draft === '' || /^\/\S*$/u.test(input.draft))
-        && summaryReady(sessionId, input)
+  }
+}
+
+function summaryCommand(canSummarize: NoteCommands['canSummarize'], signal: AbortSignal): DraftCommand {
+  // The request behind each session's generated but unsaved summary.
+  const retained = new Map<string, string>()
+  return {
+    name: 'note-summary',
+    icon: icon('IconSparkleRegular') ?? undefined,
+    label: 'composer.summarize',
+    description: text => text ? 'composer.summaryHintWithText' : 'composer.summaryHint',
+    limit: MAX_SUMMARY_INSTRUCTION,
+    tooLong: 'composer.summaryInstructionTooLong',
+    refuse(sessionId, input) {
+      return storageMode() === 'host' && !input.attachmentIds.length && !input.queue?.length && canSummarize(sessionId)
+        ? undefined : 'composer.summaryUnavailable'
     },
-    ui: { kind: 'action', run: ({ sessionId }) => run(sessionId, 'note-summary') },
-  })
+    async submit(sessionId, _input, instruction) {
+      const previous = retained.get(sessionId)
+      const retryOnly = previous !== undefined && (!instruction || instruction === previous)
+      let outcome: unknown
+      try {
+        const response = await fetch('/api/dsh-sideby-note/summary', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId, instruction, retryOnly }),
+          signal,
+        })
+        outcome = response.ok ? (await response.json())?.outcome : 'busy'
+      } catch {
+        return 'composer.summaryUnavailable'
+      }
+      if (outcome === 'retry-save') {
+        if (!retryOnly) retained.set(sessionId, instruction)
+        return 'composer.summaryRetrySave'
+      }
+      if (outcome === 'retry-pending') return 'composer.summaryPending'
+      // The host may still hold the summary when it was too busy to answer.
+      if (outcome === 'busy') return 'composer.summaryUnavailable'
+      retained.delete(sessionId)
+      if (outcome === 'not-saved') return 'composer.summaryNotSaved'
+      if (outcome !== 'saved') return 'composer.summaryUnavailable'
+      if (!signal.aborted) requestHostRefresh()
+      return undefined
+    },
+  }
+}
+
+// DSH checks availability with the trigger still in the draft. After a pick
+// it consumes only the slash token, leaving the user's separator in place.
+function commandPrefix(draft: string) {
+  const slash = draft.lastIndexOf('/')
+  if (slash < 0 || /\s/u.test(draft.slice(slash))) return undefined
+  return draft.slice(0, slash)
+}
+
+const WORD_CHAR = /[\p{L}\p{N}_]/u
+const WHITESPACE = /\s/u
+
+/** A trailing command that DSH's trigger detector skips after a word character.
+ * Direct adjacency still runs on Enter; other boundaries use the native menu. */
+function directCommand(draft: string): { name: CommandName; body: string } | undefined {
+  const name = COMMAND_NAMES.find(candidate => draft.endsWith(`/${candidate}`))
+  if (!name) return undefined
+  const slash = draft.length - name.length - 1
+  if (slash === 0) return undefined
+  const previous = draft.charAt(slash - 1)
+  const blocked = WORD_CHAR.test(previous)
+    || previous === '/'
+    || (previous === ':' && slash >= 2 && !WHITESPACE.test(draft.charAt(slash - 2)))
+  return blocked ? { name, body: draft.slice(0, slash) } : undefined
+}
+
+export function registerNoteCommands(commands: CommandUiContract, {
+  getComposerInput, getSessionInput, getActiveSessionId, canSummarize, say, showToast,
+}: NoteCommands) {
+  const lifetime = new AbortController()
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const live = () => !lifetime.signal.aborted
+  type Execute = (sessionId: string, input: SessionInput, before: InputState, body?: string) => Promise<void>
+  const executors = new Map<CommandName, Execute>()
+
+  /** Only discard a plain draft or its one optional command separator.
+   * Quotes have a Markdown projection and cannot be reconstructed from text. */
+  function clearUnchangedDraft(sessionId: string, input: SessionInput, before: InputState, body: string, text: string) {
+    const current = input.state.getSnapshot()
+    if (before.occurrences.length || (body !== text && body !== `${text} `) || />[ \n]/u.test(text)
+      || getSessionInput(sessionId)?.state !== input.state || current.phase !== 'plain'
+      || current.draftRev !== before.draftRev || current.draft !== before.draft || current.attachmentIds.length
+      || document.querySelector('[data-composer-composing]')) return false
+    input.setDraft('')
+    return input.state.getSnapshot().draft === ''
+  }
+
+  function register(command: DraftCommand) {
+    const pending = new WeakSet<SessionInput['state']>()
+
+    const execute: Execute = async (sessionId, input, before, body = before.draft) => {
+      if (!live()) return
+      const text = body.trim()
+      const refusal = command.refuse(sessionId, before) ?? (text ? undefined : command.emptyHint)
+      if (refusal) return showToast(say(refusal), null)
+      if (text.length > command.limit) return showToast(say(command.tooLong, { n: command.limit }), null)
+      if (pending.has(input.state)) return
+      pending.add(input.state)
+      try {
+        const notice = await command.submit(sessionId, input, text)
+        if (!live()) return
+        if (notice) return showToast(say(notice), null)
+        const cleared = !text || clearUnchangedDraft(sessionId, input, before, body, text)
+        showToast(say(cleared ? 'composer.saved' : 'composer.savedDraftKept'), 'success')
+      } finally {
+        pending.delete(input.state)
+      }
+    }
+    executors.set(command.name, execute)
+
+    // Keyboard picks can run inside an editor transaction. Wait for its commit
+    // when the old token is still visible. Never act on a subsequent edit.
+    function pick(sessionId: string) {
+      if (!live()) return
+      const input = getComposerInput(sessionId)
+      if (!input) return
+      const initial = input.state.getSnapshot()
+      const expected = commandPrefix(initial.draft) ?? initial.draft
+      const settle = () => {
+        if (!live()) return
+        const current = input.state.getSnapshot()
+        if (getComposerInput(sessionId)?.state !== input.state || current.phase !== 'plain'
+          || current.draft !== expected || document.querySelector('[data-composer-composing]')) return
+        void execute(sessionId, input, current)
+      }
+      if (initial.draft === expected && initial.phase === 'plain') settle()
+      else {
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          settle()
+        }, 0)
+        timers.add(timer)
+      }
+    }
+
+    commands.register({
+      name: command.name, label: () => say(command.label), icon: command.icon,
+      description: () => {
+        const draft = getComposerInput(getActiveSessionId())?.state.getSnapshot().draft ?? ''
+        return say(command.description(commandPrefix(draft)?.trim() ?? ''))
+      },
+      // Stay listed when the command cannot run: a hidden command falls through
+      // to chat on Enter, while a listed one explains the refusal.
+      available: ({ sessionId }) => {
+        const input = getComposerInput(sessionId)?.state.getSnapshot()
+        return !!input && (input.phase === 'adjudicating' && input.draft.trim() === `/${command.name}`
+          || input.phase === 'plain' && (input.draft === '' || commandPrefix(input.draft) !== undefined))
+      },
+      ui: { kind: 'action', run: ({ sessionId }) => pick(sessionId) },
+    })
+  }
+
+  register(saveCommand())
+  register(summaryCommand(canSummarize, lifetime.signal))
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     window.addEventListener('keydown', event => {
@@ -249,60 +271,36 @@ export function registerNoteCommands(commands: CommandUiContract, {
       if (!input) return
       const before = input.state.getSnapshot()
       if (before.phase !== 'plain') return
-      const body = directNotePrefix(before.draft)
-      if (body === undefined) return
+      const direct = directCommand(before.draft)
+      if (!direct) return
       event.preventDefault()
       event.stopPropagation()
-      void save(sessionId, input, before, body)
+      void executors.get(direct.name)?.(sessionId, input, before, direct.body)
     }, { capture: true, signal: lifetime.signal })
   }
 
-  function summaryClaim(sessionId: string, token: string): CommandClaim | undefined {
-    if (!live() || token !== SUMMARY_COMMAND) return undefined
-    // A command chip can outlive this registration and its translations.
-    const unavailable: SubmitOutcome = { kind: 'error', text: say('composer.summaryUnavailable') }
-    return {
-      name: 'note-summary', token: `${SUMMARY_COMMAND} `, hint: say('composer.summaryInstruction'),
-      async submit(args) {
-        const input = live() ? getComposerInput(sessionId)?.state.getSnapshot() : undefined
-        if (!input || storageMode() !== 'host' || !summaryReady(sessionId, input)) return unavailable
-        const instruction = args.trim()
-        if (instruction.length > MAX_SUMMARY_INSTRUCTION) {
-          return { kind: 'error', text: say('composer.summaryInstructionTooLong', { n: MAX_SUMMARY_INSTRUCTION }) }
-        }
-        // The composer stays locked until this settles, but the request lasts a whole model turn.
-        void summarize(sessionId, instruction)
-        return { kind: 'success' }
-      },
-    }
+  return () => {
+    lifetime.abort()
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
   }
+}
 
-  /** The menu action takes no arguments. This source adds them without a second menu row. */
-  const summarySource: InputTriggerSource = {
+/** Refuse text after a command instead of sending the whole line as chat. */
+export function registerNoteInputSource(inputTriggers: InputTriggerServiceContract, {
+  say,
+}: Pick<NoteCommands, 'say'>) {
+  return inputTriggers.registerSource({
     trigger: '/',
     name: 'sideby-note',
     showGroupTitle: false,
     candidates: async () => [],
     onPick: () => undefined,
-    matchSpace({ sessionId }, token) {
-      const claim = summaryClaim(sessionId, token)
-      return claim && { claim }
-    },
-    matchClaim: async ({ sessionId }, token) => summaryClaim(sessionId, token),
-    async matchEnter({ sessionId }, line, signal) {
+    async matchEnter(_session, line, signal) {
+      const [token] = line.split(/\s/u, 1)
+      if (token === line || !COMMAND_NAMES.some(name => token === `/${name}`)) return undefined
       signal.throwIfAborted()
-      const claim = summaryClaim(sessionId, line.split(/\s/u, 1)[0]!)
-      return claim && { claim }
+      throw new Error(say('composer.textAfterCommand', { command: token! }))
     },
-  }
-
-  return {
-    summarySource,
-    dispose() {
-      lifetime.abort()
-      for (const timer of timers) clearTimeout(timer)
-      timers.clear()
-      summaries.clear()
-    },
-  }
+  })
 }
