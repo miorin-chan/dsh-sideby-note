@@ -89,10 +89,14 @@ Enable DSH's **Voice input** bundle to add a microphone to the note composer: re
 stop, and review the transcript before pressing `Enter` to save.
 When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
 
-With **Dictation refine** enabled, look for a sparkle beside the microphone to refine just the inserted passage.
-Use the curved arrow to undo or redo the change. A warning dot flags changes worth checking.
-Tap a standalone warning triangle to compare the two versions.
-These controls disappear when you edit the text.
+With **Dictation refinement** enabled, refine the transcript automatically or click the sparkle beside the microphone.
+Use the curved arrow to undo or redo the change. The comparison button shows both versions and the model used.
+You can keep typing around a passage that can still be located. Editing the passage itself, switching chats
+or starting a new recording ends the previous action.
+
+With **Draft glossary** enabled, click the suggestion count to review and apply local corrections.
+This also works for typed or pasted text without a microphone. The note's destination determines which workspace
+terms apply. Shorten the draft first if the result would exceed 280 characters.
 
 [Project documentation](docs/README.md) · [Behavior spec](docs/behavior.md) · [Changelog](CHANGELOG.md)
 · [MIT License](LICENSE)

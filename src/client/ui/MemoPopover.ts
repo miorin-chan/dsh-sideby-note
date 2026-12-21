@@ -8,7 +8,7 @@
 import React from 'react'
 import type { PropsRuntime, RenderFactorySlot, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { SCOPE_MODE_KEY } from '../constants'
+import { MAX_TEXT, SCOPE_MODE_KEY } from '../constants'
 import {
   bindingActionKey,
   bindingContextOf,
@@ -30,7 +30,7 @@ import { usePanelGeometry } from './usePanelGeometry'
 
 import { useSections } from './useSections'
 import { useComposerDraft } from './useComposerDraft'
-import { useVoiceDictation } from './useVoiceDictation'
+import { useVoiceDictation } from './voice'
 import type { VoiceRuntime } from '@miorin/dsh-voice-dictation'
 import { matchesNote, useNoteActions } from './useNoteActions'
 import { useRowReorder } from './useRowReorder'
@@ -69,6 +69,7 @@ interface MemoComposerHandle {
 type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   composerRef: React.Ref<MemoComposerHandle>
   closing?: boolean
+  localeId: string
   sessionId: string
   nameOfWorkspace: (id: string) => string
   say: (key: MessageKey, vars?: Record<string, string>) => string
@@ -80,48 +81,54 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   onVoiceActiveChange?: (active: boolean) => void
 }
 
-function MemoComposer({ composerRef, closing, sessionId, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
+function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
   const {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, cycleBinding, onDraftChange, onDraftKeyDown,
-    getDraftText, insertDraftText, changeWorkspace,
-  } = useComposerDraft({ ...options, onSubmitStart: () => voice.clear() })
+    getDraftText, insertDraftText, changeWorkspace, replaceDraftText,
+  } = useComposerDraft({ ...options, onSubmitStart: () => voice.clearAction(), onRecallStart: () => voice.cancel() })
   const destination = draft.workspaceId ?? workspaceId
   const destinationPending = !destination
-  const draftText = draft.add
+  const owner = destination === UNASSIGNED_WORKSPACE ? null : destination
+  const scopeKey = JSON.stringify([workspaceId, sessionId, destination, binding?.sessionId, closing])
+  const disabled = draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending || !!closing
   const voice = useVoiceDictation({
     runtime: voiceRuntime,
-    workspaceId,
-    sessionId,
-    report,
+    locale: localeId,
+    scopeKey,
+    editorRef: addRef,
+    workspaceId: owner ?? undefined,
+    sessionId: binding?.sessionId,
+    maxLength: MAX_TEXT,
+    copyText: text => { void copyText(text).then(ok => report(ok ? 'copied' : 'copyFailed')) },
+    onOverflow: over => report('refinementOverflow', { count: String(over) }),
     getDraft: getDraftText,
     getRange: () => {
       const node = addRef.current
-      if (!node) return { start: draftText.length, end: draftText.length }
-      const active = typeof document !== 'undefined' && document.activeElement === node
-      const start = node.selectionStart
-      const end = node.selectionEnd
-      return !active && start === 0 && end === 0 && draftText.length > 0
-        ? { start: draftText.length, end: draftText.length }
-        : { start, end }
+      // A restored, unfocused textarea starts at 0 even when it already contains a draft.
+      if (!node || (document.activeElement !== node && !node.selectionStart && !node.selectionEnd)) {
+        const end = getDraftText().length
+        return { start: end, end }
+      }
+      return { start: node.selectionStart, end: node.selectionEnd }
     },
     insertText: insertDraftText,
     onActiveChange: onVoiceActiveChange,
-    disabled: draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending,
-    closing,
+    disabled,
   })
+  const voiceBusy = voice.busy || voice.state.phase === 'review'
   React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
     recall: (item, takeBack) => {
-      if (voice.blocksRecall) {
+      if (voiceBusy) {
         report('recallBlocked')
         return Promise.resolve()
       }
       return recall(item, takeBack)
     },
     focus: () => addRef.current?.focus({ preventScroll: true }),
-  }), [recall, report, voice.blocksRecall])
+  }), [recall, report, voiceBusy])
   const workspaceTitle = destination ? workspaceById(destination)?.title : undefined
   let destinationHint: string | undefined
   if (!destination) destinationHint = say('scope.loading')
@@ -186,11 +193,15 @@ function MemoComposer({ composerRef, closing, sessionId, nameOfWorkspace, say, r
     onDraftChange,
     onCompositionStart,
     onCompositionEnd,
-    onKeyDown: onDraftKeyDown,
+    onKeyDown: event => onDraftKeyDown(event, voiceBusy),
     voice,
+    voiceBusy,
+    review: !disabled && draft.add && renderFactorySlot ? {
+      scopeKey, workspaceId: owner, getDraftText, isComposing, replaceDraftText, renderFactorySlot,
+    } : undefined,
     onSubmit: event => {
       event.preventDefault()
-      if (!isComposing() && !voice.blocksSubmit) void add()
+      if (!isComposing() && !voiceBusy) void add()
     },
   })
 }
@@ -742,6 +753,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       composerRef,
       closing: props.closing,
       sessionId,
+      localeId,
       voiceRuntime: props.voiceRuntime,
       onVoiceActiveChange: setVoiceActive,
       nameOfWorkspace,

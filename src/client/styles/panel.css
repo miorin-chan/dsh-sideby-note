@@ -56,7 +56,8 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 /* ── 4 添加区 · 嵌套表单组 R16，字段 0.5px 发丝线 ──────────────────── */
 .dsh-an-add{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--an-space-2);padding:var(--an-space-3);border:0.5px solid var(--dsw-alias-settings-card-stroke);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-settings-card-fill);transition:var(--an-transition)}
 .dsh-an-add:focus-within,.dsh-an-add[data-file-drag]{border-color:var(--dsw-alias-state-business-primary)}
-.dsh-an-composerTools{display:flex;align-items:center;justify-content:flex-end;gap:var(--an-space-1)}
+.dsh-an-composerTools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--an-space-1)}
+.dsh-an-composerTools [data-voice-activity]{flex:1 1 0}
 .dsh-an-attachBtn{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .dsh-an-attachBtn:disabled{cursor:not-allowed;opacity:.55}
 .dsh-an-sessionBinding[data-binding="session"]:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-brand-primary);box-shadow:inset 0 0 0 0.5px var(--dsw-alias-border-l3)}
@@ -96,23 +97,6 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-addBtn:focus-visible,.dsh-an-attachBtn:focus-visible,.dsh-an-attachmentBody:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}
 .dsh-an-addBtn:active:not(:disabled){background:var(--an-active)}
 .dsh-an-addBtn:disabled{color:var(--dsw-alias-label-secondary);cursor:not-allowed}
-
-/* ── 4b 语音输入 · 与原生输入框一样在工具栏内切换状态 ──── */
-.dsh-an-composerTools .dsh-an-voiceRefinement,.dsh-an-composerTools .dsh-an-voiceMic{flex:none;width:28px;padding:0}
-.dsh-an-composerTools .dsh-an-voiceRefinement[data-kind="warning"]{color:var(--dsw-alias-state-warn-primary);cursor:help}
-.dsh-an-composerTools .dsh-an-voiceRefinement[aria-busy="true"]{cursor:progress}
-.dsh-an-voiceRow,.dsh-an-voiceNotice{display:flex;align-items:center;flex:1;min-width:0;gap:var(--an-space-2);color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption)}
-.dsh-an-composerTools .dsh-an-voiceRound{flex:none;width:28px;padding:0;border-radius:var(--an-radius-pill);corner-shape:round;background:var(--dsw-alias-interactive-bg-hover-solid)}
-.dsh-an-voiceTime{flex:none;font-variant-numeric:tabular-nums}
-.dsh-an-voiceCloud{min-width:0;overflow-wrap:anywhere}
-.dsh-an-voiceWave{display:block;flex:1;width:0;height:20px;min-width:24px}
-.dsh-an-voiceState{display:flex;align-items:center;gap:var(--an-space-2);min-width:0;overflow-wrap:anywhere}
-.dsh-an-voiceNotice{flex-wrap:wrap;gap:var(--an-space-1)}
-.dsh-an-voiceNoticeText{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
-.dsh-an-voiceNotice .dsh-an-voiceAction{flex:none;padding:0 var(--an-space-1)}
-@media (pointer:coarse){
-.dsh-an-composerTools .dsh-an-voiceRound{width:32px;height:32px}
-}
 
 /* ── 5 分区与列表 · 9px 轨道内嵌 2px，底部羽化只盖内容不盖滚动条 ──── */
 /* The viewport grows into the popover padding so the 9px rail does not steal from the cards; the list pays the padding back minus the rail, so cards and the add field keep one content width at every panel size. */
@@ -197,7 +181,7 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-reconnect[aria-disabled="true"]{color:var(--dsw-alias-label-secondary);cursor:progress}
 .dsh-an-popFoot{flex:0 0 auto;margin:0;font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);color:var(--dsw-alias-label-secondary)}
 /* Keep controls reachable when feedback wraps in a small panel. */
-:is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-storageStatus,.dsh-an-popFoot,.dsh-an-voiceNotice,.dsh-an-voiceRow){overflow:auto;overscroll-behavior:contain;--dsh-scrollbar-width:var(--dsh-an-scrollRail);--dsh-scrollbar-thumb-border:var(--dsh-an-scrollInset)}
+:is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-storageStatus,.dsh-an-popFoot,[data-voice-activity]){overflow:auto;overscroll-behavior:contain;--dsh-scrollbar-width:var(--dsh-an-scrollRail);--dsh-scrollbar-thumb-border:var(--dsh-an-scrollInset)}
 :is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-storageStatus,.dsh-an-popFoot) .dsh-an-listViewport{min-height:48px}
 .dsh-an-error{color:var(--dsw-alias-state-error-primary)}
 

@@ -39,6 +39,7 @@ export function useComposerDraft({
   commit,
   report,
   onSubmitStart,
+  onRecallStart,
   onSavedTo,
   storageInUse,
   canUpload,
@@ -49,6 +50,7 @@ export function useComposerDraft({
   commit: (workspaceId: string, update: (items: any[]) => any[]) => Promise<boolean>
   report: (kind: string, vars?: Record<string, string>) => void
   onSubmitStart?: () => void
+  onRecallStart?: () => void
   onSavedTo?: (workspaceId: string) => void
   storageInUse: boolean
   canUpload: boolean
@@ -251,6 +253,7 @@ export function useComposerDraft({
       return
     }
     activeAction = 'recall'
+    onRecallStart?.()
     notifyDraftAttachments()
     const recalledText = String(item.text || '').slice(0, MAX_TEXT)
     try {
@@ -354,6 +357,18 @@ export function useComposerDraft({
     resizeAdd(event.target)
   }
 
+  /** Glossary suggestions refer to the complete draft, including its original whitespace. */
+  const replaceDraftText = (expected: string, next: string) => {
+    if (draftLocked || activeAction || storageInUse || isComposing() || next.length > MAX_TEXT) return false
+    const current = draftRef.current
+    const saved = readDraft()
+    if (expected !== current.add || expected !== saved.add || !sameDraftLocation(current, saved)) return false
+    if (writeDraftText(next).written) return true
+    showDraft(current)
+    report('saveFailed')
+    return false
+  }
+
   /**
    * Insert a transcript at the recorded or current selection.
    * The decision is pure; this function only persists the chosen text.
@@ -362,7 +377,7 @@ export function useComposerDraft({
     text: string,
     options: { range?: DraftRange; truncate?: boolean } = {},
   ): InsertResult | { kind: 'blocked' } => {
-    if (draftLocked || activeAction || storageInUse) return { kind: 'blocked' }
+    if (draftLocked || activeAction || storageInUse || isComposing()) return { kind: 'blocked' }
     const node = addRef.current
     const range = options.range ?? {
       start: typeof node?.selectionStart === 'number' ? node.selectionStart : draftRef.current.add.length,
@@ -387,7 +402,7 @@ export function useComposerDraft({
    * textarea's native line break, and Enter that belongs to an IME candidate
    * pick is left to the browser. A held Enter must not add note after note.
    */
-  const onDraftKeyDown: React.KeyboardEventHandler<HTMLTextAreaElement> = event => {
+  const onDraftKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>, blockSubmit: boolean) => {
     const composing = isComposing() || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
     if (event.key === 'Escape' && composing) event.stopPropagation()
     if (event.key !== 'Enter' || event.defaultPrevented) return
@@ -399,12 +414,13 @@ export function useComposerDraft({
     }
     if (event.shiftKey || composing) return
     event.preventDefault()
-    if (!event.repeat) void add()
+    if (!blockSubmit && !event.repeat) void add()
   }
 
   return {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     getDraftText: () => draftRef.current.add,
+    replaceDraftText,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, changeWorkspace, onDraftChange, onDraftKeyDown,
   }

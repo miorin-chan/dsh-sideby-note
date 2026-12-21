@@ -21,7 +21,7 @@ export function captureWithFrame(React, registered, name = 'conversation.compose
       utilities && utilitiesHost
         ? createPortal(React.createElement(utilities, props), utilitiesHost)
         : null,
-      React.createElement(frame, { useSessionAccess: props.useSessionAccess }),
+      React.createElement(frame, { useSessionAccess: props.useSessionAccess, renderFactorySlot: props.renderFactorySlot }),
     )
   }
 }

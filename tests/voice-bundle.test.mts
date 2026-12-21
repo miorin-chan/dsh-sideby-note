@@ -19,8 +19,8 @@ const CATALOG = {
 test('voice entry is absent until the speech Remote is mounted', async t => {
   const app = await bootBundle(t)
   await app.open()
-  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null)
-  assert.equal(app.document.querySelector('.dsh-an-voiceRow'), null)
+  assert.equal(app.document.querySelector('[data-voice-action="start"]'), null)
+  assert.equal(app.document.querySelector('[data-voice-activity]'), null)
 })
 
 test('the mounted speech Remote adds the mic and explains an unprepared provider', async t => {
@@ -36,19 +36,19 @@ test('the mounted speech Remote adds the mic and explains an unprepared provider
     },
   })
   await app.open()
-  const mic = app.document.querySelector('.dsh-an-voiceMic')
+  const mic = app.document.querySelector('[data-voice-action="start"]')
   assert.ok(mic, 'the ready Remote must add the microphone')
   await app.act(async () => { mic.click() })
   await app.settle(30)
-  const notice = app.document.querySelector('.dsh-an-voiceNoticeText')
+  const notice = app.document.querySelector('[data-voice-activity="notice"] [role="status"]')
   assert.ok(notice, 'an unprepared provider must explain itself in the composer')
   assert.match(notice.textContent, /尚未就绪/)
-  const prepare = app.document.querySelector('.dsh-an-voiceAction')
+  const prepare = app.document.querySelector('[data-voice-action="settings"]')
   assert.ok(prepare, 'the setup path must be one click away')
-  assert.match(prepare.textContent, /去准备/)
+  assert.match(prepare.textContent, /语音设置/)
   await app.act(async () => { prepare.click() })
   assert.equal(opened, '@deepseek-ai/dsh-experimental-voice-input-bundle')
-  assert.equal(app.document.querySelector('.dsh-an-voiceRow'), null, 'no capture starts before setup')
+  assert.equal(app.document.querySelector('[data-voice-activity]'), null, 'no capture starts before setup')
 })
 
 test('real Cordis Context mounts and withdraws remote.speech without uninjected remote property access', async t => {
@@ -70,7 +70,7 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
 
   const app = await bootBundle(t, { cordisRoot: root })
   await app.open()
-  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null, 'no mic before remote.speech mounts')
+  assert.equal(app.document.querySelector('[data-voice-action="start"]'), null, 'no mic before remote.speech mounts')
 
   // 1. Standalone remote.speech without a parent `remote` service (where `scope.get("remote")` is undefined).
   class StandaloneSpeechService extends Service {
@@ -91,12 +91,12 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
     await standaloneFiber
   })
   assert.equal(observedGuard, true)
-  assert.ok(app.document.querySelector('.dsh-an-voiceMic'), 'standalone remote.speech renders microphone')
+  assert.ok(app.document.querySelector('[data-voice-action="start"]'), 'standalone remote.speech renders microphone')
 
   await app.act(async () => {
     await standaloneFiber.dispose()
   })
-  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null, 'disposing remote.speech removes microphone')
+  assert.equal(app.document.querySelector('[data-voice-action="start"]'), null, 'disposing remote.speech removes microphone')
 
   // 2. Full DSH gateway shape (`remote` + `remote.speech` + `pluginNavigation`) on real Cordis Context.
   let openedBundle = ''
@@ -126,11 +126,11 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
     await Promise.all([gatewayFiber, navFiber])
   })
 
-  const mic = app.document.querySelector('.dsh-an-voiceMic') as HTMLButtonElement | null
+  const mic = app.document.querySelector('[data-voice-action="start"]') as HTMLButtonElement | null
   assert.ok(mic, 'gateway remote.speech renders microphone')
   await app.act(async () => { mic.click() })
   await app.settle(30)
-  const prepare = app.document.querySelector('.dsh-an-voiceAction') as HTMLButtonElement | null
+  const prepare = app.document.querySelector('[data-voice-action="settings"]') as HTMLButtonElement | null
   assert.ok(prepare)
   await app.act(async () => { prepare.click() })
   assert.equal(openedBundle, '@deepseek-ai/dsh-experimental-voice-input-bundle')
@@ -138,5 +138,5 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
   await app.act(async () => {
     await Promise.all([gatewayFiber.dispose(), navFiber.dispose()])
   })
-  assert.equal(app.document.querySelector('.dsh-an-voiceMic'), null)
+  assert.equal(app.document.querySelector('[data-voice-action="start"]'), null)
 })

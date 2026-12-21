@@ -824,7 +824,7 @@ test('multiline notes use the full composer width above the actions', () => {
 test('the composer adds on Enter and preserves Shift+Enter and IME', () => {
   const composer = read('src/client/ui/useComposerDraft.ts')
   assert.match(composer, /if \(event\.shiftKey \|\| composing\) return/)
-  assert.match(composer, /event\.preventDefault\(\)\n    if \(!event\.repeat\) void add\(\)/)
+  assert.match(composer, /event\.preventDefault\(\)\n    if \(!blockSubmit && !event\.repeat\) void add\(\)/)
   // The old configurable chord path is gone.
   assert.doesNotMatch(composer, /sendShortcut|insertDraftNewline|isSendModifier/)
   assert.doesNotMatch(read('src/client/constants.ts'), /SEND_SHORTCUT|MOD_LABEL|isSendModifier/)

@@ -96,6 +96,7 @@ export async function bootBundle(t, options = {}) {
         label,
       ),
       Toast: ({ text, tone }) => React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text),
+      Tooltip: ({ label, children }) => React.cloneElement(children, { title: children.props.title ?? label }),
       FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
       IconCloseFillRegular: () => React.createElement('svg'),
       Button: React.forwardRef(({ size, variant, ...props }, ref) => React.createElement('button', {
@@ -103,6 +104,9 @@ export async function bootBundle(t, options = {}) {
       })),
       StateDot: ({ state }) => React.createElement('span', { 'data-test-dot': state }),
       IconMicrophoneOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'mic' }),
+      IconCompareSplitOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'compare' }),
+      Modal: ({ children, title, onClose }) => React.createElement('div', { role: 'dialog', 'aria-label': title },
+        children, React.createElement('button', { type: 'button', onClick: onClose }, 'Close')),
       IconSparkleRegular: () => React.createElement('svg', { 'data-test-icon': 'sparkle' }),
       IconRefreshOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'refresh' }),
       IconWarningTriangleOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'warning' }),
@@ -144,6 +148,7 @@ export async function bootBundle(t, options = {}) {
   } else {
     const ctx = {
       get,
+      serial: options.serial ?? (async () => undefined),
       inject: (deps, apply) => {
         if (deps.every(name => get(name))) apply(ctx)
       },

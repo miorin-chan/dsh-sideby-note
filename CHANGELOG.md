@@ -19,10 +19,11 @@ in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never ca
 - With **View archived chats** enabled, click the eye beside a linked chat to read it
   without changing the note or draft.
 - 启用「查看归档会话」后，可从浮窗和全局面板点击带眼睛图标的会话名，只读回看原对话，便笺和草稿保持不变。
-- Refine a dictated passage in the note draft, retry after a failure, or undo and redo the change.
-  A warning dot marks changes worth checking.
-- 便笺草稿支持润色刚插入的听写片段，失败可重试，润色后可撤销或重做。
-  警告圆点提醒核对口述变化。
+- Refine a dictated passage automatically or by hand with any speech engine.
+  Keep writing around it and undo or redo the change while the passage is still identifiable.
+  Review local terminology suggestions for typed, pasted and dictated text in the note toolbar.
+- 各识别引擎均可自动或手动润色便笺听写，继续写作后仍能撤销、重做可定位的片段。
+  在工具栏里可预览和采用本地术语建议，键入、粘贴和听写均可使用。
 - Type a request before selecting `/note-summary` to steer that one note,
   for example `include the conclusion and next steps /note-summary`.
   An empty input still summarizes right away.

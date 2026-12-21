@@ -36,27 +36,6 @@ export interface LocaleLike {
 /** Every DSH-official locale, in the shape `locale.register` expects. */
 export const DICT = { zh, en, ja, es, fr, de, ru, pt }
 
-/** Use the mounted voice bundle's vocabulary only for actions with identical semantics. */
-const voiceLabels: Partial<Record<MessageKey, string>> = {
-  'voice.action': 'dictate',
-  'voice.actionCloud': 'dictateCloud',
-  'voice.start': 'start',
-  'voice.stop': 'stop',
-  'voice.cancel': 'cancel',
-  'voice.requesting': 'requesting',
-  'voice.recording': 'recording',
-  'voice.transcribing': 'transcribingShort',
-  'voice.transcribingCloud': 'transcribingCloud',
-  'voice.discard': 'discard',
-  'voice.insert': 'insert',
-  'voice.permission': 'permission',
-  'voice.noDevice': 'deviceMissing',
-  'voice.unsupported': 'unavailable',
-  'voice.interrupted': 'interrupted',
-  'voice.empty': 'empty',
-  'voice.tooLarge': 'tooLarge',
-}
-
 /** Interpolate `{name}` placeholders; an absent value leaves the placeholder alone. */
 export function fill(template: string, vars?: Record<string, string | number | undefined>): string {
   return String(template).replace(/\{(\w+)\}/g, (match, name) => {
@@ -73,7 +52,6 @@ export function fill(template: string, vars?: Record<string, string | number | u
 export function makeSay(ctx: Pick<Context, 'get'>, getLocaleId: () => string) {
   let boundService: LocaleLike | undefined
   let bound: ((key: string) => unknown) | null = null
-  let voice: ((key: string) => unknown) | undefined
   let hasSynced = false
   /**
    * Bind lazily and re-bind when the service identity changes: a client-plugin
@@ -93,19 +71,12 @@ export function makeSay(ctx: Pick<Context, 'get'>, getLocaleId: () => string) {
     hasSynced = true
     boundService = locale
     bound = locale && typeof locale.bind === 'function' ? locale.bind(NS) : null
-    voice = undefined
     return bound
   }
   return (key: string) => {
     const boundTranslate = translate()
     if (boundTranslate) {
       try {
-        const voiceKey = voiceLabels[key as MessageKey]
-        if (voiceKey) {
-          voice ??= boundService?.bind?.('voice-input')
-          const label = voice?.(voiceKey)
-          if (typeof label === 'string' && label && label !== voiceKey) return label
-        }
         const value = boundTranslate(key)
         if (typeof value === 'string' && value && value !== key) return value
       } catch {

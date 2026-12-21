@@ -5,8 +5,9 @@ import { MAX_TEXT } from '../constants'
 import type { BindingLevel } from '../domain/binding'
 import { AttachmentList } from './AttachmentList'
 import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
-import { VoiceTool } from './VoiceControls'
-import type { VoiceView } from './useVoiceDictation'
+import { VoiceControls } from './voice'
+import type { VoiceView } from '@miorin/dsh-voice-dictation/react'
+import { GlossaryReview } from './GlossaryReview'
 
 const h = React.createElement
 
@@ -49,6 +50,8 @@ interface ComposerFormProps {
   onUnavailable: () => void
   onBusy: () => void
   voice?: VoiceView
+  voiceBusy?: boolean
+  review?: Omit<React.ComponentProps<typeof GlossaryReview>, 'text'>
 }
 
 // @deepseek-ai/dsh-util-file-drag 0.2.2-rc.5, src/index.ts, FILE_DRAG_TOKEN_TYPE (MIT).
@@ -67,7 +70,7 @@ export function ComposerForm(props: ComposerFormProps) {
   const [dropping, setDropping] = React.useState(false)
   const busy = isSubmitting || isRecalling
   const hasContent = draft.length > 0 || attachments.length > 0 || attachmentItems.length > 0
-  const voiceBusy = Boolean(voice?.blocksSubmit)
+  const { voiceBusy, review } = props
   const acceptsDrop = (transfer: DataTransfer) => transfer.types.includes('Files') || transfer.types.includes(FILE_DRAG_TOKEN_TYPE)
   const focusPickerFromCard = () => {
     if (document.activeElement?.closest('.dsh-an-attachment')) attachRef.current?.focus({ preventScroll: true })
@@ -148,17 +151,10 @@ export function ComposerForm(props: ComposerFormProps) {
       placeholder: hasContent ? '' : placeholder,
       'aria-describedby': destination ? destinationId : undefined,
       'aria-label': say('add.placeholder'),
-      onChange: event => {
-        onDraftChange(event)
-        voice?.updateReview?.(event.currentTarget)
-      },
-      onSelect: event => voice?.updateReview?.(event.currentTarget),
+      onChange: onDraftChange,
       onCompositionStart,
       onCompositionEnd,
-      onKeyDown: event => {
-        if (voiceBusy && event.key === 'Enter') { event.preventDefault(); return }
-        onKeyDown(event)
-      },
+      onKeyDown,
       onPaste: (event: React.ClipboardEvent) => {
         const transfer = event.clipboardData
         const files = Array.from(transfer.files)
@@ -180,8 +176,8 @@ export function ComposerForm(props: ComposerFormProps) {
       },
     }),
     h('div', { className: 'dsh-an-composerTools' },
-    !voice?.active && props.draftPicker,
-    !voice?.active && noteBinding && withTooltip(noteBinding.tooltip, h('button', {
+    !voice?.expanded && props.draftPicker,
+    !voice?.expanded && noteBinding && withTooltip(noteBinding.tooltip, h('button', {
       type: 'button',
       className: 'dsh-an-attachBtn dsh-an-sessionBinding',
       'aria-label': noteBinding.label,
@@ -191,7 +187,7 @@ export function ComposerForm(props: ComposerFormProps) {
       disabled: noteBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
       onClick: noteBinding.onCycle,
     }, h(BindingGlyph, { size: 16, level: noteBinding.level }))),
-    !voice?.active && withTooltip(attachLabel, h('button', {
+    !voice?.expanded && withTooltip(attachLabel, h('button', {
       type: 'button',
       ref: attachRef,
       className: 'dsh-an-attachBtn',
@@ -201,7 +197,9 @@ export function ComposerForm(props: ComposerFormProps) {
     }, icon('IconPaperclipOutlineRegular')
       ? h(Glyph, { name: 'IconPaperclipOutlineRegular', size: 16 })
       : h('span', { 'aria-hidden': true }, '+'))),
-    voice?.available && h(VoiceTool, { voice, say }),
+    review && h('div', { style: { display: voice?.expanded ? 'none' : 'contents' } },
+      h(GlossaryReview, { key: review.scopeKey, ...review, text: draft })),
+    voice?.available && h(VoiceControls, { voice }),
     withTooltip(addLabel, h(
       'button',
       {
