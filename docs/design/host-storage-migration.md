@@ -1,13 +1,13 @@
 # 便笺存储迁移方案：localStorage → DSH 本地文件存储
 
 本文保留 `dsh-aside-note` 1.2.0 的上游设计记录。
-边记部继续使用相同的 `aside_note` 存储领域和文件格式，当前数据模型和路由见 [架构](../architecture.md)。
+边记部继续使用相同的 `aside_note` 存储领域和文件格式，当前数据模型和路由见[实现说明](../IMPLEMENTATION.md)。
 
 - 状态：**已实施（P1–P4 完成；待 Desktop 实机验收与发布，见 §9.4）**
 - 日期：2026-11-17
 - 目标版本：`dsh-aside-note@1.2.0`
 - 对照运行时：DeepSeek Harness **0.2.2-rc.3**（Desktop profile，见 §14 验证记录）
-- 相关文档：[架构](../architecture.md)、[发布](../release.md)、[面板 UI 规则](../panel-ui-rules.md)
+- 相关文档：[实现说明](../IMPLEMENTATION.md)、[面板 UI 规则](../panel-ui-rules.md)
 
 ---
 
@@ -706,7 +706,7 @@ boot:
 
 ### 9.5 测试体系落点
 
-宿主存储和浏览器回退的预期行为见 [行为规则](../behavior.md)，测试组织与运行方式见 [测试工程](../testing.md)。
+宿主存储和浏览器回退的预期行为见[产品设计](../../DESIGN.md)，测试组织与运行方式见[测试工程](../testing.md)。
 迁移相关场景由以下测试文件覆盖。
 
 | 测试文件 | 覆盖 |

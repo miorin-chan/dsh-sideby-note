@@ -27,9 +27,6 @@
     "dsh": ">=0.3.0-alpha.1 <0.3.1-0"
   },
   "main": "index.js",
-  "bin": {
-    "dsh-sideby-note": "scripts/install.mjs"
-  },
   "exports": {
     ".": "./index.js",
     "./client": "./client/client.js",
@@ -40,17 +37,16 @@
     "index.js",
     "host/*.js",
     "client/client.js",
-    "scripts/install.mjs",
     "cordis.patch.yml",
     "atlas/settings.json",
     "locale/*.json",
     "icon.svg",
-    "docs/assets",
+    "docs/assets/screenshots",
     "docs/DETAIL*.md",
-    "docs/panel-ui-rules.md",
     "docs/README.md",
     "README.md",
-    "README.en.md",
+    "README.zh.md",
+    "DESIGN.md",
     "AGENTS.md",
     "AGENTS.local.md",
     "LICENSE",
@@ -59,11 +55,10 @@
   ],
   "scripts": {
     "build:tools": "tsc -p tsconfig.tools.json",
-    "build": "npm run build:tools && npm run build:host && npm run build:install && node scripts/build.mjs",
+    "build": "npm run build:tools && npm run build:host && node scripts/build.mjs",
     "build:host": "tsc -p tsconfig.host.json",
-    "build:install": "tsc -p tsconfig.install.json && node --input-type=module -e \"import { chmodSync } from 'node:fs'; chmodSync('scripts/install.mjs', 0o755)\"",
     "prepare": "npm run build 1>&2",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.install.json --noEmit && tsc -p tsconfig.tools.json --noEmit && tsc -p tsconfig.tools-check.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "test": "npm run build && node --test \"tests/*.test.mts\"",
     "check": "npm run build:tools && npm run typecheck && npm test && node scripts/build.mjs --check && node scripts/sync-types.mjs --check"
   },

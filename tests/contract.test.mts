@@ -14,7 +14,8 @@ const LOCALE_IDS = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
 test('package declares the DSH bundle and web client halves', () => {
   const manifest = JSON.parse(read('package.json'))
   assert.equal(manifest.name, '@miorin/dsh-sideby-note')
-  assert.equal(manifest.bin['dsh-sideby-note'], 'scripts/install.mjs')
+  assert.equal(manifest.bin, undefined)
+  assert.equal(exists('scripts/install.mts'), false)
   assert.equal(manifest.type, 'module')
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client/client.js')
@@ -35,15 +36,12 @@ test('package declares the DSH bundle and web client halves', () => {
   ]) {
     assert.ok(manifest.dsh.client.inject.includes(dependency), `missing inject ${dependency}`)
   }
-  for (const file of ['client/client.js', 'index.js', 'cordis.patch.yml', 'icon.svg', 'docs/assets', 'README.md', 'README.en.md', 'LICENSE', 'CHANGELOG.md']) {
+  for (const file of ['client/client.js', 'index.js', 'cordis.patch.yml', 'icon.svg', 'docs/assets/screenshots', 'README.md', 'README.zh.md', 'DESIGN.md', 'LICENSE', 'CHANGELOG.md']) {
     assert.ok(manifest.files.includes(file), `missing files entry ${file}`)
   }
-})
-
-test('the operations log stays beside the changelog and out of the tarball', () => {
-  assert.ok(exists('CHANGELOG-OPS.md'), 'missing CHANGELOG-OPS.md; operations history has nowhere to go')
-  const manifest = JSON.parse(read('package.json'))
-  assert.ok(!manifest.files.includes('CHANGELOG-OPS.md'), 'the operations log stays out of the npm tarball')
+  for (const excluded of ['docs/assets', 'docs/panel-ui-rules.md', 'scripts/install.mjs']) {
+    assert.ok(!manifest.files.includes(excluded), `unexpected files entry ${excluded}`)
+  }
 })
 
 test('in-app update logic and custom release scripts are removed', () => {
@@ -296,18 +294,9 @@ test('runtime fallbacks land on English, never Chinese', () => {
   assert.match(i18n, /locale === boundService/)
 })
 
-test('documentation and preview assets are present', () => {
-  const previews = [
-    'docs/assets/preview-badge.png',
-    'docs/assets/preview-badge-dark.png',
-    'docs/assets/preview-right.png',
-    'docs/assets/preview-right-dark.png',
-  ]
-  for (const file of ['README.md', 'README.en.md', 'LICENSE', 'CHANGELOG.md', ...previews, 'icon.svg']) {
+test('documentation and icon assets are present', () => {
+  for (const file of ['README.md', 'README.zh.md', 'DESIGN.md', 'LICENSE', 'CHANGELOG.md', 'icon.svg']) {
     assert.ok(exists(file), `missing ${file}`)
-  }
-  for (const file of previews) {
-    assert.ok(fs.statSync(path.join(root, file)).size > 1000, `${file} looks empty`)
   }
 })
 
@@ -350,10 +339,10 @@ test('both user guides show the same main and entry shots in their own language'
   const shots = ['main-light', 'main-dark', 'entry-light', 'entry-dark']
     .map(name => `docs/assets/screenshots/${name}.png`)
   assert.deepEqual(JSON.parse(read('screenshots.json')), shots)
-  for (const guide of ['README.md', 'README.en.md']) {
+  for (const guide of ['README.md', 'README.zh.md']) {
     const markup = read(guide)
     for (const shot of shots) {
-      const file = guide === 'README.md' ? shot : shot.replace(/-(light|dark)\.png$/u, '-en-$1.png')
+      const file = guide === 'README.zh.md' ? shot : shot.replace(/-(light|dark)\.png$/u, '-en-$1.png')
       const attribute = file.endsWith('-dark.png') ? 'srcset' : 'src'
       assert.ok(exists(file), `missing screenshot ${file}`)
       assert.ok(markup.includes(`${attribute}="${file}"`), `${guide} does not show ${file}`)

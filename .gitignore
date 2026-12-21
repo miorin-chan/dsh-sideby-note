@@ -1,12 +1,11 @@
 node_modules/
 
-# Generated Host, Client and npm bin JavaScript
+# Generated Host, Client and build-tool JavaScript
 /index.js
 /host/*.js
 /client/client.js
 /scripts/build.mjs
 /scripts/sync-types.mjs
-/scripts/install.mjs
 
 coverage/
 .tmp/
@@ -14,14 +13,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .idea/
-
-# Screenshot pipeline scratch space (see docs/screenshot-sop.md)
-.screenshots/
 .pnpm-store/
-
-# Python bytecode from the crop helper
-__pycache__/
-*.pyc
 
 # Automated test runs (report + screenshot evidence), never committed
 .test/

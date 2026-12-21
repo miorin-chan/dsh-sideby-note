@@ -1,14 +1,14 @@
-# 边记部（Sideby Note）架构
+# 边记部（Sideby Note）实现说明
 
-面向维护者的结构说明。用户可见的行为见 [行为规则](./behavior.md)，界面约束见 [面板 UI 规则](./panel-ui-rules.md)，
-截图流程见 [截图 SOP](./screenshot-sop.md)。
+面向维护者的实现说明。产品设计与用户可见行为见[产品设计](../DESIGN.md)，界面约束见[面板 UI 规则](./panel-ui-rules.md)，
+测试与 CI 门禁见[测试工程](./testing.md)。
 
 ## 1. 形态与运行时契约
 
 边记部的**界面在浏览器半侧，数据在宿主半侧的本地文件**：浏览器拿不到 `$DSH_HOME`，
 所以宿主用 DSH 官方存储（`ctx.storageDomain` + JSON 后端）维护 `~/.dsh/storages/aside_note.json`，
-浏览器经同源 `fetch` 访问；宿主另外承担浏览器做不到的「把新版本装进 profile」（见 §8）。
-`index.ts` 负责注册这两组端点，构建后由 `index.js` 加载。
+浏览器经同源 `fetch` 访问。
+`index.ts` 负责注册便笺存储、附件与会话总结端点，构建后由 `index.js` 加载。
 浏览器的同步读由启动时 hydrate 的内存快照兜住。
 
 - `package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`dsh.client` 声明 `./client` 与需要预注入的宿主模块。
@@ -117,30 +117,30 @@ src/client/
 ├─ index.ts              # apply(ctx)：样式、locale、slot 注册、入口、Toast 座位
 ├─ constants.ts          # 包身份、存储键、平台相关常量
 ├─ scope.ts              # 会话 → 工作区绑定；解析查看筛选与新增便笺的工作区
-├─ dsh.d.ts              # 宿主 ctx / locale / slots 的最小 ambient 类型
+├─ env.d.ts              # 内联 CSS 模块等客户端环境类型声明
 ├─ i18n/                 # zh.ts（键的唯一来源）、其余 7 种 DSH 官方语言、index.ts（fill / makeSay）
-├─ domain/               # id、binding（三态关联模型与切换规则）、clipboard、forward（写入会话输入框）、items（归一化/排序/时间/手排移动）
-├─ storage/              # 设备本地：codec（含损坏备份）、merge（本地回落时的并发合并）、drafts、设备级 prefs；
+├─ domain/               # id、binding（三态关联模型与切换规则）、clipboard、forward（写入会话输入框）、
+│                        # items（归一化/排序/时间/手排移动）、order、attachments
+├─ storage/              # 设备本地：codec（含损坏备份）、merge（本地回落时的并发合并）、drafts、
+│                        # draftUploads、archiveRetries、设备级 prefs；
 │                        # 宿主：host-client（HTTP）、state（缓存/模式）、boot（探测/迁移）、
-│                        # ops（diff 写）、legacy（迁移来源与标记）；workspace/prefs 双介质分发
-├─ ui/                   # 面板外壳与纯展示组件、hooks、primitives、定位
-│                        # 更新中心：useUpdateCenter（检查/说明/更新与命令兜底）、UpdateNotice
-├─ update/               # latest（版本与 Release 探测）、releaseNotes（标记解析）、
-│                        # releaseHistory（多版本区间）、
-│                        # host（宿主更新端点客户端）
+│                        # ops（diff 写）、legacy（迁移来源与标记）；workspace/session/prefs 双介质分发
+├─ ui/                   # 面板外壳与纯展示组件、hooks、primitives、定位、语音与术语校对接入、
+│                        # BundleSettings、SummaryToolRow、noteCommands、imageMenu、WorkspacePicker
 └─ styles/panel.css      # 全局 .dsh-an-* 规则与 --an-* 尺度
-index.ts                 # 宿主入口，注册更新、便笺存储和附件端点
-host/                    # TypeScript 宿主模块（构建产物与源码同目录）：
-                         # route（两个更新端点）、apply-update（三级安装）、profile、versions、exec
+index.ts                 # 宿主入口，注册便笺存储、附件与会话总结端点
+host/                    # TypeScript 宿主模块（构建产物与源码同目录，Git 忽略）：
                          # store-spec（aside_note 领域与 zod schema）、store（懒打开/快照/原子变更/迁移）、
-                         # store-route（GET/POST /dsh-sideby-note/store）、normalize、http
-client/client.js         # tsdown 生成的浏览器产物
-index.js                 # tsc 生成的宿主入口
-scripts/install.mts      # npm 安装器源码，编译为 scripts/install.mjs
+                         # store-route（GET/POST /dsh-sideby-note/store）、attachment-metadata / attachment-route、
+                         # summary / summary-tool（会话总结路由与按需工具）、workspace-migration、
+                         # constants、normalize、http、dsh.d.ts
+scripts/                 # build.mts（esbuild 客户端构建）、sync-types.mts（DSH 类型钉住）、shots.mts（截图场景）
+client/client.js         # esbuild 生成的浏览器产物（Git 忽略，随 npm 包发布）
+index.js                 # tsc 生成的宿主入口（Git 忽略，随 npm 包发布）
 cordis.patch.yml         # profile 组合里的一行
+atlas/settings.json      # Atlas Profile 只读详情声明
 tests/                   # *.test.mts（代码测试）、testkit/（jsdom 装置）、fake-store.mts（内存存储替身）
-tools/screenshots/       # 截图流水线（见 screenshot-sop.md）
-docs/assets/             # README 截图（preview-* 与 features/）
+docs/assets/screenshots/ # README、详情页与市场截图（由 scripts/shots.mts 生成）
 ```
 
 ## 3. 模块职责
@@ -168,7 +168,7 @@ docs/assets/             # README 截图（preview-* 与 features/）
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
 | UI 组件 | `ui/voice.ts` | 为[共享听写控件](#语音输入接入)绑定 React 和原生组件 |
 | UI 组件 | `ui/GlossaryReview.ts` | 为可选术语校对工厂提供当前可编辑的便笺草稿 |
-| UI hooks | `useSessionMemoStore` / `usePanelGeometry` / `useSections` / `useComposerDraft` / `useNoteActions` / `useRowReorder` / `useClearConfirm` / `useListEdge` / `useOutsideDismiss` | 把状态与副作用从 JSX 里分离；每个 hook 只做一件事 |
+| UI hooks | `useSessionMemoStore` / `usePanelGeometry` / `useSections` / `useComposerDraft` / `useNoteActions` / `useRowReorder` / `useClearConfirm` / `useListEdge` / `usePanelEscape` | 把状态与副作用从 JSX 里分离；每个 hook 只做一件事 |
 | UI 基础设施 | `primitives` / `position` / `toastSeat` / `headerEntry` | 共享图标、Switch、SegmentedControl 与 Tooltip、浮层定位（右侧/`main` 区域居中与动态缩放角位）与吸顶、跨面板 Toast、可选宿主 header 入口与侧栏图标 |
 
 约定：`domain/` 与 `storage/` 不 import React；需要 React 的状态放 `ui/use*.ts`。
@@ -298,95 +298,30 @@ docs/assets/             # README 截图（preview-* 与 features/）
 
 - `tsc` 按 `tsconfig.host.json` 校验宿主源码并就地生成 ESM 的 `index.js` 和 `host/*.js`。
   `.js` 相对导入在类型检查时解析到 TypeScript 文件，在 npm 包内解析到同名 JavaScript 模块。
-- `tsdown.config.ts` 用 rolldown 打包客户端源码，产物为单个 `client/client.js`，
-  沿用 CJS closure factory、`target: es2022`、无压缩和无 sourcemap 的设置。
-  CSS 由 `?inline` 虚拟模块载入，虚拟 id 使用相对路径。
-- `tsc` 按 `tsconfig.install.json` 把 `scripts/install.mts` 编译为 `scripts/install.mjs`。
-  构建保留 `#!/usr/bin/env node`，并把产物设为可执行的 npm bin。
-- Git 记录源码与构建配置。npm 包发布全部运行文件，并保留原包内的三份宿主 TypeScript 文件。
-- Node 按 `engines.node` 的版本范围直接执行维护脚本和 `.test.mts` 测试。
-  `tsconfig.tools.json` 编译发布脚本（构建与类型同步），`tsconfig.tools-check.json` 检查截图工具的类型。
-- 版本号在 `src/client/constants.ts`，契约测试保证与 `package.json` 一致。
+- `scripts/build.mts` 使用 `esbuild` 打包 `src/client/index.ts`，产物为单个 `client/client.js`，
+  包装在 DSH 的 `window.__ModuleLoader__.load(...)` 经典脚本壳内（CJS、`target: es2022`、
+  无压缩、无 sourcemap）；React 与 `@deepseek-ai/*` 外置，其余依赖内联，`.css?inline` 由自定义插件按文本内联。
+- Git 跟踪源码与构建配置，忽略生成的 `.js` / `.mjs`；npm 包发布全部运行文件（`index.js`、
+  `host/*.js`、`client/client.js`），不包含 `.ts` / `.mts` 源码。
+- Node 按 `engines.node` 的版本范围直接执行 `.test.mts` 测试。
+  `tsconfig.tools.json` 将 `scripts/build.mts` 与 `scripts/sync-types.mts` 编译为同目录 `.mjs`。
 - `npm run check` 串起类型检查、构建与测试、产物校验和 DSH 类型钉住校验。
-  `npm ci`、`npm pack` 和 `npm publish` 通过 `prepare` 构建。
-  CI 门禁见 [测试工程](./testing.md#ci-门禁)。
+  `pnpm install --frozen-lockfile`、`npm test`、`npm pack` 与 `npm publish` 均会重建运行产物。
+  CI 门禁见[测试工程](./testing.md#ci-门禁)。
 
 ## 6. 测试
 
-| 文件 | 覆盖 |
-| --- | --- |
-| `tests/contract.test.mts` | 清单与 patch 形状、工具链约定、样式令牌、无障碍与交互规则、字典完整性 |
-| `tests/bundle.test.mts` | 在 jsdom 运行构建产物，覆盖插槽、样式、入口、面板流程与清单范围 |
-| `tests/resilience.test.mts` | 浏览器存储故障和重试、跨标签页刷新、空白与独立会话、大清单及面板边界 |
-| `tests/forward.test.mts`、`tests/draft-uploads.test.mts` | 递入时的会话草稿交接、附件上传与失败恢复 |
-| `tests/host-store.test.mts`、`tests/host-attachments.test.mts` | 宿主迁移与原子合并、存储和附件路由、附件去重与原件读取 |
-| `tests/host-bundle.test.mts` | 用假宿主端点验证切换、不可用、重连与附件流程 |
-| `tests/linked-session-bundle.test.mts`、`tests/linked-session-storage.test.mts` | 会话绑定的面板行为、递入隔离与存储兼容 |
-| `tests/locale-reload.test.mts`、`tests/resize-cleanup.test.mts` | 语言服务切换与尺寸交互清理 |
-| `tests/install.test.mts`、`tests/screenshot-notes.test.mts` | 安装器行为和截图 SOP 与演示数据的一致性 |
-| `tests/testkit/`、`tests/fake-store.mts` | jsdom 启动器、插槽、宿主存储与鉴权替身 |
-
-完整文件清单、覆盖与运行约定见 [测试工程](./testing.md)。
+测试文件清单、覆盖范围、运行命令与 CI 门禁统一见[测试工程](./testing.md)。
 
 ## 7. 扩展时先看这里
 
-- 改变用户可见行为时，先更新 [行为规则](./behavior.md)，再改实现和测试。
+- 改变用户可见行为时，先更新[产品设计](../DESIGN.md)，再改实现和测试。
 - 新增文案：改 `src/client/i18n/*.ts` 的 8 种语言，键与占位符必须一致；插件列表文案同步改 `locale/*.json`；
   中文提示不加句号。
 - 新增便笺字段（宿主数据）：`host/store-spec.ts` 扩 zod schema（必要时升 `version` 并声明 `compatibleVersions`）→
   `host/store.ts`/`host/normalize.ts` 处理 → 浏览器 `storage/` 模块 → 补宿主与集成测试。
 - 新增设备状态：`constants.ts` 加键 → `storage/prefs.ts`/`drafts.ts` 读写 → 补契约测试；不要放进宿主领域。
 - 新增面板状态：优先放 `ui/use*.ts`；纯逻辑放 `domain/`，不要 import React。
-- 改样式：只动 `src/client/styles/panel.css`，遵守 [面板 UI 规则](./panel-ui-rules.md)（语义别名、三档字号、
+- 改样式：只动 `src/client/styles/panel.css`，遵守[面板 UI 规则](./panel-ui-rules.md)（语义别名、三档字号、
   0.5px 发丝线、hover 门控）。
-- 改完源码后用 `npm run build` 更新运行文件，并提交改动的源码。
-
-## 8. 更新路径
-
-自 1.1.2 起，更新走**宿主**，不走插件市场。市场的更新是「先移除 bundle 再安装」，
-而运行中的 Desktop 拒绝移除正被 fiber 使用的插件（`bundle-in-use`）——面板打开时它永远处于这个状态。
-宿主改为就地覆盖，三级降级：
-
-1. `pluginManager.installBundle('@miorin/dsh-sideby-note@<v>', { enabled: false })`（`enabled: false` 表示只换包，
-   不动 profile 的 bundle 选择）
-2. 若被拒为 `already-installed`：`dsh plugin add <spec> --save-exact`
-3. 仍不可用：用该 profile 自带的包管理器 `add <spec> --save-exact`
-
-装完回读 `node_modules/@miorin/dsh-sideby-note/package.json`，必须等于目标版本，否则报 `RESOLVED_VERSION_MISMATCH`。
-成功返回 `restartRequired: true`——DSH 不重载已加载的包，新版本在下次启动生效。
-
-更新有两个同源端点，请求须通过 DSH 会话校验，写入使用 POST：`GET /dsh-sideby-note/update/probe`、
-`POST /dsh-sideby-note/update/apply`（body `{ target }`）。
-`link:` 安装会被直接拒绝：覆盖 checkout 的依赖声明等于把工作副本悄悄换成 registry 版本。
-
-自 1.1.2-beta.7 起，客户端不再保留插件市场客户端或探测：宿主没有路由、
-或拒绝码属于「终端命令能绕过」的一类时，卡片直接给出手动命令。
-命令由宿主生成，带目标版本与 profile 目录；预发布还会固定 `npx` 的 npmjs registry，避免装回稳定版。
-
-包名切换由显式执行的安装器完成。它备份目标 profile 的 manifest 与 lockfile，替换旧依赖与组合包条目；
-Cordis 行 id 沿用 `dsh-sideby-note`，按行 id 匹配的自定义 patch 继续生效。
-若自定义 patch 还用旧包名限定匹配，需把其中的 `name` 改为 scoped 包名。
-
-### 为何不查「有 agent 正在运行」
-
-DSH 插件市场在更新前会拒绝 `runningAgentsForGuard()` 非空的请求（除非显式 `confirmAgentsRunning`）。
-**本插件的更新端点刻意不做这项检查**，理由：
-
-- 便笺是纯 UI：agent 不 import 本包的任何文件；宿主半边只是更新与存储端点及一个存储领域，且随宿主启动就已在内存里。
-  替换包文件不改变 agent 正在执行的代码。
-- 反过来，把「更新一个界面插件」挡在「别的 agent 正在跑」后面，会让用户在等待时无法升级，成本大于收益。
-
-所以这是**有意的行为差异，不是漏检**。
-审查时看到 apply 里没有 `agents` 判断，请先读本节，不要直接补检查。
-
-**需要重新评估的条件**：一旦本包出现 agent 会加载的东西——tools、skills、agent 侧 provider，
-或宿主半边开始被 agent 调用——就必须补上与市场一致的守卫（含 `confirmAgentsRunning` 逃生阀），
-并让 `useUpdateCenter` 把该拒绝码交给 `UpdateNotice` 的命令兜底路径。
-
-### 安装器命令行与卸载
-
-`npx @miorin/dsh-sideby-note install` 支持 `--profile <name>`、`--dry-run` 与 `--version <ver>`，
-并读取 `DSH_PROFILE_DIR` 与 `DSH_RUNTIME_DIR`（优先使用 DSH 自带的 Node 与 pnpm，避免与宿主 store 版本冲突）。
-执行前先将 `package.json` 与 `pnpm-lock.yaml` 备份到 `.local-backup/`，幂等写入依赖并替换旧的无 scope 包。
-卸载时从 profile 的 `dsh.profile.bundles` 移除 `@miorin/dsh-sideby-note` 并运行 `pnpm remove @miorin/dsh-sideby-note`
-即可。
+- 改完源码后运行 `npm run check` 验证类型、构建、测试与类型钉住，只提交源码变更（生成产物由 Git 忽略）。

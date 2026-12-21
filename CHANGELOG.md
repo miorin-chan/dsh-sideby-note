@@ -8,9 +8,7 @@ The public line resumes here at 1.0.0, the first stable release.
 `dsh-sideby-note` starts its own public line at 0.1.0, the first release of this fork under the new name.
 Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward — are inherited history kept for reference.
 
-This file records user-visible changes only.
-Screenshots, marketplace listing material, documentation structure and the release pipeline are tracked
-in [CHANGELOG-OPS.md](./CHANGELOG-OPS.md), so the notes the panel shows never carry build or operations chores.
+This file records user-visible changes by release.
 
 ## 0.1.6 — 2026-12-21
 

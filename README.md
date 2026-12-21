@@ -1,85 +1,106 @@
-# 边记部
+# Sideby Note · 边记部
 
-[English](README.en.md) | 中文
+[简体中文](README.zh.md)
 
-> **个人改版说明**：本项目由 [光吟（LighghtEeloo）](https://github.com/LighghtEeloo) 改版，基于 [阿三石（Rayle8）](https://github.com/Rayle8) 的 [dsh-aside-note](https://github.com/Rayle8/dsh-aside-note)（旁边记 / AsideNote），仅作个人使用。主要区别：
+> **Personal fork notice:** Personal adaptation by [LighghtEeloo](https://github.com/LighghtEeloo) of [dsh-aside-note](https://github.com/Rayle8/dsh-aside-note) by [Rayle8](https://github.com/Rayle8). Main differences:
 >
-> - 中文界面名称为「边记部」；包名与更新通道为 `@miorin/dsh-sideby-note`，插件 ID 为 `dsh-sideby-note`。
-> - **移除匿名统计**：不含腾讯云 RUM SDK 及相关隐私开关与存储键。
-> - 沿用 `dsh.aside-note.*` 存储键，升级时自动迁移旧会话便笺；下方截图来自本改版。
+> - Display name is **Sideby Note** (边记部); the npm package is `@miorin/dsh-sideby-note` and the plugin ID is `dsh-sideby-note`.
+> - **Analytics removed:** no Tencent Cloud RUM SDK, reporting code, or analytics setting is included.
+> - Keeps `dsh.aside-note.*` storage keys and migrates legacy session notes automatically; screenshots below show this fork.
 
-边记部是面向 DeepSeek Harness（DSH）的轻量工作区便笺。
-在对话旁随手记下待办或想法，支持附件（最多 10 个文件、单文件 25 MiB）、按工作区或全局筛选，
-需要时一键填入当前对话草稿并归档。
+Sideby Note is a lightweight workspace notes panel for DeepSeek Harness (DSH).
+Jot down follow-ups and attachments (up to 10 files, 25 MiB each) beside the conversation,
+filter by **Workspace** or **Global**, and click **Insert** to append a note to the active chat draft and archive it.
 
-## 界面与入口
+## Screenshots
 
-**便笺面板**
+English docs show the English interface; [README.zh.md](README.zh.md) shows the Chinese interface.
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="496" alt="边记部面板展开待续与归档便笺" src="docs/assets/screenshots/main-light.png"> </picture>
+**Notes panel**
 
-**右上角入口**
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-en-dark.png"> <img
+width="496" alt="Sideby Note panel with open and archived notes" src="docs/assets/screenshots/main-en-light.png">
+</picture>
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
-<img width="35" alt="边记部右上角入口按钮与待续计数" src="docs/assets/screenshots/entry-light.png"> </picture>
+**Top-right button**
 
-## 安装与使用
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-en-dark.png"> <img
+width="35" alt="Sideby Note button with the open count" src="docs/assets/screenshots/entry-en-light.png"> </picture>
 
-通过命令行或 agent 安装进当前 profile（也可在 **脉络模块化改良计划** 中启用；
-从无 scope 的 `dsh-sideby-note` 升级时直接运行下方命令覆盖）：
+## Install and use
 
-```sh
-npx @miorin/dsh-sideby-note install
-```
+Install `@miorin/dsh-sideby-note` in **Plugins** or via `install_bundle`.
+For a source checkout, run `pnpm install --frozen-lockfile` in this directory
+to build the plugin (build `packages/dsh-voice-dictation` first when using the workspace link),
+then select this directory in **Plugins → Add plugin**.
+The bundle appears as **Sideby Note**; disable it in **Plugins** to unload it.
 
-点击左侧栏上方全局面板栏中的「边记部」入口进入全局视图，
-或在对话中按 `Mod+E`（macOS / Windows 浏览器为 `Mod+Alt+E`）打开浮窗，输入后按 `Enter` 保存。
-会话顶部右侧的入口按钮默认在平时隐藏，可在插件详情页设置显隐与「浮窗显示位置」（默认「右上角」——
-浮窗出现期间同步显示右上角入口按钮并锚定其下方；也可切换为「居中」在主内容区中央打开）。
+Open **Sideby Note** from the top-left Global panels navigation in the sidebar,
+or press `Mod+E` (`Mod+Alt+E` in macOS and Windows browsers) to open the floating window
+over the current conversation, type a note, and press `Enter` to save.
+The top-right conversation header button is hidden at rest by default;
+on the plugin's detail page you can toggle its visibility and choose the **Floating window position** (**Top right**
+by default — revealing the top-right entry button while the floating window is open even when hidden at rest —
+or **Centered** in the main area).
 
-**临时切换工作区**时，点浮窗或全局面板顶部范围旁的小箭头，选一个工作区查看和新建便笺。
-对话保持原样，点「全局」或关闭面板即可退出。
-已有草稿仍记到原处，点录入区的「记到…」可以改选。
+**Switch workspaces temporarily** with the small arrow beside the scope at the top of either panel.
+View and create notes in another workspace while staying in the same chat.
+Select **Global** or close the panel to leave. An existing draft keeps its destination.
+Click **Add to…** in the editor to change it.
 
-**写完才想留作便笺？** 在会话草稿末尾输入 `/note`，例如 `明天检查订单导出/note`，
-按 `Enter` 就能把「明天检查订单导出」存入「待续」，不会发给模型；用空格或标点分隔后，也可从菜单点击 `/note` 或按 `Tab`。
-支持最多 280 字符的纯文本，保存失败会保留正文。
-按 `Esc` 取消会保留整段输入，菜单关闭后按回车可能发送消息。
+**Want to keep your chat draft as a note?** Append `/note` at the end of the draft,
+as in `Check order exports tomorrow/note`, and press `Enter`.
+With a space or punctuation separator you can also click `/note` in the menu or press `Tab`.
+This saves “Check order exports tomorrow” in **Open** without sending it to the model.
+Drafts can contain up to 280 characters of plain text.
+If saving fails, your text stays in the input.
+`Esc` closes the menu and keeps everything you typed.
+With the menu closed, `Enter` may send the message.
 
-**总结当前会话**时，等一次问答成功结束、会话空闲后，从斜杠菜单选择 `/note-summary`。
-模型会把会话主题写成一条短标题存入「待续」，例如「修复订单 CSV 乱码」。
-想换种写法时，先输入要求再选择它，例如 `带上结论和下一步 /note-summary`，只对这一条便笺生效，最多 500 字符。
-若写入失败，在同一次 DSH 运行期间再次执行该指令即可重试保存原摘要，要求会留在输入框里。
+**To summarize the conversation**, wait until the chat is idle after a completed exchange,
+then select `/note-summary` in the slash menu.
+The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
+To change how one note is written, type a request of up to 500 characters before selecting it,
+for example `include the conclusion and next steps /note-summary`.
+If the write fails, your request stays in the input.
+Run the same command before restarting DSH to retry saving the original summary.
 
-**从全局视图写入草稿**时，点待续便笺下方带笔的工作区名，打开该工作区的新会话。
-点带笔的会话名，回到绑定会话。两者都会把正文和附件追加到所选草稿，成功后归档，不会发送消息。
-浮窗里仍可点行首的 **填入** 写入当前对话。
+In the global view, click a workspace name with a pen icon to open a new chat there,
+or click a session name with a pen icon to return to the linked chat.
+Both actions append the note and attachments to the selected draft and archive the note without sending a message.
+In the floating window, use **Insert** at the start of the row for the current chat.
 
-**回看已归档的会话**时，启用「查看归档会话」后，在浮窗或全局面板点击带眼睛图标的会话名。
-待续和已归档的便笺都能这样回看。会话保持归档，便笺和草稿不变。
-未启用查看器或没有访问权限时，只显示归档状态。
+Enable **View archived chats** and click a session name with an eye icon to read the archived chat.
+This works for open and archived notes in both the floating window and the global view.
+The chat stays archived and the note and draft stay unchanged.
+If the viewer is disabled or you lack access, the session is marked as archived without a link.
 
-空白新会话中只能绑定工作区或不绑定。
-空白或失效的会话链接会显示状态，暂时不能使用。工作区移除后，便笺仍在「全局」。
-可以解除绑定，或点 **退回**，从「记到…」选其他工作区再保存。
+In a blank chat, choose a workspace or leave the note unlinked.
+Links to blank or missing sessions show their status and are disabled.
+Notes from removed workspaces stay in **Global**.
+Unlink a note or choose **Rewind**, select a different workspace under **Add to…**, and save it again.
 
-悬停条目时行尾依次是关联切换、**退回**（重新编辑）和 **复制并归档**（纯附件为 **归档**，
-归档条目为 **取消归档**）；便笺默认写入宿主文件 `~/.dsh/storages/aside_note.json`，草稿、
-入口显示偏好与面板尺寸留在当前浏览器。
+Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive**
+for attachment-only notes; **Unarchive** on archived notes) at the row's end.
+Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback),
+while unsent drafts, header button visibility, and panel size stay in the current browser.
 
-启用 DSH 的 **语音输入** Bundle 后，录入区会多一个麦克风：点击录音、再点停止，转写写入草稿，确认后按 `Enter` 保存；
-模型未就绪时只提示准备入口，不会自行下载或上传。
+Enable DSH's **Voice input** bundle to add a microphone to the note composer: record,
+stop, and review the transcript before pressing `Enter` to save.
+When the recognizer is not ready, the panel links to setup instead of downloading models or uploading audio on its own.
 
-启用 **口述润色** 后，可按设置自动润色或点麦克风旁的星光按钮手动润色。
-选中录入区里的文字也会出现这个按钮，点击后只发送选中部分。
-手动润色后，录入框里直接标出改动。点击某处可单独换回旧词，点弯箭头切换整段，点对勾收起。
-麦克风旁的对照按钮可再次打开，提示里写着所用模型。
-在片段前后继续写，仍可切换能定位的片段。
-改写这段文字、切换会话或开始下一次听写会结束本次操作。
+With **Dictation refinement** enabled, refine the transcript automatically or click the sparkle beside the microphone.
+Selecting text in the composer offers the same button, and only the selection is sent.
+After a manual refinement, the composer shows the edits in place.
+Click one to switch only those words, use the curved arrow for the whole passage, or press the check button to finish.
+The comparison button beside the microphone brings the edits back and names the model.
+You can keep typing around a passage that can still be located.
+Editing the passage itself, switching chats or starting a new recording ends the previous action.
 
-启用 **草稿术语校对** 后，点录入区工具栏里的建议数量即可查看和采用修改。
-键入或粘贴也可使用，无需麦克风。校对按草稿实际归属选用工作区术语。
-修改后会超出 280 字时，请先缩短草稿。
+With **Draft glossary** enabled, click the suggestion count to review and apply local corrections.
+This also works for typed or pasted text without a microphone.
+The note's destination determines which workspace terms apply.
+Shorten the draft first if the result would exceed 280 characters.
 
-[项目文档](docs/README.md) · [行为规则](docs/behavior.md) · [版本日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
+[Project documentation](docs/README.md) · [Product design](DESIGN.md) · [Changelog](CHANGELOG.md)
+· [MIT License](LICENSE)

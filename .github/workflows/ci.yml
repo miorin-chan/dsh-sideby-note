@@ -51,11 +51,8 @@ jobs:
           const paths = files.map(file => file.path)
           assert.deepEqual(paths.filter(path => path.endsWith('.js')).sort(), ['index.js', 'client/client.js', ...hostModules].sort())
           assert.deepEqual(paths.filter(path => path.endsWith('.ts')), [])
-          assert.deepEqual(files.filter(({ path }) => path.endsWith('.mjs')).map(({ path, mode }) => [path, mode]), [
-            ['scripts/install.mjs', 0o755],
-          ])
+          assert.deepEqual(paths.filter(path => path.endsWith('.mjs')), [])
           assert.ok(!paths.some(path => path.endsWith('.mts')))
-          assert.equal(readFileSync('scripts/install.mjs', 'utf8').split('\n', 1)[0], '#!/usr/bin/env node')
           NODE
 
       - name: Typecheck

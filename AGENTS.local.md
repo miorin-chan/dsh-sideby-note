@@ -5,36 +5,38 @@
 
 ## 文档职责与语言
 
-- [README.md](README.md) 是中文用户文档，[README.en.md](README.en.md) 是英文版。
+- [README.md](README.md) 是英文主用户文档，[README.zh.md](README.zh.md) 是中文版。
   两份都说明安装、使用与数据保存范围。
-- 插件详情页要整体短、每项一眼能懂。
-  只展示用户当下需要知道或操作的内容，细节按需展开。
-- [行为规则](docs/behavior.md)是本项目的产品设计与用户可见行为入口，定义用户问题、目标体验、边界与不变量；
-  修改产品行为前先阅读它，成功标准只描述预期目标，不标记为已实现或已通过。
+- 插件详情页要整体短、每项一眼能懂。在 `locale/*.json` 中设置各语言的 `meta.title` 和 `meta.description`，
+  用 `meta.detail` 指向简短的打包 Markdown，使用入口和安装步骤留在 README 并用绝对 HTTPS 链接指过去。
+  插件文档（含 README、详情页、设计与实现说明、本地约定）不写具体 DSH 版本号；
+  宿主兼容版本统一由 `package.json` 的 `engines.dsh`、npm `dist-tag` 与 Git 标签表达。
+- [产品设计](DESIGN.md)是本项目的产品设计与用户可见行为入口，定义用户问题、目标体验、
+  边界与不变量；修改产品行为前先阅读它，成功标准只描述预期目标，不标记为已实现或已通过。
   [测试工程](docs/testing.md)记录代码测试的组织、运行、覆盖与 CI 门禁。
 - 修改宿主存储、总结保存或失败重试时，先看[存储待修复清单](docs/storage-issues.md)中的复现条件和验收项。
-- [架构文档](docs/architecture.md)记录运行时契约、数据模型与构建。
+- [实现说明](docs/IMPLEMENTATION.md)记录运行时契约、数据模型与构建。
   [面板 UI 规则](docs/panel-ui-rules.md)记录录入区的原生输入框能力目标、组件复用与界面约束。
-  进度、排期与调试记录留在任务记录；任务收尾前将已确认的产品决定写回行为规则，并在任务记录中留链接。
+  进度、排期与调试记录留在任务记录；任务收尾前将已确认的产品决定写回[产品设计](DESIGN.md)，并在任务记录中留链接。
   维护文档沿用中文。
-- [发布手册](docs/release.md)、
-  [本机实装与验收 SOP](docs/auto-test-sop.md)和[截图 SOP](docs/screenshot-sop.md)分别维护发布、实装验收和截图步骤。
-- 用户可见变化写入 [CHANGELOG.md](CHANGELOG.md) 的 `## next-released`，由它生成发布说明。
-  文档结构、截图与基建变化写入 [CHANGELOG-OPS.md](CHANGELOG-OPS.md) 的同名小节。
+- [本机实装与验收 SOP](docs/auto-test-sop.md)维护本地实装备份与验收步骤，
+  宣发截图重拍流程见 [docs/README.md](docs/README.md#重拍宣发截图)。
+- [CHANGELOG.md](CHANGELOG.md) 按版本记录用户可见变化。
 
 ## 结构与命名
 
-- 公开 npm 包与 npm 更新通道使用 `@miorin/dsh-sideby-note`，Cordis 行 id 与 CLI 命令使用 `dsh-sideby-note`。
-  界面名称为「边记部 / Sideby Note」。
-  保留上游的 `dsh.aside-note` 存储键及兼容格式，具体契约见架构文档。
-- 本插件可以独立安装、启用与停用。`index.ts` 与 `host/` 中的 TypeScript 源码承载宿主存储和更新端点。
+- 公开 npm 包为 `@miorin/dsh-sideby-note`，Cordis 行 ID 为 `dsh-sideby-note`，界面名称为「边记部 / Sideby Note」。
+  保留上游的 `dsh.aside-note` 存储键及兼容格式，具体契约见[实现说明](docs/IMPLEMENTATION.md)。
+- 本插件可以独立安装、启用与停用。
+  `index.ts` 与 `host/` 中的 TypeScript 源码承载宿主存储、附件和会话总结端点。
   便笺优先保存在与上游共用的宿主 `aside_note` 领域，草稿和面板布局留在浏览器。
-- 客户端源码在 `src/client/`。
-  `npm run build` 生成 `index.js`、`host/*.js`、`client/client.js` 和 npm 安装器 `scripts/install.mjs`。
-  维护脚本与测试直接用 `engines.node` 所支持的 Node 运行 `.mts` 源码，安装器用 `tsc` 编译并以原路径发布。
-  Git 记录源码与配置，CI 核对 npm 包包含全部运行文件，且连续打包得到同一份内容。
+- 客户端源码在 `src/client/`。`npm run build` 生成 `index.js`、`host/*.js` 和 `client/client.js`。
+  测试直接用 `engines.node` 所支持的 Node 运行 `tests/*.test.mts`。
+  Git 忽略生成的 `.js` / `.mjs` 产物，CI 核对 npm 包包含全部运行文件且连续打包得到同一份内容。
 - `locale/*.json` 提供插件列表文案，`src/client/i18n/` 提供界面文案。
   更新各自的全部八种 DSH 语言，保持界面字典的键与占位符一致。
+- 变更设置或依赖时遵循工作区 `tools/new-dsh-plugin/README.md` 的「Atlas 按需接入」，
+  保持独立可用并同步维护 `atlas/settings.json`。
 
 ## 复用 DSH 原生界面
 
@@ -62,21 +64,18 @@
   再构建并更新当前 profile 里的已有边记部条目。
   本地实装只复用现有 bundle 和安装来源，并在现用 GUI 验收。
   若源码接入现用 profile，备份须先于构建。
-- 运行 `npm run check`，执行类型检查、构建和 `tests/` 下的测试，并校验产物和 DSH 类型版本。
-  源码依赖安装、`npm test` 和打包均会重建 Host 与 Client。
+- 检出源码运行 `pnpm install --frozen-lockfile`，运行 `npm run check` 执行类型检查、构建、`tests/` 下的全部测试、
+  产物校验和 DSH 类型版本校验。
 - 在工作区根目录运行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-sideby-note` 检查骨架。
-- 发版时用 `npm pack --dry-run` 检查发布包内容，并按截图 SOP 重拍。
-  验收记录分别写明自动化检查、安装校验和实际界面观察。
-- 版本、标签与发布说明遵循发布手册。
-  调整主版本需经用户同意。
-- 功能截图场景定义在 `scripts/shots.mts`，
-  由公开工具 [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) 驱动（运行
-  `npx @miorin/dsh-plugin-shots` 产候选图，加 `--write` 原地更新 `docs/assets/screenshots/`）。
+- 发版前用 `npm pack --dry-run` 检查发布包内容；
+  有 UI 变化时先运行 `npx @miorin/dsh-plugin-shots --write` 更新 `docs/assets/screenshots/` 并随发版前提交。
+- 发布编排与 `.github/workflows/publish.yml` 同步统一使用工作区 `node tools/dsh-release/cli.mts`（`plan`
+  / `prep` / `sync-workflow`），推送 `vX.Y.Z` 附注标签触发组织级 OIDC 发布工作流。
+  升号条件与主版本授权遵循 [AGENTS.md](AGENTS.md#release-versioning)。
 
 ## Markdown
 
-- 手工维护中英文 README 的排版。
-  其余文档可在项目根目录用 `docs/scripts/reflow md <path>` 重排，需要 Python 3.11 或更新版本。
-- 在项目根运行 `prek install` 后，钩子会重排符合条件的暂存 Markdown，跳过两份 README 和通用 `AGENTS.md`。
+- 在项目根目录用 `docs/scripts/reflow md <path>` 重排改动过的 Markdown，需要 Python 3.11 或更新版本。
+- 在项目根运行 `prek install` 后，钩子会重排符合条件的暂存 Markdown，跳过通用 `AGENTS.md`。
 - 在 DSH 沙箱内提交时，用 `PREK_HOME="${TMPDIR:?}/prek-dsh" git commit -m "<commit message>"`，
   让 reflow 钩子照常运行，并把 `prek` 的缓存和日志写到可写的临时目录。
