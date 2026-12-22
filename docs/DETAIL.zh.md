@@ -1,3 +1,3 @@
-![边记部的工作区便笺面板，展开了待续和归档](assets/screenshots/main-light.png)
+![便笺面板里的待续与归档便笺](assets/screenshots/main-light.png)
 
 [查看使用指南](https://github.com/miorin-chan/dsh-sideby-note/blob/main/README.zh.md)

@@ -195,7 +195,7 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   const zhMeta = metas.zh
   const enMeta = metas.en
   assert.match(zhMeta.meta.title, /边记部/, 'the Chinese listing must use the product name')
-  assert.match(zhMeta.meta.description, /按工作区保存.*全局查看/)
+  assert.match(zhMeta.meta.description, /按工作区保存.*查看全部/)
   assert.match(enMeta.meta.description, /by workspace.*view them all/)
 
   const dict = readDict()
@@ -203,7 +203,7 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.equal(dict.zh['popover.title'], '边记部')
   assert.equal(dict.zh['add.placeholder'], '随手记一条')
   assert.equal(dict.zh['popover.empty.title'], '边记摸鱼中..')
-  assert.equal(dict.zh['popover.empty.body'], '趁 agent 工作时，异步记下你的想法')
+  assert.equal(dict.zh['popover.empty.body'], '趁智能体工作时，异步记下你的想法')
   assert.equal(dict.en['nav.label'], 'Sideby Note')
   assert.equal(dict.en['add.placeholder'], 'Jot one down')
   assert.match(dict.en['popover.empty.body'], /while the agent is working/)

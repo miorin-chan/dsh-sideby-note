@@ -29,7 +29,7 @@ export const zh = {
   "add.destination": "记到 {workspace}",
   "popover.clearGlobalConfirm": "清空所有工作区中这 {n} 条归档便笺？",
   "popover.empty.title": "边记摸鱼中..",
-  "popover.empty.body": "趁 agent 工作时，异步记下你的想法",
+  "popover.empty.body": "趁智能体工作时，异步记下你的想法",
   "shortcut.toggle": "打开或收起边记部",
   "add.placeholder": "随手记一条",
   "add.workspacePlaceholder": "关于{workspace}...",

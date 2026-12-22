@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "边记部",
-    "description": "趁 agent 工作时随手记。便笺按工作区保存，也可在全局查看。",
+    "description": "趁智能体工作时随手记。便笺按工作区保存，也可在一处查看全部。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

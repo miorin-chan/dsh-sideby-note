@@ -368,7 +368,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const empty = popover.querySelector('.dsh-an-empty')
     assert.ok(empty, 'the list falls back to the empty state')
     assert.match(empty.textContent, /边记摸鱼中\.\./)
-    assert.match(empty.textContent, /趁 agent 工作时，异步记下你的想法/)
+    assert.match(empty.textContent, /趁智能体工作时，异步记下你的想法/)
 
     // Submitting the recalled text adds it back as a fresh open note.
     await act(async () => {
@@ -479,7 +479,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const empty = popover.querySelector('.dsh-an-empty')
     assert.ok(empty, 'the list falls back to the empty state')
     assert.match(empty.textContent, /边记摸鱼中\.\./)
-    assert.match(empty.textContent, /趁 agent 工作时，异步记下你的想法/)
+    assert.match(empty.textContent, /趁智能体工作时，异步记下你的想法/)
   })
 
   await t.test('分区折叠状态持久化', async () => {
