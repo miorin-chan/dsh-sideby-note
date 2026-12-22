@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import { withKnobsLabels } from '@miorin/dsh-plugin-knobs-ui'
 import { NS } from '../constants'
 import { de } from './de'
 import { en } from './en'
@@ -13,7 +14,7 @@ import { zh, type MessageKey } from './zh'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    'dsh-sideby-note': MessageKey
+    'dsh-sideby-note': MessageKey | 'localOnly'
   }
 }
 
@@ -34,7 +35,7 @@ export interface LocaleLike {
 }
 
 /** Every DSH-official locale, in the shape `locale.register` expects. */
-export const DICT = { zh, en, ja, es, fr, de, ru, pt }
+export const DICT = withKnobsLabels({ zh, en, ja, es, fr, de, ru, pt })
 
 /** Interpolate `{name}` placeholders; an absent value leaves the placeholder alone. */
 export function fill(template: string, vars?: Record<string, string | number | undefined>): string {

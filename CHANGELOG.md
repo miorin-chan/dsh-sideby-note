@@ -10,6 +10,10 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
+## Unreleased
+
+- Noted on the detail page that these settings are saved only in the current browser or desktop app.
+
 ## 0.1.6 — 2026-12-21
 
 ### Added

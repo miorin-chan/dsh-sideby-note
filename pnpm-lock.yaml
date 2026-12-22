@@ -103,8 +103,8 @@ importers:
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-session-persistence@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-session@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))))(@deepseek-ai/dsh-timeout@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))(@deepseek-ai/dsh-session@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))))(@deepseek-ai/dsh-storage-domain@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))(@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-typert-protocol@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))
       '@miorin/dsh-plugin-knobs-ui':
-        specifier: 0.1.2
-        version: 0.1.2(react@19.3.1)
+        specifier: link:../../packages/dsh-plugin-knobs-ui
+        version: link:../../packages/dsh-plugin-knobs-ui
       '@miorin/dsh-session-list':
         specifier: 0.1.0
         version: 0.1.0(e94edc8842a867e56615f2ff8ca7bd53)
@@ -1080,12 +1080,6 @@ packages:
   '@js-temporal/polyfill@0.5.1':
     resolution: {integrity: sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ==}
     engines: {node: '>=12'}
-
-  '@miorin/dsh-plugin-knobs-ui@0.1.2':
-    resolution: {integrity: sha512-ghisGa5cmpLpTg5So1NgY+fFbb7KWAvzHmlJPlmK3Wv9RoYcUZ3XgemhhcZui115Cn7CD1nzIFkG21TtLN46Bw==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-    peerDependencies:
-      react: ^18.3.0 || ^19.0.0
 
   '@miorin/dsh-session-list@0.1.0':
     resolution: {integrity: sha512-qa4HI/MgWrQHng3HcW8JoxCi5Q6KFXUPQlypUKFTVYVRbMzW8GfK/SUv90OAg2KctRaQ3isYUCvoXmcyTJSjZw==}
@@ -2503,10 +2497,6 @@ snapshots:
   '@js-temporal/polyfill@0.5.1':
     dependencies:
       jsbi: 4.3.2
-
-  '@miorin/dsh-plugin-knobs-ui@0.1.2(react@19.3.1)':
-    dependencies:
-      react: 19.3.1
 
   '@miorin/dsh-session-list@0.1.0(e94edc8842a867e56615f2ff8ca7bd53)':
     dependencies:

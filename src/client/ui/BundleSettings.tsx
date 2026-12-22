@@ -144,6 +144,7 @@ export function BundleSettings({
     <KnobsPanel
       scope={PACKAGE_NAME}
       heading={say('knobs.heading')}
+      note={say('localOnly')}
       data-dsh-sideby-note-knobs=""
     >
       <HideHeaderRow
