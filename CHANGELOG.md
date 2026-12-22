@@ -10,9 +10,11 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
-## Unreleased
+## 0.1.7 — 2026-12-22
 
 - Noted on the detail page that these settings are saved only in the current browser or desktop app.
+- Adopt continuous dictation merging and left-side refine button via `@miorin/dsh-voice-dictation@0.2.1`,
+  expose native details to Atlas, unify third-party notices, and align localized copy.
 
 ## 0.1.6 — 2026-12-21
 
