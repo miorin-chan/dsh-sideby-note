@@ -61,6 +61,7 @@ test('长便笺默认折叠，逐条展开和收起，重开面板后恢复折�
   assert.equal(text.textContent, lines('乙', 40), 'the hidden lines stay in the document')
   assert.equal(button.getAttribute('aria-expanded'), 'false')
   assert.equal(button.getAttribute('aria-controls'), text.id)
+  assert.equal(button.textContent, '', 'the arrow carries no visible words; its name is the label')
 
   await toggle('many')
   assert.deepEqual(state('many'), EXPANDED)

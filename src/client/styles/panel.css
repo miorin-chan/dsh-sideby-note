@@ -141,9 +141,10 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-rowArchived .dsh-an-text{color:var(--dsw-alias-label-secondary)}
 /* NoteText sets the line count, so measuring and clamping share one number. */
 .dsh-an-text[data-folded]{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-/* A bare line. The button spans the text column and reaches up into the last line, so the target stays 24px high. */
+/* One long line bent at its middle into a wide arrow: down to open, up to close. The button spans the text column and reaches up into the last line, so the target stays 24px high. */
 .dsh-an-foldToggle{position:relative;display:grid;place-items:center;width:100%;height:16px;margin:0;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;transition:var(--an-transition)}
-.dsh-an-foldToggle::before{content:"";width:40px;height:2px;border-radius:var(--an-radius-pill);corner-shape:round;background:currentColor}
+.dsh-an-foldLine{display:block;transition:transform var(--an-dur-fast) var(--an-ease)}
+.dsh-an-foldToggle[aria-expanded="true"] .dsh-an-foldLine{transform:scaleY(-1)}
 .dsh-an-foldToggle::after{content:"";position:absolute;inset:-8px 0 0}
 .dsh-an-foldToggle:active{color:var(--dsw-alias-label-primary)}
 /* Age and actions share one grid cell, so the swap never reflows the text. */
@@ -259,7 +260,7 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 @keyframes dsh-an-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){
 .dsh-an-popover,.dsh-an-rows>.dsh-an-row,.dsh-an-chevron,[data-loading="true"]::after{animation:none}
-.dsh-an-popover,.dsh-an-row,.dsh-an-meta,.dsh-an-actions,.dsh-an-iconBtn,.dsh-an-resizeHandle,.dsh-an-resizeCorner{transition-duration:1ms}
+.dsh-an-popover,.dsh-an-row,.dsh-an-meta,.dsh-an-actions,.dsh-an-iconBtn,.dsh-an-resizeHandle,.dsh-an-resizeCorner,.dsh-an-foldLine{transition-duration:1ms}
 }
 
 /* ── 17 窄视口 · 390 基准下收紧内边距，主操作全部可达 ──────────────── */

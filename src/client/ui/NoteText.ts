@@ -50,6 +50,9 @@ export function NoteText({ text, say }: { text: string; say: (key: string) => st
       type: 'button', className: 'dsh-an-foldToggle',
       'aria-label': label, 'aria-expanded': expanded, 'aria-controls': id,
       title: Tooltip ? undefined : label, onClick: () => setExpanded(!expanded),
-    })),
+    }, h('svg', {
+      className: 'dsh-an-foldLine', width: 48, height: 10, viewBox: '0 0 48 10', fill: 'none',
+      stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+    }, h('path', { d: 'M4 3.5L24 6.5L44 3.5' })))),
   )
 }
