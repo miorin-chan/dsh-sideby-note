@@ -619,15 +619,11 @@ export function MemoPopover(props: MemoPopoverProps) {
   }
 
   const archiveActionFor = (step: CopyArchiveStep, pending: boolean): ArchiveActionView => {
-    if (step.kind === 'copy-text-and-archive') return { label: say('item.copyArchive'), icon: 'archive', pending }
-    if (step.kind === 'peel-text') return { label: say('item.copyText'), icon: 'copy', pending }
-    if (step.kind === 'copy-files-and-archive') {
-      const labelKey = step.attachments.length === 1 ? 'item.copyAttachmentArchive' : 'item.copyAttachmentsArchive'
-      return { label: say(labelKey), icon: 'archive', pending }
-    }
-    if (step.kind === 'copy-image-and-archive') return { label: say('item.copyAttachmentArchive'), icon: 'archive', pending }
-    if (step.kind === 'peel-image') return { label: say('item.copyAttachment'), icon: 'copy', pending }
-    return { label: say('item.archive'), icon: 'archive', pending }
+    const labelKey = step.kind === 'text' ? (step.archive ? 'item.copyArchive' : 'item.copyText')
+      : step.kind === 'files' ? (step.attachments.length === 1 ? 'item.copyAttachmentArchive' : 'item.copyAttachmentsArchive')
+        : step.kind === 'image' ? (step.archive ? 'item.copyAttachmentArchive' : 'item.copyAttachment')
+          : 'item.archive'
+    return { label: say(labelKey), icon: step.archive ? 'archive' : 'copy', pending }
   }
 
   /**
@@ -640,10 +636,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     const contentKey = noteContentKey(item)
     if (inserting.current.has(key) || pendingWrites.current.has(key)) return
     const mode = storageMode()
-    if (mode === 'probing' || mode === 'error') {
-      report('saveFailed')
-      return
-    }
+    if (mode === 'probing' || mode === 'error') { report('saveFailed'); return }
     const done = item.done !== true
     const hadFocus = document.activeElement === trigger
     const rows = trigger.closest('.dsh-an-rows')
@@ -654,85 +647,45 @@ export function MemoPopover(props: MemoPopoverProps) {
         if (document.activeElement !== document.body && document.activeElement !== trigger) return
         const remaining = rows?.isConnected ? [...rows.children] : []
         const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-archive')
-        const fallback = panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')
-        ;(next ?? fallback)?.focus({ preventScroll: true })
+        ;(next ?? panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle'))?.focus({ preventScroll: true })
       })
     }
+    const setBusy = (active: boolean) => setArchiving(current => {
+      const next = new Set(current)
+      if (active) next.add(key)
+      else next.delete(key)
+      return next
+    })
     pendingWrites.current.add(key)
-    setArchiving(current => new Set(current).add(key))
+    setBusy(true)
     try {
-      if (!done) {
-        const ok = await setDone(item, false).catch(() => false)
-        if (!ok) {
-          report('saveFailed')
-          return
-        }
-        clearCopyProgress(contentKey)
-        report('unarchived')
-        moveFocusAfterLeave()
+      const progress = done ? readCopyProgress(contentKey) : undefined
+      const step = done ? planCopyArchiveStep(item, progress, clipboardCapabilities) : undefined
+      const copied = !step || step.kind === 'none' ? false
+        : step.kind === 'text' ? await copyText(step.text)
+          : step.kind === 'files' ? await copyAttachmentsToHostClipboard(step.attachments)
+            : await copyImageAttachment(step.attachment)
+      if (step && step.kind !== 'none' && !copied && (!step.archive || step.kind !== 'text')) {
+        report('copyFailed')
         return
       }
-      const progress = readCopyProgress(contentKey)
-      const step = planCopyArchiveStep(item, progress, clipboardCapabilities)
-      if (step.kind === 'peel-text') {
-        const copied = await copyText(step.text)
-        if (!copied) {
-          report('copyFailed')
-          return
-        }
+      if (step && !step.archive) {
         writeCopyProgress(contentKey, advanceCopyProgress(progress, step))
-        report('copiedText')
+        report(step.kind === 'text' ? 'copiedText' : 'copiedAttachment')
         return
       }
-      if (step.kind === 'peel-image') {
-        const copied = await copyImageAttachment(step.entry.attachment)
-        if (!copied) {
-          report('copyFailed')
-          return
-        }
-        writeCopyProgress(contentKey, advanceCopyProgress(progress, step))
-        report('copiedAttachment')
-        return
-      }
-      let copied = false
-      let copyAttempted = false
-      if (step.kind === 'copy-text-and-archive') {
-        copyAttempted = true
-        copied = await copyText(step.text)
-      } else if (step.kind === 'copy-files-and-archive') {
-        const outcome = await copyAttachmentsToHostClipboard(step.attachments)
-        if (outcome !== 'ok') {
-          report('copyFailed')
-          return
-        }
-        copyAttempted = true
-        copied = true
-      } else if (step.kind === 'copy-image-and-archive') {
-        const imageCopied = await copyImageAttachment(step.entry.attachment)
-        if (!imageCopied) {
-          report('copyFailed')
-          return
-        }
-        copyAttempted = true
-        copied = true
-      }
-      const ok = await setDone(item, true).catch(() => false)
+      const ok = await setDone(item, done).catch(() => false)
       if (!ok) {
         report(copied ? 'copiedArchiveFailed' : 'saveFailed')
         return
       }
-      setArchiveRetry(contentKey, false)
+      if (done) setArchiveRetry(contentKey, false)
       clearCopyProgress(contentKey)
-      report(!copyAttempted ? 'archived' : copied ? 'copiedArchived' : 'archivedCopyFailed')
+      report(!done ? 'unarchived' : step?.kind === 'none' ? 'archived' : copied ? 'copiedArchived' : 'archivedCopyFailed')
       moveFocusAfterLeave()
     } finally {
       pendingWrites.current.delete(key)
-      setArchiving(current => {
-        if (!current.has(key)) return current
-        const next = new Set(current)
-        next.delete(key)
-        return next
-      })
+      setBusy(false)
     }
   }
 

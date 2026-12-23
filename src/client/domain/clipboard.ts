@@ -2,8 +2,6 @@
 import { readAttachment, type NoteAttachment } from './attachments.ts'
 
 export const HOST_ATTACHMENT_CLIPBOARD_PATH = '/dsh-sideby-note/attachments/clipboard'
-const HOST_CLIPBOARD_TIMEOUT_MS = 10_000
-const IMAGE_READ_TIMEOUT_MS = 30_000
 
 /** Copy plain text, with a synchronous fallback for restricted clipboards. */
 export async function copyText(text: string): Promise<boolean> {
@@ -12,9 +10,7 @@ export async function copyText(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text)
       return true
     }
-  } catch {
-    /* fall through to execCommand */
-  }
+  } catch { /* fall through to execCommand */ }
   try {
     const area = document.createElement('textarea')
     area.value = text
@@ -31,146 +27,96 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function canCopyBrowserImage(): boolean {
-  return typeof navigator !== 'undefined'
-    && Boolean(navigator.clipboard)
-    && typeof navigator.clipboard.write === 'function'
-    && typeof ClipboardItem === 'function'
-}
+export const canCopyBrowserImage = () =>
+  typeof navigator !== 'undefined' && typeof navigator.clipboard?.write === 'function' && typeof ClipboardItem === 'function'
 
 async function toPngBlob(blob: Blob): Promise<Blob> {
   if (blob.type === 'image/png') return blob
-  const objectUrl = URL.createObjectURL(blob)
+  const url = URL.createObjectURL(blob)
   try {
-    const image = new Image()
-    image.src = objectUrl
-    await image.decode()
+    const img = new Image()
+    img.src = url
+    await img.decode()
     const canvas = document.createElement('canvas')
-    canvas.width = image.naturalWidth
-    canvas.height = image.naturalHeight
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('Image conversion unavailable')
-    context.drawImage(image, 0, 0)
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(value => {
-        if (value) resolve(value)
-        else reject(new Error('Image conversion failed'))
-      }, 'image/png')
-    })
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Image conversion unavailable')
+    ctx.drawImage(img, 0, 0)
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(v => v ? resolve(v) : reject(new Error('Image conversion failed')), 'image/png'))
   } finally {
-    URL.revokeObjectURL(objectUrl)
+    URL.revokeObjectURL(url)
   }
 }
 
 /** Copy one saved image attachment onto the browser clipboard as PNG. */
-export async function copyImageAttachment(attachment: NoteAttachment, signal?: AbortSignal): Promise<boolean> {
+export async function copyImageAttachment(attachment: NoteAttachment): Promise<boolean> {
   if (!canCopyBrowserImage()) return false
   try {
-    const readSignal = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(IMAGE_READ_TIMEOUT_MS)])
-      : AbortSignal.timeout(IMAGE_READ_TIMEOUT_MS)
-    const pngPromise = readAttachment(attachment, readSignal).then(toPngBlob)
-    pngPromise.catch(() => {})
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })])
+    const png = readAttachment(attachment, AbortSignal.timeout(30_000)).then(toPngBlob)
+    png.catch(() => {})
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
     return true
   } catch {
     return false
   }
 }
 
-function isLocalBrowserOrigin(): boolean {
-  const desktop = (globalThis as { dshDesktop?: { protocolVersion?: unknown } }).dshDesktop
-  if (desktop?.protocolVersion === 1) return true
-  if (typeof location === 'undefined') return false
-  return location.protocol === 'dsh-app:'
-    || location.hostname === 'localhost'
-    || location.hostname === '127.0.0.1'
-    || location.hostname === '[::1]'
+const isLocalOrigin = () =>
+  (globalThis as { dshDesktop?: { protocolVersion?: unknown } }).dshDesktop?.protocolVersion === 1
+  || (typeof location !== 'undefined' && (location.protocol === 'dsh-app:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)))
+
+let hostState: 'unknown' | 'supported' | 'unsupported' = 'unknown'
+let hostProbe: Promise<boolean> | null = null
+const listeners = new Set<() => void>()
+const setHostState = (next: typeof hostState) => {
+  if (hostState === next) return
+  hostState = next
+  for (const listener of listeners) listener()
 }
 
-let hostClipboardState: 'unknown' | 'supported' | 'unsupported' = 'unknown'
-let hostClipboardProbe: Promise<boolean> | null = null
-const hostClipboardListeners = new Set<() => void>()
-
-function publishHostClipboard(next: 'unknown' | 'supported' | 'unsupported') {
-  if (hostClipboardState === next) return
-  hostClipboardState = next
-  for (const listener of hostClipboardListeners) listener()
+export const subscribeHostFileClipboard = (listener: () => void) => {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
+export const hostFileClipboardSupported = () => hostState === 'supported'
+export const resetHostFileClipboard = () => { hostProbe = null; setHostState('unknown') }
 
-export function subscribeHostFileClipboard(listener: () => void) {
-  hostClipboardListeners.add(listener)
-  return () => { hostClipboardListeners.delete(listener) }
-}
-
-export function hostFileClipboardSupported(): boolean {
-  return hostClipboardState === 'supported'
-}
-
-export function resetHostFileClipboard(): void {
-  hostClipboardProbe = null
-  publishHostClipboard('unknown')
-}
-
-export function markHostFileClipboardUnsupported(): void {
-  hostClipboardProbe = null
-  publishHostClipboard('unsupported')
-}
-
-/** Probe once whether this local host supports OS multi-file clipboard writes. */
 export async function probeHostFileClipboard(force = false): Promise<boolean> {
-  if (!isLocalBrowserOrigin()) {
-    publishHostClipboard('unsupported')
+  if (!isLocalOrigin()) { setHostState('unsupported'); return false }
+  if (!force && hostState !== 'unknown') return hostState === 'supported'
+  return (hostProbe ??= fetch(HOST_ATTACHMENT_CLIPBOARD_PATH, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(4000),
+  }).then(async res => {
+    const body = res.ok ? await res.json().catch(() => undefined) : undefined
+    const ok = body?.ok === true && body?.supported === true
+    setHostState(ok ? 'supported' : 'unsupported')
+    return ok
+  }).catch(() => {
+    setHostState('unsupported')
     return false
-  }
-  if (!force && hostClipboardState !== 'unknown') return hostClipboardState === 'supported'
-  if (hostClipboardProbe) return hostClipboardProbe
-  hostClipboardProbe = (async () => {
-    try {
-      const response = await fetch(HOST_ATTACHMENT_CLIPBOARD_PATH, {
-        method: 'GET',
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(4000),
-      })
-      if (!response.ok) {
-        publishHostClipboard('unsupported')
-        return false
-      }
-      const body = await response.json().catch(() => undefined)
-      const ok = Boolean(body && typeof body === 'object' && body.ok === true && body.supported === true)
-      publishHostClipboard(ok ? 'supported' : 'unsupported')
-      return ok
-    } catch {
-      publishHostClipboard('unsupported')
-      return false
-    } finally {
-      hostClipboardProbe = null
-    }
-  })()
-  return hostClipboardProbe
+  }).finally(() => { hostProbe = null }))
 }
 
-/** Write 1..N saved attachments onto the local OS file clipboard through the host route. */
-export async function copyAttachmentsToHostClipboard(
-  attachments: readonly NoteAttachment[],
-): Promise<'ok' | 'unavailable' | 'failed'> {
-  if (!attachments.length || !isLocalBrowserOrigin()) return 'unavailable'
+export async function copyAttachmentsToHostClipboard(attachments: readonly NoteAttachment[]): Promise<boolean> {
+  if (!attachments.length || !isLocalOrigin()) return false
   try {
-    const response = await fetch(HOST_ATTACHMENT_CLIPBOARD_PATH, {
+    const res = await fetch(HOST_ATTACHMENT_CLIPBOARD_PATH, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ attachments }),
-      signal: AbortSignal.timeout(HOST_CLIPBOARD_TIMEOUT_MS),
+      signal: AbortSignal.timeout(10_000),
     })
-    const body = await response.json().catch(() => undefined)
-    if (response.ok && body && typeof body === 'object' && body.ok === true) return 'ok'
-    const code = body && typeof body === 'object' && typeof body.code === 'string' ? body.code : ''
-    if (response.status === 404 && !code || code === 'CLIPBOARD_REMOTE' || code === 'CLIPBOARD_UNAVAILABLE') {
-      markHostFileClipboardUnsupported()
-      return 'unavailable'
+    const body = await res.json().catch(() => undefined)
+    if (res.ok && body?.ok === true) return true
+    if ((res.status === 404 && !body?.code) || body?.code === 'CLIPBOARD_REMOTE' || body?.code === 'CLIPBOARD_UNAVAILABLE') {
+      hostProbe = null
+      setHostState('unsupported')
     }
-    return 'failed'
+    return false
   } catch {
-    return 'failed'
+    return false
   }
 }
