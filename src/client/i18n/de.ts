@@ -73,6 +73,8 @@ export const de: Record<MessageKey, string> = {
   "list.open": "Offen",
   "list.allArchived.title": "Nichts mehr offen",
   "list.allArchived.body": "Noch eine Notiz hinzufügen oder unten das Archiv aufklappen",
+  "item.expand": "Mehr anzeigen",
+  "item.collapse": "Weniger anzeigen",
   "item.recall": "Zurückholen",
   "item.copyArchive": "Kopieren und archivieren",
   "item.archive": "Archivieren",

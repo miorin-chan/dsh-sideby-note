@@ -1,0 +1,54 @@
+/** A note's text. Long notes start folded, with one button to show the rest. */
+import React from 'react'
+import { scrollRowStartIntoView } from './position'
+import { IconChevron } from './primitives'
+
+const h = React.createElement
+
+/** Lines a folded note keeps. */
+const FOLDED_LINES = 6
+
+export function NoteText({ text, say }: { text: string; say: (key: string) => string }) {
+  const id = React.useId()
+  const textRef = React.useRef<HTMLDivElement>(null)
+  const [foldable, setFoldable] = React.useState(false)
+  // Kept only while the row is mounted, so a reopened panel starts folded.
+  const [expanded, setExpanded] = React.useState(false)
+  const folded = foldable && !expanded
+
+  React.useLayoutEffect(() => {
+    const node = textRef.current
+    if (!node) return undefined
+    // scrollHeight covers the hidden lines too, so folding never changes the answer.
+    // The button takes a line itself: folding away a single line would save nothing.
+    const measure = () => {
+      const lines = Math.round(node.scrollHeight / parseFloat(window.getComputedStyle(node).lineHeight))
+      setFoldable(lines > FOLDED_LINES + 1)
+    }
+    measure()
+    if (typeof ResizeObserver !== 'function') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [text])
+
+  const wasFolded = React.useRef(folded)
+  React.useLayoutEffect(() => {
+    // The button sits below the text, so the start of a long note may be scrolled away.
+    if (folded && !wasFolded.current) scrollRowStartIntoView(textRef.current?.closest<HTMLLIElement>('.dsh-an-row'))
+    wasFolded.current = folded
+  }, [folded])
+
+  return h(React.Fragment, null,
+    h('div', {
+      ref: textRef, id, className: 'dsh-an-text',
+      'data-folded': folded ? '' : undefined,
+      style: folded ? { WebkitLineClamp: FOLDED_LINES } : undefined,
+    }, text),
+    foldable && h('button', {
+      type: 'button', className: 'dsh-an-foldToggle', 'aria-expanded': expanded, 'aria-controls': id,
+      onClick: () => setExpanded(!expanded),
+    }, h('span', { className: 'dsh-an-chevron', 'data-open': expanded, 'aria-hidden': true }, h(IconChevron)),
+    say(expanded ? 'item.collapse' : 'item.expand')),
+  )
+}

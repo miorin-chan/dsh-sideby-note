@@ -159,6 +159,7 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | UI 组件 | `ui/BundleSettings.tsx` | 插件详情页设置面板（`plugins.bundle.config`），基于 `@miorin/dsh-plugin-knobs-ui` 提供「隐藏顶部入口按钮」开关与「浮窗显示位置」分段选择 |
 | UI 组件 | `ui/SummaryToolRow.tsx` | 通过 `tool.call.toolview`（`key: 'save_sideby_summary'`）渲染本地化总结工具行与展开详情卡片，兼容无 `meta` 的旧记录 |
 | UI 组件 | `PanelHead` / `ScopeSwitch` / `ComposerForm` / `NoteList` / `ClearConfirm` / `TodoRow` / `EmptyState` | 纯展示，数据与回调由面板传入 |
+| UI 组件 | `ui/NoteText.ts` | 便笺正文与长便笺折叠。按 `scrollHeight` 计算实际行数，宽度变化时重新判断，展开状态不落盘 |
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
 | UI 组件 | `ui/voice.ts` | 为[共享听写控件](#语音输入接入)绑定 React 和原生组件 |
 | UI 组件 | `ui/GlossaryReview.ts` | 为可选术语校对工厂提供当前可编辑的便笺草稿 |

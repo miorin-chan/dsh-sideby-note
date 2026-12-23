@@ -102,6 +102,8 @@ The note's destination determines which workspace terms apply.
 or 280 Chinese characters, Sideby Note first tells you it is a bit long.
 Press `Enter` again without editing to save it in full.
 `/note` and `/note-summary` ask the same way, the latter past about 1,000 letters or 500 Chinese characters.
+Long notes start folded in the list.
+Click **Show more** to read the rest.
 
 [Project documentation](docs/README.md) · [Product design](DESIGN.md) · [Changelog](CHANGELOG.md)
 · [MIT License](LICENSE)

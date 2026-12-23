@@ -73,6 +73,8 @@ export const pt: Record<MessageKey, string> = {
   "list.open": "Abertas",
   "list.allArchived.title": "Nada mais em aberto",
   "list.allArchived.body": "Adicione outra ou expanda as arquivadas para revisar",
+  "item.expand": "Mostrar mais",
+  "item.collapse": "Mostrar menos",
   "item.recall": "Devolver",
   "item.copyArchive": "Copiar e arquivar",
   "item.archive": "Arquivar",

@@ -73,6 +73,8 @@ export const ja: Record<MessageKey, string> = {
   "list.open": "書きかけ",
   "list.allArchived.title": "書きかけのメモはありません",
   "list.allArchived.body": "さらに書き足すか、アーカイブを開いて振り返れます",
+  "item.expand": "もっと見る",
+  "item.collapse": "折りたたむ",
   "item.recall": "戻す",
   "item.copyArchive": "コピーしてアーカイブ",
   "item.archive": "アーカイブ",

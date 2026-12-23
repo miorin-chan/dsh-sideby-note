@@ -71,6 +71,8 @@ export const zh = {
   "list.open": "待续",
   "list.allArchived.title": "案头已空",
   "list.allArchived.body": "再添一笔，或展开归档回看",
+  "item.expand": "展开",
+  "item.collapse": "收起",
   "item.recall": "退回",
   "item.copyArchive": "复制并归档",
   "item.archive": "归档",

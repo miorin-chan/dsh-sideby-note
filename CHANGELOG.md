@@ -18,10 +18,13 @@ This file records user-visible changes by release.
   Requests typed before `/note-summary` work the same way past about 1,000 letters or 500 Chinese characters.
   Version 0.1.7 and earlier cannot open the note store once it holds a note longer than 280 characters,
   so shorten such notes before downgrading.
+- Long notes start folded to six lines in the list.
+  Click **Show more** to read the rest and **Show less** to fold them again.
 - 便笺不再限制长度。
   超过约 280 个汉字或 560 个西文字母时，录入框和 `/note` 会先提示偏长，不改动再按一次 `Enter` 就完整保存。
   `/note-summary` 前的要求也一样，超过约 500 个汉字或 1000 个西文字母时才提示。
   清单里有超过 280 字符的便笺时，0.1.7 及更早版本无法打开便笺存储，换回旧版本前请先缩短这些便笺。
+- 长便笺在清单里默认折叠到 6 行，点「展开」查看全文，点「收起」重新折叠。
 
 ## 0.1.7 — 2026-12-22
 

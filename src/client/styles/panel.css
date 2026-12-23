@@ -86,7 +86,7 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-contextDivider{flex:none;color:var(--dsw-alias-label-secondary)}
 .dsh-an-workspaceJump,.dsh-an-sessionJump,.dsh-an-sessionLabel{display:flex;align-items:center;gap:var(--an-space-1);min-width:0;max-width:100%}
 .dsh-an-workspaceJump,.dsh-an-sessionJump{min-height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:var(--an-transition)}
-.dsh-an-workspaceJump:focus-visible,.dsh-an-sessionJump:focus-visible,.dsh-an-sessionBinding:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}
+.dsh-an-foldToggle:focus-visible,.dsh-an-workspaceJump:focus-visible,.dsh-an-sessionJump:focus-visible,.dsh-an-sessionBinding:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}
 .dsh-an-workspaceJump[aria-current]{cursor:default}
 .dsh-an-workspaceJump:not([aria-current]):active,.dsh-an-sessionJump:active{color:var(--dsw-alias-label-primary);background:var(--an-active)}
 .dsh-an-workspaceGlyph{flex:none}
@@ -139,6 +139,10 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-row[data-sortable] .dsh-an-text{user-select:none;-webkit-user-select:none}
 .dsh-an-text{display:block;min-width:0;margin:0;padding:0;color:var(--dsw-alias-label-primary);font-size:var(--an-fs-row);line-height:var(--an-lh-row);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .dsh-an-rowArchived .dsh-an-text{color:var(--dsw-alias-label-secondary)}
+/* NoteText sets the line count, so measuring and clamping share one number. */
+.dsh-an-text[data-folded]{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.dsh-an-foldToggle{display:flex;align-items:center;gap:2px;min-height:24px;margin:0 0 0 -2px;padding:0 var(--an-space-1) 0 0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);font-weight:500;text-align:left;cursor:pointer;transition:var(--an-transition)}
+.dsh-an-foldToggle:active{color:var(--dsw-alias-label-primary)}
 /* Age and actions share one grid cell, so the swap never reflows the text. */
 .dsh-an-trail{display:grid;align-items:center;justify-items:end;min-height:24px;margin:-2px 0 0}
 .dsh-an-trail>*{grid-area:1/1}
@@ -216,6 +220,7 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions{opacity:1;pointer-events:auto}
 .dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta{opacity:0}
 .dsh-an-iconBtn:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
+.dsh-an-foldToggle:hover{color:var(--dsw-alias-label-primary)}
 .dsh-an-workspaceJump:not([aria-current]):hover .dsh-an-workspaceName,.dsh-an-sessionJump:hover .dsh-an-contextName{text-decoration:underline;text-underline-offset:2px}
 .dsh-an-popClose:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
 .dsh-an-scope[role="group"]:hover{background-color:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 70%,var(--dsw-alias-interactive-bg-hover-solid))}

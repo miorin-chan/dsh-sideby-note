@@ -11,6 +11,7 @@ import { ARCHIVE_FOLLOW, ARCHIVE_READ } from '@miorin/dsh-session-list/archive'
 import type { BindingLevel } from '../domain/binding'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
+import { NoteText } from './NoteText'
 import {
   BindingGlyph, Glyph, IconArchive, IconInsert, IconRewind, IconUnarchive,
   Tooltip, withTooltip,
@@ -145,7 +146,7 @@ export function TodoRow(props: TodoRowProps) {
       retryArchive ? h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14 }) : h(IconInsert),
     ))),
     h('div', { className: 'dsh-an-rowBody' },
-      hasText ? h('div', { className: 'dsh-an-text' }, item.text) : null,
+      hasText ? h(NoteText, { text: item.text, say }) : null,
       h(AttachmentList, { attachments, say, renderFactorySlot }),
     ),
     (workspaceName || sessionLink) && h('div', { className: workspaceName ? 'dsh-an-rowContext dsh-an-rowWorkspace' : 'dsh-an-rowContext' },

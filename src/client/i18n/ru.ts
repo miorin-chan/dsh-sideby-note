@@ -73,6 +73,8 @@ export const ru: Record<MessageKey, string> = {
   "list.open": "Открыто",
   "list.allArchived.title": "Открытых заметок нет",
   "list.allArchived.body": "Добавьте заметку или раскройте архив, чтобы вспомнить",
+  "item.expand": "Показать больше",
+  "item.collapse": "Показать меньше",
   "item.recall": "Вернуть",
   "item.copyArchive": "Скопировать и архивировать",
   "item.archive": "Архивировать",

@@ -23,12 +23,21 @@ export function syncStickyHeads(node) {
   }
 }
 
+const stickyHeadHeight = (row: HTMLLIElement) =>
+  row.closest('.dsh-an-listSection')?.firstElementChild?.getBoundingClientRect().height ?? 0
+
 /** Scroll the note list, using layout positions unaffected by row animations. */
 export function scrollNoteIntoView(list: HTMLDivElement, row: HTMLLIElement) {
-  const head = row.closest('.dsh-an-listSection')?.firstElementChild
-  const headHeight = head?.getBoundingClientRect().height ?? 0
+  const headHeight = stickyHeadHeight(row)
   const centerOffset = Math.max(0, (list.clientHeight - headHeight - row.offsetHeight) / 2)
   list.scrollTop = Math.max(0, row.offsetTop - headHeight - centerOffset)
+}
+
+/** Bring the start of a row back below its sticky head. A row that starts in view stays put. */
+export function scrollRowStartIntoView(row: HTMLLIElement | null | undefined) {
+  const list = row?.closest('.dsh-an-listArea')
+  if (!row || !list) return
+  list.scrollTop = Math.min(list.scrollTop, Math.max(0, row.offsetTop - stickyHeadHeight(row)))
 }
 
 /**
