@@ -140,3 +140,51 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
   })
   assert.equal(app.document.querySelector('[data-voice-action="start"]'), null)
 })
+
+test('disposing remote.speech removes only the microphone and keeps active selection review', async t => {
+  const root = new Context()
+  root.on('miorin/dictation-refine/plan' as never, (async () => ({
+    model: 'Rules',
+    refine: async () => ({ status: 'polished' as const, text: 'API' }),
+  })) as never)
+  const app = await bootBundle(t, { cordisRoot: root })
+  await app.open()
+  class LiveSpeechService extends Service {
+    constructor(ctx: Context) { super(ctx, 'remote.speech') }
+    catalog() { return Promise.resolve({ ok: true as const, value: CATALOG }) }
+    transcribe() { return Promise.resolve({ ok: false as const, error: { message: 'unused' } }) }
+  }
+  let speechFiber!: ReturnType<Context['plugin']>
+  await app.act(async () => {
+    speechFiber = root.plugin(LiveSpeechService)
+    await speechFiber
+  })
+  assert.ok(app.document.querySelector('[data-voice-action="start"]'))
+
+  const textarea = app.document.querySelector('.dsh-an-input') as HTMLTextAreaElement
+  await app.act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(app.window.HTMLTextAreaElement.prototype, 'value')!.set!
+    setter.call(textarea, '查看 A P I。')
+    textarea.dispatchEvent(new app.window.Event('input', { bubbles: true }))
+  })
+  await app.act(async () => {
+    textarea.focus()
+    textarea.setSelectionRange(3, 8)
+    app.document.dispatchEvent(new app.window.Event('selectionchange'))
+  })
+  await app.settle()
+  const selectBtn = app.document.querySelector('[data-voice-action="selection"]') as HTMLButtonElement | null
+  assert.ok(selectBtn)
+  await app.act(async () => { selectBtn.click() })
+  await app.settle()
+  assert.equal(textarea.value, '查看 API。')
+  assert.ok(app.document.querySelector('[data-voice-review]'))
+
+  await app.act(async () => { await speechFiber.dispose() })
+  assert.ok(!app.document.querySelector('[data-voice-action="start"]'), 'microphone disappears')
+  assert.ok(app.document.querySelector('[data-voice-review]'), 'in-place review stays open')
+  const undo = app.document.querySelector('[data-voice-action="undo"]') as HTMLButtonElement | null
+  assert.ok(undo)
+  await app.act(async () => { undo.click() })
+  assert.equal(textarea.value, '查看 A P I。')
+})

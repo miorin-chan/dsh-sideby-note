@@ -507,3 +507,38 @@ test('native voice controls and labels stay in the toolbar and Escape rejects a 
   assert.ok(app.document.activeElement === tools.querySelector('[data-voice-action="start"]'))
   assert.ok(app.document.querySelector('.dsh-an-popover'))
 })
+
+test('selecting text after the microphone is denied replaces the notice with selection refinement', async t => {
+  const app = await bootBundle(t, {
+    serial: planFor(async () => ({ status: 'polished', text: 'API' })),
+    prepare: window => {
+      installCaptureFakes(window, () => {})
+      const denied = {
+        getUserMedia: async () => { throw Object.assign(new Error('denied'), { name: 'NotAllowedError' }) },
+      }
+      for (const scope of [globalThis, window]) {
+        Object.defineProperty(scope.navigator, 'mediaDevices', { configurable: true, value: denied })
+      }
+    },
+    services: { remote: { speech } },
+  })
+  await app.open()
+  const textarea = app.document.querySelector('.dsh-an-input')
+  await app.act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(app.window.HTMLTextAreaElement.prototype, 'value').set
+    setter.call(textarea, '查看 A P I。')
+    textarea.dispatchEvent(new app.window.Event('input', { bubbles: true }))
+  })
+  await app.act(async () => { voiceButton(app, 'start').click() })
+  await app.settle()
+  assert.match(app.document.querySelector('[data-voice-activity="notice"]')?.textContent ?? '', /请允许使用麦克风/)
+
+  await app.act(async () => {
+    textarea.focus()
+    textarea.setSelectionRange(3, 8)
+    app.document.dispatchEvent(new app.window.Event('selectionchange'))
+  })
+  await app.settle()
+  assert.ok(!app.document.querySelector('[data-voice-activity]'), 'the notice closes')
+  assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'selection')
+})
