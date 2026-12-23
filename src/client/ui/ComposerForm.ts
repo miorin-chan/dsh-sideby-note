@@ -197,7 +197,7 @@ export function ComposerForm(props: ComposerFormProps) {
       : h('span', { 'aria-hidden': true }, '+'))),
     review && h('div', { style: { display: voice?.expanded ? 'none' : 'contents' } },
       h(GlossaryReview, { key: review.scopeKey, ...review, text: draft })),
-    voice?.available && h(VoiceControls, { voice }),
+    voice && h(VoiceControls, { voice }),
     withTooltip(addLabel, h(
       'button',
       {

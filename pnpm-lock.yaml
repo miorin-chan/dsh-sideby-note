@@ -109,8 +109,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(e94edc8842a867e56615f2ff8ca7bd53)
       '@miorin/dsh-voice-dictation':
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: link:../../packages/dsh-voice-dictation
+        version: link:../../packages/dsh-voice-dictation
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -1092,10 +1092,6 @@ packages:
     engines: {node: '>=22.18.0'}
     peerDependencies:
       react: '>=19 <20'
-
-  '@miorin/dsh-voice-dictation@0.2.1':
-    resolution: {integrity: sha512-0jgreiJ3Mnr3lDP7mqxx2FLsA7Mu1B2BdMAc11AaQD+CkKLWqGlORka3xcKARkUjpgQVkjpGL5RAdwYD6IulJA==}
-    engines: {node: ^22.18.0 || >=24.11.0}
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -2531,8 +2527,6 @@ snapshots:
       - '@deepseek-ai/dsh-storage-domain'
       - '@deepseek-ai/dsh-typert-protocol'
       - '@deepseek-ai/dsh-workspace'
-
-  '@miorin/dsh-voice-dictation@0.2.1': {}
 
   '@sec-ant/readable-stream@0.4.1': {}
 
