@@ -5,10 +5,15 @@ const require = createRequire(import.meta.url)
 
 // Exercise the shipped registry, popup selection and file actions. Supply only
 // the surrounding shell, store primitives and a non-writing Desktop adapter.
-export function imageMenu(window, React, jsx, desktop) {
+export function imageMenu(window, React, jsx, desktop, options = {}) {
   const saves = []
+  const reveals = []
+  const notices = []
   if (desktop) window.dshDesktop = { fileActions: {
-    save: async request => { saves.push(request); return { status: 'cancelled' } },
+    save: async request => {
+      saves.push(request)
+      return options.onSave ? options.onSave(request) : { status: 'cancelled' }
+    },
   } }
   const modules = {
     react: React, 'react/jsx-runtime': jsx,
@@ -39,7 +44,15 @@ export function imageMenu(window, React, jsx, desktop) {
     inject(_, mount) { mount(ctx) },
     locale: {
       register(name, values) { dictionaries.set(name, values.zh) },
-      bind: name => key => dictionaries.get(name)[key],
+      bind: name => key => dictionaries.get(name)?.[key],
+    },
+    remote: {
+      desktopFiles: {
+        open: async (request, signal) => {
+          reveals.push({ request, signal })
+          return options.onReveal ? options.onReveal(request) : { ok: true }
+        },
+      },
     },
     shortcuts: { catalog: [] },
     slots: {
@@ -54,8 +67,13 @@ export function imageMenu(window, React, jsx, desktop) {
     }) }
     window.eval(readFileSync(require.resolve(id), 'utf8'))
   }
+  const originalNotify = ctx.contextMenus.notify
+  ctx.contextMenus.notify = (text, ok, action) => {
+    notices.push({ text, ok, action })
+    return originalNotify(text, ok, action)
+  }
   return {
-    ctx, saves, state: overlay.store.create().getSnapshot, select: overlay.inject().select,
+    ctx, saves, reveals, notices, state: overlay.store.create().getSnapshot, select: overlay.inject().select,
     dispose: () => disposers.reverse().forEach(dispose => dispose()),
   }
 }

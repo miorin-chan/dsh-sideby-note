@@ -4,6 +4,7 @@ import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
 import type { MessageImageLoader } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { attachedItems, type ComposerAttachmentItem } from '../storage/draftUploads'
 import {
+  DraggableImage,
   FileTypeIcon,
   IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
@@ -13,7 +14,8 @@ import {
   fileSizeText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { previewKind, readAttachment, type NoteAttachment } from '../domain/attachments'
-import { useImageMenu } from './imageMenu'
+import { useAttachmentDrag, useFileDragActions } from './attachmentDrag'
+import { useFileMenu, useImageMenu } from './attachmentMenu'
 import { Glyph, icon, withTooltip } from './primitives'
 
 export const attachmentCSS = `
@@ -47,7 +49,7 @@ export const attachmentCSS = `
   .dsh-an-railScroll:hover,.dsh-an-fileCardRetry:hover{background:var(--an-hover)}
   .dsh-an-attachment:hover .dsh-an-fileCardRemove,.dsh-an-imageItem:hover .dsh-an-imageRemove{opacity:1}
 }
-.dsh-an-railScroll:focus-visible,.dsh-an-fileCardRetry:focus-visible,.dsh-an-fileCardRemove:focus-visible,.dsh-an-imageThumb:focus-visible,.dsh-an-imageRemove:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.dsh-an-railScroll:focus-visible,.dsh-an-fileCard:focus-visible,.dsh-an-fileCardRetry:focus-visible,.dsh-an-fileCardRemove:focus-visible,.dsh-an-imageThumb:focus-visible,.dsh-an-imageRemove:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
 `
 
 type PendingAttachment = Extract<ComposerAttachmentItem, { kind: 'upload' }>
@@ -129,6 +131,7 @@ function FileCard({
   bytes,
   state,
   progress,
+  tabIndex,
   labels,
   onRemove,
   onRetry,
@@ -137,6 +140,7 @@ function FileCard({
   bytes: number
   state: 'ready' | 'uploading' | 'error'
   progress?: number
+  tabIndex?: number
   labels: { label: string; remove: string; uploading: string; failed: string; retry: string }
   onRemove: () => void
   onRetry: () => void
@@ -150,7 +154,7 @@ function FileCard({
       : [ext ? ext.toUpperCase() : '', sizeLabel].filter(Boolean).join(' · ')
 
   return (
-    <div className="dsh-an-fileCard" data-state={state} aria-label={labels.label}>
+    <div className="dsh-an-fileCard" data-state={state} tabIndex={tabIndex} aria-label={labels.label}>
       <span className="dsh-an-fileCardIcon" aria-hidden="true">
         <FileTypeIcon path={name} />
       </span>
@@ -220,6 +224,54 @@ function AttachmentPreview({ attachment, id, say }: Pick<AttachmentListProps, 's
   )
 }
 
+function AttachmentFileCard({
+  attachment,
+  say,
+  open,
+  previewId,
+  previewUnavailable = false,
+  disabled,
+  onTogglePreview,
+  onRemove,
+}: {
+  attachment: NoteAttachment
+  say: AttachmentListProps['say']
+  open: boolean
+  previewId: string
+  previewUnavailable?: boolean
+  disabled?: boolean
+  onTogglePreview: () => void
+  onRemove?: () => void
+}) {
+  const { name, size, type } = attachment
+  const previewLabel = say('attachment.preview', { name })
+  const canPreview = !previewUnavailable && previewKind(type) !== null
+  const dragProps = useAttachmentDrag(attachment, !disabled)
+  const fileMenu = useFileMenu(attachment, !disabled, canPreview)
+  return (
+    <div
+      className="dsh-an-attachment"
+      data-previewable={canPreview ? '' : undefined}
+      data-remove-disabled={!onRemove || disabled ? '' : undefined}
+      {...dragProps}
+      {...fileMenu.containerProps}
+    >
+      <FileCard name={name} bytes={size} state="ready" tabIndex={fileMenu.cardTabIndex} labels={{
+        label: name, remove: say('attachment.remove', { name }), uploading: '', failed: '', retry: '',
+      }} onRemove={() => {
+        if (!onRemove || disabled) return
+        onRemove()
+      }} onRetry={() => {}} />
+      {canPreview && withTooltip(previewLabel, <button type="button" className="dsh-an-attachmentBody"
+        draggable={dragProps.draggable ? true : undefined}
+        aria-label={previewLabel} aria-expanded={open} aria-controls={open ? previewId : undefined}
+        onClick={onTogglePreview}>
+        <span aria-hidden="true"><Glyph name="IconChevronRightOutlineRegular" size={12} /></span>
+      </button>)}
+    </div>
+  )
+}
+
 function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemove, fallback }: Pick<AttachmentListProps, 'say' | 'renderFactorySlot' | 'disabled'> & {
   attachment: NoteAttachment
   onRemove?: () => void
@@ -232,7 +284,8 @@ function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemov
   const [decoded, setDecoded] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const { url, failed, fail } = useAttachmentPreview(attachment, visible)
-  const menu = useImageMenu(url, name)
+  const fileDragActions = useFileDragActions()
+  const menu = useImageMenu(url, name, attachment.type || undefined)
   React.useEffect(() => {
     if (visible || !itemRef.current) return
     const observer = new IntersectionObserver(entries => {
@@ -252,12 +305,16 @@ function AttachmentImage({ attachment, say, renderFactorySlot, disabled, onRemov
     </div>
   )
 
+  const thumbnailImage = url
+    ? (DraggableImage && fileDragActions
+      ? <DraggableImage fileDrag={fileDragActions} src={url} alt="" name={name} onLoad={() => setDecoded(true)} />
+      : <img src={url} alt="" onLoad={() => setDecoded(true)} />)
+    : <Glyph name="IconImageOutlineRegular" size={16} />
   const thumbnail = <button ref={triggerRef} type="button"
     className={decoded ? 'dsh-an-imageThumb' : 'dsh-an-imageThumb dsh-an-imageLoading'}
     title={decoded ? previewLabel : name} aria-label={previewLabel} aria-haspopup="dialog"
     disabled={!decoded || !ImageLightbox} onClick={() => setOpen(true)}>
-    {url ? <img src={url} alt="" onLoad={() => setDecoded(true)} />
-      : <Glyph name="IconImageOutlineRegular" size={16} />}
+    {thumbnailImage}
   </button>
   const gallery = url && renderFactorySlot?.('conversation.images.content', {
     images: [{ preview: { url, name } }], loadImage: loadMessageImage, align: 'start', compact: true,
@@ -295,26 +352,21 @@ export function AttachmentList({ attachments, attachmentItems, say, renderFactor
   if (!entries.length) return null
   const preview = selected && <AttachmentPreview key={selected.id} attachment={selected.attachment} id={previewId} say={say} />
   const renderCard = ({ attachment, id, index }: ReadyAttachment, previewUnavailable = false) => {
-    const { name, size, type } = attachment
     const open = id === openKey
-    const previewLabel = say('attachment.preview', { name })
-    const canPreview = !previewUnavailable && previewKind(type) !== null
     return (
-      <div className="dsh-an-attachment" data-previewable={canPreview ? '' : undefined}
-        data-remove-disabled={!onRemove || disabled ? '' : undefined}>
-        <FileCard name={name} bytes={size} state="ready" labels={{
-          label: name, remove: say('attachment.remove', { name }), uploading: '', failed: '', retry: '',
-        }} onRemove={() => {
-          if (!onRemove || disabled) return
+      <AttachmentFileCard
+        attachment={attachment}
+        say={say}
+        open={open}
+        previewId={previewId}
+        previewUnavailable={previewUnavailable}
+        disabled={disabled}
+        onTogglePreview={() => setOpenKey(open ? undefined : id)}
+        onRemove={onRemove ? () => {
           if (open) setOpenKey(undefined)
           onRemove(index)
-        }} onRetry={() => {}} />
-        {canPreview && withTooltip(previewLabel, <button type="button" className="dsh-an-attachmentBody"
-          aria-label={previewLabel} aria-expanded={open} aria-controls={open ? previewId : undefined}
-          onClick={() => setOpenKey(open ? undefined : id)}>
-          <span aria-hidden="true"><Glyph name="IconChevronRightOutlineRegular" size={12} /></span>
-        </button>)}
-      </div>
+        } : undefined}
+      />
     )
   }
   const renderUpload = ({ id, name, size, status, loaded, total, error, retryable }: PendingAttachment) => {

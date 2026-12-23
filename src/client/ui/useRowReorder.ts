@@ -143,7 +143,7 @@ export function useRowReorder({ ids, groupFor, scrollRef, onMove }) {
       const origin = event.target
       const target = event.currentTarget
       if (!(origin instanceof window.Element) || !target.contains(origin)) return
-      if (origin.closest('button, a, audio, video, img')) return
+      if (origin.closest('button, a, audio, video, img, [draggable="true"]')) return
       if (event.pointerType === 'touch' && !origin.closest('.dsh-an-rowBody')) return
       const list = listRef.current
       const all = rows()

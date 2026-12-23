@@ -20,11 +20,19 @@ This file records user-visible changes by release.
   so shorten such notes before downgrading.
 - Long notes start folded to six lines in the list.
   Click the wide arrow below the text to read the rest, and again to fold them.
+- All saved attachments in drafts and notes — including non-image files, audio/video cards,
+  and image fallback cards — now support DSH's native context menu (Save As on desktop with native location reveal,
+  or Download on web) and native file drag-out with original filenames preserved,
+  without accidentally toggling inline previews or hijacking manual note reordering.
 - 便笺不再限制长度。
   超过约 280 个汉字或 560 个西文字母时，录入框和 `/note` 会先提示偏长，不改动再按一次 `Enter` 就完整保存。
   `/note-summary` 前的要求也一样，超过约 500 个汉字或 1000 个西文字母时才提示。
   清单里有超过 280 字符的便笺时，0.1.7 及更早版本无法打开便笺存储，换回旧版本前请先缩短这些便笺。
 - 长便笺在清单里默认折叠到 6 行，点正文下方的宽箭头查看全文，再点一次重新折叠。
+- 草稿和便笺中的所有已保存附件（含非图片文件、
+  音视频卡片及图片预览失败后的回退卡片）现已接入 DSH 原生右键/键盘菜单（桌面端「另存为…」
+  并复用保存后显示位置提示，网页端「下载」）与原生文件拖出，保留原文件名与扩展名，拖出时不误触内联预览，
+  也不被手动排序的便笺行拖拽劫持。
 
 ## 0.1.7 — 2026-12-22
 

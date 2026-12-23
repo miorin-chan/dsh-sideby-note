@@ -65,13 +65,21 @@
 
 录入区的设计目标见[原生输入框能力与组件复用](./panel-ui-rules.md#原生输入框能力与组件复用)。
 `ComposerForm` 持有面板内的文件选择、粘贴与拖放。
-`fileDrag.read()` 解析 Web 应用内的原图拖拽，桌面文件拖放直接读浏览器提供的 `File`。
+`fileDrag.read()` 解析 Web 应用内的原图或附件拖拽，桌面文件拖放直接读浏览器提供的 `File`。
 `shell.overlay` 用 portal 将面板渲染到 `body`，
-面板通过 `renderFactorySlot('conversation.images.content', …)` 把授权读取的原图预览 URL 交给宿主。
+面板通过 `renderFactorySlot('conversation.images.content', …)` 把授权读取的原图预览 URL 交给宿主，
+图片回退缩略图在宿主提供 `DraggableImage` 与 `fileDrag.actions` 时同样走原生拖出。
 `AttachmentRail`、`FileCard` 和缩略图回退样式固定版本静态复用。
-媒体预览和填入会话共用便笺的原件接口。
-图片缩略图和大图使用边记部专属的菜单目标，通过 `contextMenus.resolve` 取得宿主图片操作。
-按操作 ID 去掉重复的保存入口，菜单显示、选中执行和反馈仍由宿主负责。
+媒体预览、原生拖出、右键保存和填入会话共用便笺的原件接口。
+所有已保存附件在草稿与便笺中统一通过边记部专属菜单目标接入宿主 `contextMenus`：
+图片缩略图和大图（`dsh-sideby-note.image`）经 `contextMenus.resolve` 复用宿主图片操作并按操作 ID 去掉重复的保存入口；
+非图片文件卡及图片预览失败后的回退卡片（`dsh-sideby-note.file`）在宿主同时提供 `contextMenus` 与 `fileActions` 时，
+按需通过 `readAttachment` 读取原件并调用 `fileActions.save`（有「另存为」时仅提供「另存为」，否则提供「下载」），
+保存后复用宿主 `contextMenus.notify` 与可选 `remote.desktopFiles.open` 显示位置反馈。
+菜单显示、选中执行、反馈和浮窗点外收起白名单均与宿主协同。
+所有已保存的非图片文件卡与回退卡片通过 `ctx.fileDrag.actions` 接入原生文件拖出：
+在指针悬停或主键按下时按需读取原件并准备拖出，离开或卸载时立即中止并释放，保留原始扩展名以免通用 MIME 改写后缀，
+并在手动排序的 `useRowReorder` 中放行 `[draggable="true"]` 避免劫持拖出。
 
 便笺上传用原有字节端点，文件卡独立显示传输进度与失败。
 宿主确认原件后，草稿立即保存对应引用，保持文件选择顺序。

@@ -70,6 +70,7 @@ async function setup(options = {}) {
   const attachments = new Map()
   const composerScopes = new Map()
   const previewUrls = []
+  const createdBlobs = new Map()
   const requests = []
   window.XMLHttpRequest = class {
     upload = {}
@@ -93,7 +94,11 @@ async function setup(options = {}) {
     }
     abort() { this.aborted = true; this.onabort?.() }
   }
-  window.URL.createObjectURL = blob => `blob:https://example.test/preview-${previewUrls.push(blob.type)}`
+  window.URL.createObjectURL = blob => {
+    const url = `blob:https://example.test/preview-${previewUrls.push(blob.type)}`
+    createdBlobs.set(url, blob)
+    return url
+  }
   const revokedPreviews = []
   window.URL.revokeObjectURL = url => revokedPreviews.push(url)
   if (options.hostSeed) {
@@ -152,6 +157,13 @@ async function setup(options = {}) {
     'react-dom/client': ReactDOMClient,
     '@deepseek-ai/dsh-client-ui-primitives': {
       ...menuPrimitives(React),
+      DraggableImage: options.draggableImage === false ? undefined : ({ fileDrag, src, name, ...rest }) => React.createElement('img', {
+        ...rest,
+        src,
+        draggable: true,
+        'data-test-draggable-image': name,
+        'data-test-has-file-drag': fileDrag ? 'true' : 'false',
+      }),
       ImageLightbox: ({ src, alt, labels, onClose }) => ReactDOM.createPortal(
         React.createElement('div', {
           role: 'dialog', 'aria-modal': 'true', 'aria-label': labels.dialog,
@@ -206,7 +218,13 @@ async function setup(options = {}) {
     getLocale: () => ({ id: 'zh' }),
   }
   const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, locale, composerScopes) : undefined
-  const menu = options.imageMenu && imageMenu(window, React, ReactJSXRuntime, options.imageMenu === 'desktop')
+  const menu = options.imageMenu && imageMenu(
+    window,
+    React,
+    ReactJSXRuntime,
+    options.imageMenu === 'desktop',
+    options.imageMenuOptions,
+  )
   const scopeDisposers = []
   const ctx = {
     inject: (deps, mount) => {
@@ -230,7 +248,19 @@ async function setup(options = {}) {
           },
         })
       }
-      if (menu && deps.includes('contextMenus')) mount(menu.ctx)
+      if (menu && deps.includes('contextMenus') && (!deps.includes('fileActions') || menu.ctx.fileActions)) {
+        mount(menu.ctx)
+      }
+      if (options.fileDrag && deps.includes('fileDrag')) {
+        mount({
+          fileDrag: options.fileDrag,
+          effect: fn => {
+            const dispose = fn()
+            if (typeof dispose === 'function') scopeDisposers.push(dispose)
+            return dispose
+          },
+        })
+      }
     },
     get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
     effect: fn => {
@@ -280,6 +310,18 @@ async function setup(options = {}) {
     return { button, reactRoot, settle }
   }
 
+  const openMain = async (props = {}) => {
+    const MainPage = registered.find(entry => entry.meta.name === 'main').component
+    const container = window.document.createElement('div')
+    window.document.body.appendChild(container)
+    const reactRoot = ReactDOMClient.createRoot(container)
+    await act(async () => {
+      reactRoot.render(React.createElement(MainPage, { renderFactorySlot, ...props }))
+    })
+    await settle()
+    return { main: container.querySelector('.dsh-an-mainStage'), reactRoot }
+  }
+
   const addNote = async text => {
     const popover = window.document.querySelector('.dsh-an-popover')
     const field = popover.querySelector('.dsh-an-input')
@@ -293,7 +335,7 @@ async function setup(options = {}) {
     return popover
   }
 
-  return { window, dom, domain, store, calls, requests, composerScopes, previewUrls, revokedPreviews, openPanel, addNote, settle, act, disposeCommands, React, slash, menu }
+  return { window, dom, domain, store, calls, attachments, requests, composerScopes, previewUrls, createdBlobs, revokedPreviews, openPanel, openMain, addNote, settle, act, disposeCommands, React, slash, menu }
 }
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
@@ -1347,7 +1389,345 @@ for (const platform of ['desktop', 'web']) {
       desktop ? ['复制图片', '下载', '另存为…'] : expected)
     original.dispose()
   })
+
+  test(`非图片附件与图片回退卡片支持右键与键盘原生菜单，保存保留原扩展名并维持浮窗打开 (${platform})`, async t => {
+    const desktop = platform === 'desktop'
+    let failReadId: string | undefined
+    const ctx = await setup({
+      nativeGallery: true,
+      imageMenu: platform,
+      imageMenuOptions: desktop ? { onSave: async () => ({ status: 'saved', path: '/Users/test/notes.md' }) } : undefined,
+      rejectAttachmentRead: id => id === failReadId,
+    })
+    const { window, menu, act, settle, createdBlobs, attachments } = ctx
+    if (desktop) window.document.documentElement.dataset.platform = 'darwin'
+    const downloads = []
+    if (!desktop) {
+      const originalClick = window.HTMLAnchorElement.prototype.click
+      window.HTMLAnchorElement.prototype.click = function () {
+        if (this.hasAttribute('download')) {
+          downloads.push({ download: this.download, href: this.href })
+          return
+        }
+        return originalClick.call(this)
+      }
+      t.after(() => { window.HTMLAnchorElement.prototype.click = originalClick })
+    }
+    const { button, reactRoot } = await ctx.openPanel()
+    t.after(async () => { await act(async () => reactRoot.unmount()); menu.dispose(); window.close() })
+    await act(async () => button.click())
+    const panel = window.document.querySelector('.dsh-an-popover')
+    await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [
+      new window.File(['# hello'], 'notes.md', { type: 'text/plain' }),
+      new window.File(['wave'], '语音.wav', { type: 'audio/wav' }),
+      new window.File(['all:'], 'Makefile', { type: 'application/octet-stream' }),
+    ]))
+    const cardOf = name => panel.querySelector(`.dsh-an-fileCard[aria-label="${name}"]`)
+    const rightClick = node => node.dispatchEvent(new window.MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 18, clientY: 26,
+    }))
+    const expected = [desktop ? '另存为…' : '下载']
+    const labels = () => Array.from(menu.state().items, item => item.label)
+    const menus = menu.ctx.contextMenus
+
+    // Non-previewable cards get a keyboard focus stop; previewable audio cards rely on their toggle button.
+    const mdCard = cardOf('notes.md')
+    const wavCard = cardOf('语音.wav')
+    const wavButton = wavCard.closest('.dsh-an-attachment').querySelector('.dsh-an-attachmentBody')
+    assert.equal(mdCard.getAttribute('tabindex'), '0')
+    assert.equal(wavCard.getAttribute('tabindex'), null)
+    assert.equal(rightClick(mdCard.querySelector('.dsh-an-fileCardRemove')), true, 'remove button keeps native menu')
+
+    assert.equal(rightClick(mdCard), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    assert.equal(menu.state().point.x, 18)
+    assert.equal(menu.state().point.y, 26)
+    assert.equal(window.document.activeElement, mdCard)
+
+    const popup = window.document.createElement('div')
+    popup.setAttribute('role', 'menu')
+    window.document.body.append(popup)
+    popup.dispatchEvent(new window.Event('pointerdown', { bubbles: true }))
+    menu.select(menu.state().items[0].id)
+    popup.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }))
+    popup.remove()
+    await settle(20)
+    assert.ok(panel.isConnected, 'saving a non-image attachment keeps the note popover open')
+    if (desktop) {
+      assert.equal(menu.saves.length, 1)
+      assert.equal(menu.saves[0].mode, 'saveAs')
+      assert.equal(menu.saves[0].name, 'notes.md')
+      assert.equal(menu.saves[0].mediaType, undefined)
+      assert.match(menu.saves[0].url, /^blob:/)
+      const savedBlob = createdBlobs.get(menu.saves[0].url)
+      assert.equal(await savedBlob.text(), '# hello')
+      assert.equal(menu.notices.at(-1).text, '已保存')
+      assert.equal(menu.notices.at(-1).ok, true)
+      assert.equal(menu.notices.at(-1).action.label, '在 Finder 显示')
+      await menu.notices.at(-1).action.run()
+      assert.deepEqual(menu.reveals.map(entry => ({ path: entry.request.path, action: entry.request.action })), [
+        { path: '/Users/test/notes.md', action: 'reveal' },
+      ])
+    } else {
+      assert.equal(downloads.length, 1)
+      assert.equal(downloads[0].download, 'notes.md')
+      assert.equal(await createdBlobs.get(downloads[0].href).text(), '# hello')
+      assert.equal(menu.notices.at(-1).text, '已开始下载')
+    }
+
+    // Keyboard shortcuts open the menu on both non-previewable cards and previewable audio buttons.
+    const shiftF10 = () => new window.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })
+    const contextKey = () => new window.KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true })
+    assert.equal(mdCard.dispatchEvent(shiftF10()), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    assert.equal(menu.state().point.x, mdCard.getBoundingClientRect().left)
+    menus.close()
+
+    assert.equal(wavButton.dispatchEvent(contextKey()), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    assert.equal(window.document.activeElement, wavButton)
+    menus.close()
+
+    // Saved notes preserve the same native file menu, including extensionless files and failed reads.
+    await act(async () => panel.querySelector('.dsh-an-addBtn').click())
+    const savedMakefile = panel.querySelector('.dsh-an-row .dsh-an-fileCard[aria-label="Makefile"]')
+    assert.equal(rightClick(savedMakefile), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    menu.select(menu.state().items[0].id)
+    await settle(20)
+    if (desktop) {
+      assert.equal(menu.saves.at(-1).name, 'Makefile')
+      assert.equal(menu.saves.at(-1).mediaType, undefined)
+    } else {
+      assert.equal(downloads.at(-1).download, 'Makefile')
+    }
+
+    // Failed read during save surfaces DSH's native failure notice without closing the panel or losing the note.
+    const [mdId] = [...attachments.keys()]
+    failReadId = mdId
+    const savedMd = panel.querySelector('.dsh-an-row .dsh-an-fileCard[aria-label="notes.md"]')
+    assert.equal(rightClick(savedMd), false)
+    await settle(10)
+    menu.select(menu.state().items[0].id)
+    await settle(20)
+    assert.equal(menu.state().notice?.success, false)
+    assert.match(menu.state().notice?.text ?? '', /无法保存/)
+    assert.ok(panel.isConnected)
+    failReadId = undefined
+
+    // An image whose preview fails falls back to a FileCard that still exposes the native file menu.
+    await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [
+      new window.File(['raw-bytes'], 'broken.png', { type: 'image/png' }),
+    ]))
+    const brokenImg = panel.querySelector('form .dsh-an-imageItem img')
+    await act(async () => { brokenImg.dispatchEvent(new window.Event('error', { bubbles: false })) })
+    const fallbackCard = panel.querySelector('form .dsh-an-imageFallback .dsh-an-fileCard[aria-label="broken.png"]')
+    assert.ok(fallbackCard)
+    assert.equal(rightClick(fallbackCard), false)
+    await settle(10)
+    assert.deepEqual(labels(), expected)
+    menus.close()
+  })
 }
+
+test('全部已保存附件支持原生拖出、取消释放、音频防误触及手动排序放行，上传中附件不启用菜单和拖出', async t => {
+  const prepared = []
+  let startResult = false
+  let failPrepare = false
+  let reportFailures = 0
+  let holdRead: (() => void) | undefined
+  const fileDrag = {
+    read: () => undefined,
+    actions: {
+      async prepare(source, signal) {
+        if (signal.aborted) throw new Error('aborted')
+        if (failPrepare) throw new Error('prepare failed')
+        const record = { source, signal, starts: 0, releases: 0, aborted: false }
+        signal.addEventListener('abort', () => { record.aborted = true }, { once: true })
+        prepared.push(record)
+        return {
+          start: () => { record.starts += 1; return startResult },
+          release: () => { record.releases += 1 },
+        }
+      },
+      reportFailure: () => { reportFailures += 1 },
+    },
+  }
+  let holdNextRead = false
+  const ctx = await setup({
+    nativeGallery: false,
+    imageMenu: 'desktop',
+    fileDrag,
+    holdUploads: true,
+    rejectAttachmentRead: async (_id, signal) => {
+      if (!holdNextRead) return false
+      holdNextRead = false
+      await new Promise((resolve, reject) => {
+        holdRead = resolve
+        signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+      return false
+    },
+  })
+  const { window, menu, act, settle, requests, addNote } = ctx
+  const { button, reactRoot } = await ctx.openPanel()
+  t.after(async () => { await act(async () => reactRoot.unmount()); menu.dispose(); window.close() })
+  await act(async () => button.click())
+  const panel = window.document.querySelector('.dsh-an-popover')
+  const pointer = (type, init = {}) => {
+    const mapped = type === 'pointerenter' ? 'pointerover' : type === 'pointerleave' ? 'pointerout' : type
+    return Object.assign(new window.MouseEvent(mapped, { bubbles: true, cancelable: true, ...init }), {
+      pointerType: init.pointerType ?? 'mouse',
+      pointerId: init.pointerId ?? 1,
+    })
+  }
+  const drag = (type) => {
+    const event = new window.Event(type, { bubbles: true, cancelable: true })
+    event.dataTransfer = { items: { clear() {} }, setData() {}, effectAllowed: '' }
+    return event
+  }
+
+  // While uploading, draft attachments expose neither drag-out nor context menu.
+  await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [
+    new window.File(['# hello'], 'notes.md', { type: 'text/plain' }),
+    new window.File(['wave'], '语音.wav', { type: 'audio/wav' }),
+    new window.File(['all:'], 'Makefile', { type: 'application/octet-stream' }),
+    new window.File(['png'], 'fallback.png', { type: 'image/png' }),
+  ]))
+  const uploadingWrap = panel.querySelector('form .dsh-an-attachment')
+  assert.equal(uploadingWrap.getAttribute('draggable'), null)
+  assert.equal(uploadingWrap.querySelector('.dsh-an-fileCard').getAttribute('tabindex'), null)
+  assert.equal(uploadingWrap.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })), true)
+
+  for (const request of requests) await act(async () => request.finish())
+  await settle(20)
+
+  // Fallback image thumbnail wires DraggableImage with the native fileDrag actions.
+  const fallbackImg = panel.querySelector('form .dsh-an-imageItem img[data-test-draggable-image="fallback.png"]')
+  assert.ok(fallbackImg)
+  assert.equal(fallbackImg.getAttribute('data-test-has-file-drag'), 'true')
+
+  const wrapOf = (root, name) => root.querySelector(`.dsh-an-fileCard[aria-label="${name}"]`).closest('.dsh-an-attachment')
+
+  // Desktop native drag: hover prepares with original suffix/bytes; pointerleave releases; dragstart hands off & releases.
+  const mdDraft = wrapOf(panel.querySelector('form'), 'notes.md')
+  assert.equal(mdDraft.getAttribute('draggable'), 'true')
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerenter')) })
+  await settle(20)
+  assert.equal(prepared.length, 1)
+  assert.equal(prepared[0].source.kind, 'blob')
+  assert.equal(prepared[0].source.name, 'notes.md')
+  assert.equal(prepared[0].source.outputExtension, 'md')
+  assert.equal(await prepared[0].source.blob.text(), '# hello')
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerleave', { buttons: 0 })) })
+  assert.equal(prepared[0].releases, 1)
+
+  // Extensionless application/octet-stream suppresses MIME fallback so Makefile is not renamed to Makefile.bin.
+  const makefileDraft = wrapOf(panel.querySelector('form'), 'Makefile')
+  await act(async () => { makefileDraft.dispatchEvent(pointer('pointerenter')) })
+  await settle(20)
+  assert.equal(prepared.at(-1).source.name, 'Makefile')
+  assert.equal(prepared.at(-1).source.outputExtension, undefined)
+  assert.equal(prepared.at(-1).source.mediaType, '')
+  assert.equal(prepared.at(-1).source.blob.type, '')
+  const nativeStart = drag('dragstart')
+  await act(async () => { makefileDraft.dispatchEvent(nativeStart) })
+  assert.equal(nativeStart.defaultPrevented, true, 'native Desktop drag prevents default browser drag')
+  assert.equal(prepared.at(-1).starts, 1)
+  assert.equal(prepared.at(-1).releases, 1)
+
+  // Dragging starting from the remove button is rejected without launching native drag.
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerenter')) })
+  await settle(20)
+  const beforeRemoveDrag = prepared.at(-1).starts
+  const removeDrag = drag('dragstart')
+  await act(async () => { mdDraft.querySelector('.dsh-an-fileCardRemove').dispatchEvent(removeDrag) })
+  assert.equal(removeDrag.defaultPrevented, true)
+  assert.equal(prepared.at(-1).starts, beforeRemoveDrag)
+
+  // Hover-leave aborts an in-flight host read before fileDrag.prepare is even invoked.
+  const preparedBeforeAbort = prepared.length
+  holdNextRead = true
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerenter')) })
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerleave', { buttons: 0 })) })
+  holdRead?.()
+  await settle(20)
+  assert.equal(prepared.length, preparedBeforeAbort)
+
+  // Failed preparation stays quiet on hover and surfaces reportFailure only on an explicit drag gesture.
+  failPrepare = true
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerenter')) })
+  await settle(20)
+  assert.equal(reportFailures, 0)
+  const failedDrag = drag('dragstart')
+  await act(async () => { mdDraft.dispatchEvent(failedDrag) })
+  assert.equal(failedDrag.defaultPrevented, true)
+  assert.equal(reportFailures, 1)
+  failPrepare = false
+  await act(async () => { mdDraft.dispatchEvent(pointer('pointerleave', { buttons: 0 })) })
+
+  // Web drag (start returns true) keeps drag open until dragend, and suppresses the trailing click on audio cards.
+  startResult = true
+  const wavDraft = wrapOf(panel.querySelector('form'), '语音.wav')
+  const wavToggle = wavDraft.querySelector('.dsh-an-attachmentBody')
+  assert.equal(wavToggle.getAttribute('draggable'), 'true')
+  await act(async () => { wavDraft.dispatchEvent(pointer('pointerenter')) })
+  await settle(20)
+  await act(async () => { wavToggle.dispatchEvent(pointer('pointerdown', { button: 0 })) })
+  const webDrag = drag('dragstart')
+  await act(async () => { wavToggle.dispatchEvent(webDrag) })
+  assert.equal(webDrag.defaultPrevented, false)
+  assert.equal(prepared.at(-1).starts, 1)
+  assert.equal(prepared.at(-1).releases, 0)
+  await act(async () => { wavToggle.dispatchEvent(drag('dragend')) })
+  assert.equal(prepared.at(-1).releases, 1)
+  await act(async () => { wavToggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
+  assert.equal(wavToggle.getAttribute('aria-expanded'), 'false', 'dragging an audio card must not toggle preview open')
+  await act(async () => { wavToggle.dispatchEvent(pointer('pointerdown', { button: 0 })) })
+  await act(async () => { wavToggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
+  assert.equal(wavToggle.getAttribute('aria-expanded'), 'true', 'plain click still opens the inline audio preview')
+
+  // Manual row reorder must not hijack pointerdown/drag on draggable attachment cards, while text drag still reorders.
+  await act(async () => panel.querySelector('.dsh-an-addBtn').click())
+  await addNote('第二条便笺')
+  const sortSelect = panel.querySelector('.dsh-an-sectionSort')
+  await act(async () => {
+    sortSelect.value = 'manual'
+    sortSelect.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  const rows = [...panel.querySelectorAll('.dsh-an-rows > .dsh-an-row')]
+  const attachmentRow = rows.find(row => row.querySelector('.dsh-an-fileCard[aria-label="notes.md"]'))
+  assert.equal(attachmentRow.getAttribute('data-sortable'), 'true')
+  const savedMdCard = attachmentRow.querySelector('.dsh-an-fileCard[aria-label="notes.md"]')
+  const cardDown = pointer('pointerdown', { button: 0, clientY: 10 })
+  await act(async () => { savedMdCard.dispatchEvent(cardDown) })
+  assert.equal(cardDown.defaultPrevented, false, 'useRowReorder must let draggable attachment cards handle drag-out')
+  await act(async () => { attachmentRow.dispatchEvent(pointer('pointermove', { button: 0, clientY: 80 })) })
+  assert.equal(attachmentRow.dataset.dragging, undefined)
+
+  const textRow = rows.find(row => row.querySelector('.dsh-an-text'))
+  const textDown = pointer('pointerdown', { button: 0, clientY: 10 })
+  await act(async () => { textRow.querySelector('.dsh-an-text').dispatchEvent(textDown) })
+  assert.equal(textDown.defaultPrevented, true, 'dragging note text still activates row reorder')
+  await act(async () => { textRow.dispatchEvent(pointer('pointercancel')) })
+
+  // Global main panel wires the exact same drag-out and native file menu providers.
+  const { main, reactRoot: mainRoot } = await ctx.openMain()
+  const mainMdWrap = wrapOf(main, 'notes.md')
+  assert.equal(mainMdWrap.getAttribute('draggable'), 'true')
+  assert.equal(mainMdWrap.querySelector('.dsh-an-fileCard').getAttribute('tabindex'), '0')
+  assert.equal(mainMdWrap.querySelector('.dsh-an-fileCard').dispatchEvent(
+    new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 14, clientY: 22 }),
+  ), false)
+  await settle(10)
+  assert.deepEqual(Array.from(menu.state().items, item => item.label), ['另存为…'])
+  menu.ctx.contextMenus.close()
+  await act(async () => mainRoot.unmount())
+})
 
 test('附件可选择粘贴拖放并随便笺恢复', async t => {
   let nativeImage: File

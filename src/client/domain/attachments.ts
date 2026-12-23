@@ -90,6 +90,57 @@ function attachmentFromResponse(file: File, result: unknown): NoteAttachment {
   return attachment
 }
 
+export function attachmentUrl(id: string): string {
+  const path = `${ATTACHMENT_PATH}?${new URLSearchParams({ id })}`
+  const base = typeof document !== 'undefined' && document.baseURI
+    ? document.baseURI
+    : typeof location !== 'undefined' ? location.href : ''
+  try {
+    if (base) return new URL(path, base).href
+  } catch {
+    /* Fall back when running on an opaque base URL such as about:blank. */
+  }
+  return `http://localhost${path}`
+}
+
+/** Trailing filename suffix safe to pass through DSH's `outputExtension` intact. */
+export function attachmentExtension(name: string): string | undefined {
+  const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/gu, '_').replace(/^[. ]+|[. ]+$/gu, '')
+  const dot = clean.lastIndexOf('.')
+  if (dot <= 0 || dot === clean.length - 1) return undefined
+  const suffix = clean.slice(dot + 1)
+  return /^[a-z\d_-]+$/iu.test(suffix) ? suffix : undefined
+}
+
+/**
+ * MIME type to supply to DSH's `fileActions.save` so `resolveDragFileName` keeps
+ * the original extension instead of rewriting code/markdown/unknown files to
+ * `.bin` or `.txt`.
+ */
+export function saveMediaTypeFor(attachment: Pick<NoteAttachment, 'name' | 'type'>): string {
+  const type = attachment.type.trim().toLowerCase()
+  if (!type || type === 'application/octet-stream') return ''
+  if (type === 'text/plain' && attachmentExtension(attachment.name)) return ''
+  return type
+}
+
+/** Build a `FileDragSource` preserving original bytes, filename suffix, and MIME. */
+export function dragSourceFor(attachment: Pick<NoteAttachment, 'name' | 'type'>, blob: Blob) {
+  const outputExtension = attachmentExtension(attachment.name)
+  const declared = attachment.type.trim().toLowerCase()
+  // Without an explicit suffix, suppress the generic fallback MIME so extensionless
+  // files like `Makefile` are not renamed to `Makefile.bin`.
+  const mediaType = !outputExtension && declared === 'application/octet-stream' ? '' : declared
+  const preparedBlob = blob.type === mediaType ? blob : blob.slice(0, blob.size, mediaType)
+  return {
+    kind: 'blob' as const,
+    blob: preparedBlob,
+    name: attachment.name,
+    mediaType,
+    ...(outputExtension ? { outputExtension } : {}),
+  }
+}
+
 export async function readAttachment(attachment: NoteAttachment, signal: AbortSignal): Promise<Blob> {
   const query = new URLSearchParams({ id: attachment.id })
   const response = await fetch(`${ATTACHMENT_PATH}?${query}`, { signal })
