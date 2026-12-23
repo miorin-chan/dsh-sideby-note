@@ -11,6 +11,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { registerAttachmentRoute } from './host/attachment-route.js'
+import { registerAttachmentClipboardRoute } from './host/clipboard-route.js'
 import { createStore } from './host/store.js'
 import { registerStoreRoutes } from './host/store-route.js'
 import { registerSummary } from './host/summary.js'
@@ -22,7 +23,9 @@ export function apply(ctx: Context): void {
   ctx.inject(['webServer'], hostCtx => {
     hostCtx.effect(() => {
       const dispose = registerAttachmentRoute(hostCtx.webServer, hostCtx)
+      const disposeClipboard = registerAttachmentClipboardRoute(hostCtx.webServer, hostCtx)
       return () => {
+        if (typeof disposeClipboard === 'function') disposeClipboard()
         if (typeof dispose === 'function') dispose()
       }
     }, 'dsh-sideby-note: attachments')

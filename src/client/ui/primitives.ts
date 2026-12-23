@@ -46,6 +46,7 @@ export function Glyph(props: { name: string; size?: number; className?: string }
 }
 
 export const IconInsert = () => h(Glyph, { name: 'IconListPenOutlineRegular', size: 14 })
+export const IconCopy = () => h(Glyph, { name: 'IconCopyOutlineRegular', size: 14 })
 export const IconArchive = () => h(Glyph, { name: 'IconArchiveOutlineRegular', size: 14 })
 export const IconUnarchive = () => h(Glyph, { name: 'IconUnarchiveOutlineRegular', size: 14 })
 /**
@@ -53,6 +54,18 @@ export const IconUnarchive = () => h(Glyph, { name: 'IconUnarchiveOutlineRegular
  * the set has no undo glyph, and flipping keeps the shell's stroke and size.
  */
 export const IconRewind = () => h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14, className: 'dsh-an-glyphFlip' })
+/** Curved-left undo arrow used exclusively to reset progressive copy state on a row. */
+export const IconUndo = () => h('svg', {
+  width: 14,
+  height: 14,
+  viewBox: '0 0 16 16',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.5,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+}, h('path', { d: 'M5.75 2.5 2.5 5.75 5.75 9M2.5 5.75h7.25a3.75 3.75 0 0 1 0 7.5H6' }))
 
 export const IconChevron = () => h(Glyph, { name: 'IconChevronRightOutlineRegular', size: 12 })
 export const IconEmpty = () => h(Glyph, { name: 'IconChecklistOutlineRegular', size: 18 })

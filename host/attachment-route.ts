@@ -11,7 +11,8 @@ import { requestRejection, sendJson } from './http.js'
 import { resolveStoreFile } from './store-route.js'
 
 const ATTACHMENTS_PATH = '/dsh-sideby-note/attachments'
-const SIDECAR = 'dsh-sideby-note-attachments'
+export const ATTACHMENT_SIDECAR = 'dsh-sideby-note-attachments'
+const SIDECAR = ATTACHMENT_SIDECAR
 const OCTET_STREAM = 'application/octet-stream'
 
 class AttachmentError extends Error {

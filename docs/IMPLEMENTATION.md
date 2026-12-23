@@ -8,7 +8,7 @@
 边记部的**界面在浏览器半侧，数据在宿主半侧的本地文件**：浏览器拿不到 `$DSH_HOME`，
 所以宿主用 DSH 官方存储（`ctx.storageDomain` + JSON 后端）维护 `~/.dsh/storages/aside_note.json`，
 浏览器经同源 `fetch` 访问。
-`index.ts` 负责注册便笺存储、附件与会话总结端点，构建后由 `index.js` 加载。
+`index.ts` 负责注册便笺存储、附件、本机多附件剪贴板与会话总结端点，构建后由 `index.js` 加载。
 浏览器的同步读由启动时 hydrate 的内存快照兜住。
 
 - `package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`dsh.client` 声明 `./client` 与需要预注入的宿主模块。
@@ -154,7 +154,10 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、循环状态迁移、草稿落盘映射与提示文案拼装 |
 | 领域 | `domain/budget.ts` | 按文字密度计算长度的 `textWeight` 与两个长度 budget |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
+| 领域 | `domain/clipboard.ts` | 纯文本复制、浏览器单图转 PNG 写入，以及本机多附件剪贴板探测与调用 |
+| 领域 | `domain/takeout.ts` | 逐件复制并归档的纯步骤规划（`planCopyArchiveStep`）与剩余内容投影 |
 | 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，并核对提交到草稿后的结果 |
+| 存储 | `storage/copyProgress.ts` | 页内内存态消费进度（按 `noteContentKey` 索引，支持订阅、推进与一键撤销） |
 | 存储 | `storage/draftUploads.ts` | 按草稿跟踪上传状态和顺序，逐个保存成功的原件引用 |
 | 存储 | `storage/workspace.ts` | 读写各工作区清单，供面板筛选和汇总。宿主写入使用 `list.patch` diff，本地写入先合并并发变更 |
 | 存储 | `storage/merge.ts` | 本地回落模式的按 id 合并：双方新增都保留，同一条目取较新的 `updatedAt`，本页相对上次读取删除的条目不再复活 |

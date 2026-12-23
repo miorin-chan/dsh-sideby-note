@@ -615,7 +615,7 @@ test('transient outcomes go to the frame-wide toast seat', () => {
   assert.match(client, /name: 'shell\.overlay'/)
   assert.match(client, /h\(Toast, \{/)
   for (const kind of [
-    'copied', 'copiedArchived', 'copiedArchiveFailed', 'archivedCopyFailed',
+    'copied', 'copiedText', 'copiedAttachment', 'copiedArchived', 'copiedArchiveFailed', 'archivedCopyFailed',
     'inserted', 'recalled', 'recallBlocked', 'cleared', 'copyFailed', 'insertFailed', 'saveFailed',
   ]) {
     assert.match(client, new RegExp(`toast\\.${kind}`), `missing toast copy for ${kind}`)
@@ -658,7 +658,7 @@ test('icon-only controls use the shared tooltip', () => {
   assert.match(client, /function withTooltip\(/)
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
   const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|archiveLabel|bindingAction\.label)/g)]
-  assert.equal(iconButtons.length, 5, 'insert, main archive retry, the link step, 退回 and the archive toggle are icon actions')
+  assert.equal(iconButtons.length, 6, 'insert, main archive retry, the link step, 退回, copy-progress undo and the archive toggle are icon actions')
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
 })
@@ -673,7 +673,7 @@ test('rewind is the product refresh arc flipped counter-clockwise', () => {
   assert.doesNotMatch(readCss(), /dsh-an-recall/, 'the text-button style is gone')
 })
 
-test('row actions keep the link step, 退回 and the copy-and-archive toggle inline', () => {
+test('row actions keep the link step, 退回, conditional undo and the copy-and-archive toggle inline', () => {
   const client = read('src/client/ui/TodoRow.ts')
   const start = client.indexOf("{ className: 'dsh-an-actions' }")
   assert.ok(start > 0, 'row actions missing')
@@ -682,11 +682,12 @@ test('row actions keep the link step, 退回 and the copy-and-archive toggle inl
   assert.match(actions, /main && !archived && retryArchive && withTooltip\(insertLabel/)
   const binding = actions.indexOf('bindingAction && withTooltip(bindingAction.label')
   const recall = actions.indexOf("withTooltip(say('item.recall')")
+  const undo = actions.indexOf("onUndoCopy && withTooltip(say('item.undoCopy')")
   const archive = actions.indexOf('withTooltip(archiveLabel')
-  assert.ok(binding > 0 && recall > binding && archive > recall, 'the link step, then 退回, then the archive toggle')
-  assert.match(client, /const archiveLabel = say\(archived \? 'item\.unarchive' : hasText \? 'item\.copyArchive' : 'item\.archive'\)/)
+  assert.ok(binding > 0 && recall > binding && undo > recall && archive > undo, 'the link step, then 退回, then conditional undo, then the archive toggle')
+  assert.match(actions, /className: 'dsh-an-iconBtn dsh-an-undoCopy'/)
   assert.match(actions, /className: 'dsh-an-iconBtn dsh-an-archive'/)
-  assert.match(actions, /archived \? h\(IconUnarchive\) : h\(IconArchive\)/)
+  assert.match(actions, /archiveIcon === 'unarchive' \? h\(IconUnarchive\) : archiveIcon === 'copy' \? h\(IconCopy\) : h\(IconArchive\)/)
   assert.doesNotMatch(client, /h\(Menu|MenuItemButton|dsh-an-more|item\.(?:more|copy)\b/, 'the row 更多 menu and separate copy button are gone')
   assert.doesNotMatch(actions, /item\.(?:edit|delete)|dsh-an-iconBtnDanger/, 'inline edit and delete are gone')
 })

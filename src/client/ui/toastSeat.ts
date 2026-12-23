@@ -6,6 +6,8 @@ const h = React.createElement
 
 const TOAST_COPY = {
   copied: { key: 'toast.copied', tone: 'success' },
+  copiedText: { key: 'toast.copiedText', tone: 'success' },
+  copiedAttachment: { key: 'toast.copiedAttachment', tone: 'success' },
   inserted: { key: 'toast.inserted', tone: 'success' },
   insertedWithAttachments: { key: 'toast.insertedWithAttachments', tone: 'success' },
   insertPartial: { key: 'toast.insertPartial' },

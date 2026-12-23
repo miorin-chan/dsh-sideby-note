@@ -23,6 +23,13 @@ import { STORE_READY_LISTENERS, TODO_LISTENERS, notifyTodoChange } from '../stor
 import { retryStorage } from '../storage/boot'
 import { readScopeMode, readSectionOrders, writeScopeMode, writeSectionOrders } from '../storage/prefs'
 import { hasArchiveRetry, setArchiveRetry } from '../storage/archiveRetries'
+import {
+  clearCopyProgress,
+  copyProgressRevision,
+  readCopyProgress,
+  subscribeCopyProgress,
+  writeCopyProgress,
+} from '../storage/copyProgress'
 import { isHostConnectionFailure, storageFailure, storageMode } from '../storage/state'
 import { readWorkspaceRecord } from '../storage/workspace'
 import { useMemoStore, type WorkspaceNote } from './useSessionMemoStore'
@@ -39,10 +46,25 @@ import { useListEdge } from './useListEdge'
 import { usePanelEscape } from './usePanelEscape'
 import { scrollNoteIntoView } from './position'
 import { orderNotes, type SectionOrders } from '../domain/order'
-import { copyText } from '../domain/clipboard'
+import {
+  canCopyBrowserImage,
+  copyAttachmentsToHostClipboard,
+  copyImageAttachment,
+  copyText,
+  hostFileClipboardSupported,
+  probeHostFileClipboard,
+  subscribeHostFileClipboard,
+} from '../domain/clipboard'
+import {
+  advanceCopyProgress,
+  planCopyArchiveStep,
+  remainingNoteView,
+  type ClipboardCapabilities,
+  type CopyArchiveStep,
+} from '../domain/takeout'
 import { appendToConversation, type ComposerInputForSession } from '../domain/forward'
 
-import { TodoRow, type WriteLink } from './TodoRow'
+import { TodoRow, type ArchiveActionView, type WriteLink } from './TodoRow'
 import { PanelHead } from './PanelHead'
 import { PanelFooter } from './PanelFooter'
 import { ComposerForm } from './ComposerForm'
@@ -332,6 +354,19 @@ export function MemoPopover(props: MemoPopoverProps) {
     ? workspaceItems.map(item => ({ ...item, id: item.noteId }))
     : allItems, [allItems, workspaceFilter, workspaceItems])
   const storeMode = React.useSyncExternalStore(subscribeStorageStatus, storageMode, storageMode)
+  React.useSyncExternalStore(subscribeCopyProgress, copyProgressRevision, copyProgressRevision)
+  const hostFilesSupported = React.useSyncExternalStore(
+    subscribeHostFileClipboard,
+    hostFileClipboardSupported,
+    hostFileClipboardSupported,
+  )
+  React.useEffect(() => {
+    if (storeMode === 'host') void probeHostFileClipboard()
+  }, [storeMode])
+  const clipboardCapabilities: ClipboardCapabilities = {
+    hostFiles: storeMode === 'host' && hostFilesSupported,
+    browserImage: storeMode === 'host' && canCopyBrowserImage(),
+  }
   const countsAvailable = storeMode === 'host' || storeMode === 'local'
   const globalOpenCount = countsAvailable ? allItems.filter(item => !item.done).length : null
   const workspaceOpenCount = countsAvailable && workspace ? workspaceItems.filter(item => !item.done).length : null
@@ -343,6 +378,7 @@ export function MemoPopover(props: MemoPopoverProps) {
   const { sectionsRef, showOpen, showDone, toggleOpen, toggleDone, applySections } = useSections()
   /** Rows with a binding or archive write in flight; their other actions wait for it. */
   const pendingWrites = React.useRef(new Set<string>())
+  const [archiving, setArchiving] = React.useState<ReadonlySet<string>>(() => new Set())
   const inserting = React.useRef(new Map<string, { operation: AbortController; target?: WriteLink }>())
   const [inserts, setInserts] = React.useState(() => new Map(inserting.current))
   React.useLayoutEffect(() => {
@@ -537,6 +573,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       const ok = await setDone(item, true).catch(() => false)
       if (ok) {
         setArchiveRetry(contentKey, false)
+        clearCopyProgress(contentKey)
         if (restoreFocus) requestAnimationFrame(() => {
           if (document.activeElement !== document.body && document.activeElement !== trigger) return
           panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')?.focus({ preventScroll: true })
@@ -560,16 +597,47 @@ export function MemoPopover(props: MemoPopoverProps) {
    */
   const recallItem = (item: WorkspaceNote) => {
     const key = noteKey(item)
-    if (!inserting.current.has(key) && !pendingWrites.current.has(key)) void composerRef.current?.recall(item, takeBack)
+    if (!inserting.current.has(key) && !pendingWrites.current.has(key)) {
+      void composerRef.current?.recall(item, async target => {
+        const ok = await takeBack(target)
+        if (ok) clearCopyProgress(noteContentKey(target))
+        return ok
+      })
+    }
+  }
+
+  const undoCopyProgress = (item: WorkspaceNote, trigger: HTMLButtonElement) => {
+    const key = noteKey(item)
+    if (inserting.current.has(key) || pendingWrites.current.has(key)) return
+    const hadFocus = document.activeElement === trigger
+    const rowEl = trigger.closest('.dsh-an-row')
+    clearCopyProgress(noteContentKey(item))
+    if (hadFocus) requestAnimationFrame(() => {
+      if (document.activeElement !== document.body && document.activeElement !== trigger) return
+      rowEl?.querySelector<HTMLElement>('.dsh-an-archive')?.focus({ preventScroll: true })
+    })
+  }
+
+  const archiveActionFor = (step: CopyArchiveStep, pending: boolean): ArchiveActionView => {
+    if (step.kind === 'copy-text-and-archive') return { label: say('item.copyArchive'), icon: 'archive', pending }
+    if (step.kind === 'peel-text') return { label: say('item.copyText'), icon: 'copy', pending }
+    if (step.kind === 'copy-files-and-archive') {
+      const labelKey = step.attachments.length === 1 ? 'item.copyAttachmentArchive' : 'item.copyAttachmentsArchive'
+      return { label: say(labelKey), icon: 'archive', pending }
+    }
+    if (step.kind === 'copy-image-and-archive') return { label: say('item.copyAttachmentArchive'), icon: 'archive', pending }
+    if (step.kind === 'peel-image') return { label: say('item.copyAttachment'), icon: 'copy', pending }
+    return { label: say('item.archive'), icon: 'archive', pending }
   }
 
   /**
-   * Archive an open note (copying its text when present) or reopen an archived one.
-   * The row then leaves its section, so a keyboard user lands on the archive toggle
-   * of the row that took its place, or on the section head once it emptied.
+   * Take out remaining parts progressively or reopen an archived note.
+   * When the final step moves a row out of its section, keyboard focus lands
+   * on the archive toggle of the row that took its place, or on the section head.
    */
   const toggleArchive = async (item: WorkspaceNote, trigger: HTMLButtonElement) => {
     const key = noteKey(item)
+    const contentKey = noteContentKey(item)
     if (inserting.current.has(key) || pendingWrites.current.has(key)) return
     const mode = storageMode()
     if (mode === 'probing' || mode === 'error') {
@@ -577,29 +645,94 @@ export function MemoPopover(props: MemoPopoverProps) {
       return
     }
     const done = item.done !== true
-    const copyFirst = done && Boolean(item.text)
     const hadFocus = document.activeElement === trigger
     const rows = trigger.closest('.dsh-an-rows')
     const index = rows ? [...rows.children].findIndex(node => node.contains(trigger)) : -1
-    pendingWrites.current.add(key)
-    try {
-      const copied = copyFirst ? await copyText(item.text) : false
-      const ok = await setDone(item, done).catch(() => false)
-      if (!ok) {
-        report(copied ? 'copiedArchiveFailed' : 'saveFailed')
-        return
-      }
-      if (done) setArchiveRetry(noteContentKey(item), false)
-      report(!done ? 'unarchived' : !copyFirst ? 'archived' : copied ? 'copiedArchived' : 'archivedCopyFailed')
-      if (hadFocus) requestAnimationFrame(() => {
+    const moveFocusAfterLeave = () => {
+      if (!hadFocus) return
+      requestAnimationFrame(() => {
         if (document.activeElement !== document.body && document.activeElement !== trigger) return
         const remaining = rows?.isConnected ? [...rows.children] : []
         const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-archive')
         const fallback = panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')
         ;(next ?? fallback)?.focus({ preventScroll: true })
       })
+    }
+    pendingWrites.current.add(key)
+    setArchiving(current => new Set(current).add(key))
+    try {
+      if (!done) {
+        const ok = await setDone(item, false).catch(() => false)
+        if (!ok) {
+          report('saveFailed')
+          return
+        }
+        clearCopyProgress(contentKey)
+        report('unarchived')
+        moveFocusAfterLeave()
+        return
+      }
+      const progress = readCopyProgress(contentKey)
+      const step = planCopyArchiveStep(item, progress, clipboardCapabilities)
+      if (step.kind === 'peel-text') {
+        const copied = await copyText(step.text)
+        if (!copied) {
+          report('copyFailed')
+          return
+        }
+        writeCopyProgress(contentKey, advanceCopyProgress(progress, step))
+        report('copiedText')
+        return
+      }
+      if (step.kind === 'peel-image') {
+        const copied = await copyImageAttachment(step.entry.attachment)
+        if (!copied) {
+          report('copyFailed')
+          return
+        }
+        writeCopyProgress(contentKey, advanceCopyProgress(progress, step))
+        report('copiedAttachment')
+        return
+      }
+      let copied = false
+      let copyAttempted = false
+      if (step.kind === 'copy-text-and-archive') {
+        copyAttempted = true
+        copied = await copyText(step.text)
+      } else if (step.kind === 'copy-files-and-archive') {
+        const outcome = await copyAttachmentsToHostClipboard(step.attachments)
+        if (outcome !== 'ok') {
+          report('copyFailed')
+          return
+        }
+        copyAttempted = true
+        copied = true
+      } else if (step.kind === 'copy-image-and-archive') {
+        const imageCopied = await copyImageAttachment(step.entry.attachment)
+        if (!imageCopied) {
+          report('copyFailed')
+          return
+        }
+        copyAttempted = true
+        copied = true
+      }
+      const ok = await setDone(item, true).catch(() => false)
+      if (!ok) {
+        report(copied ? 'copiedArchiveFailed' : 'saveFailed')
+        return
+      }
+      setArchiveRetry(contentKey, false)
+      clearCopyProgress(contentKey)
+      report(!copyAttempted ? 'archived' : copied ? 'copiedArchived' : 'archivedCopyFailed')
+      moveFocusAfterLeave()
     } finally {
       pendingWrites.current.delete(key)
+      setArchiving(current => {
+        if (!current.has(key)) return current
+        const next = new Set(current)
+        next.delete(key)
+        return next
+      })
     }
   }
 
@@ -672,14 +805,23 @@ export function MemoPopover(props: MemoPopoverProps) {
     const showWorkspace = isMainSurface || effectiveMode === 'global'
     const canOpenWorkspace = showWorkspace && owner !== UNASSIGNED_WORKSPACE
       && workspaceById(owner) !== undefined && props.onOpenWorkspace
+    const key = noteKey(item)
+    const contentKey = noteContentKey(item)
+    const archived = item.done === true
+    const progress = archived ? undefined : readCopyProgress(contentKey)
+    const view = archived ? undefined : remainingNoteView(item, progress)
+    const archivePending = archiving.has(key)
+    const archiveAction: ArchiveActionView = archived
+      ? { label: say('item.unarchive'), icon: 'unarchive', pending: archivePending }
+      : archiveActionFor(planCopyArchiveStep(item, progress, clipboardCapabilities), archivePending)
     return h(TodoRow, {
       key: item.id,
       item,
-      archived: item.done === true,
-      insertPending: inserts.has(noteKey(item)),
-      pendingLink: inserts.get(noteKey(item))?.target,
+      archived,
+      insertPending: inserts.has(key),
+      pendingLink: inserts.get(key)?.target,
       main: isMainSurface,
-      retryArchive: hasArchiveRetry(noteContentKey(item)),
+      retryArchive: hasArchiveRetry(contentKey),
       sessionLink,
       bindingAction,
       workspaceName: showWorkspace ? nameOfWorkspace(owner) : undefined,
@@ -699,7 +841,11 @@ export function MemoPopover(props: MemoPopoverProps) {
       localeId,
       onInsert: insertItem,
       onRecall: recallItem,
+      onUndoCopy: view?.hasProgress ? undoCopyProgress : undefined,
       onToggleArchive: toggleArchive,
+      visibleText: view?.text,
+      visibleAttachments: view ? view.attachments.map(entry => entry.attachment) : undefined,
+      archiveAction,
       dragProps: manualOrder && !item.done ? reorder.dragProps(item.id) : undefined,
       onReorderKey: manualOrder && !item.done ? reorder.reorderKey(item.id) : undefined,
     })

@@ -24,6 +24,11 @@ This file records user-visible changes by release.
   and image fallback cards — now support DSH's native context menu (Save As on desktop with native location reveal,
   or Download on web) and native file drag-out with original filenames preserved,
   without accidentally toggling inline previews or hijacking manual note reordering.
+- Copy and archive now handles notes with attachments progressively without mutating the underlying note:
+  on a mixed note, the first click copies the text and hides it from the row while leaving its attachments visible;
+  the next click copies all remaining attachments onto the local OS file clipboard at once (on local Desktop/host)
+  or copies browser-supported images one by one (on remote Web), archiving the intact original note on the final step.
+  While copy progress is active, an inline **Undo** button restores the full note view in one click.
 - 便笺不再限制长度。
   超过约 280 个汉字或 560 个西文字母时，录入框和 `/note` 会先提示偏长，不改动再按一次 `Enter` 就完整保存。
   `/note-summary` 前的要求也一样，超过约 500 个汉字或 1000 个西文字母时才提示。
@@ -33,6 +38,9 @@ This file records user-visible changes by release.
   音视频卡片及图片预览失败后的回退卡片）现已接入 DSH 原生右键/键盘菜单（桌面端「另存为…」
   并复用保存后显示位置提示，网页端「下载」）与原生文件拖出，保留原文件名与扩展名，拖出时不误触内联预览，
   也不被手动排序的便笺行拖拽劫持。
+- 「复制并归档」现已支持带附件便笺的逐件复制与一键撤销：含正文与附件的待续便笺第一次点击先复制正文并在视图中隐藏正文、
+  保留剩余附件（不改写底层便笺），随后按平台能力一次将全部剩余附件写入本机系统文件剪贴板并归档（本机桌面/宿主），
+  或在纯浏览器端逐张复制图片直至最后一步完整归档原便笺；消费进度期间行尾显示「撤销」按钮，一键恢复整条便笺显示。
 
 ## 0.1.7 — 2026-12-22
 

@@ -223,6 +223,9 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 /* A clicked button retains focus, but only visible keyboard focus should keep actions revealed. */
 .dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions{opacity:1;pointer-events:auto}
 .dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta{opacity:0}
+/* Rows with active progressive copy state keep their undo and next copy/archive controls visible. */
+.dsh-an-row[data-consuming="true"] .dsh-an-actions{opacity:1;pointer-events:auto}
+.dsh-an-row[data-consuming="true"] .dsh-an-meta{opacity:0}
 .dsh-an-iconBtn:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
 .dsh-an-foldToggle:hover{color:var(--dsw-alias-label-primary)}
 .dsh-an-workspaceJump:not([aria-current]):hover .dsh-an-workspaceName,.dsh-an-sessionJump:hover .dsh-an-contextName{text-decoration:underline;text-underline-offset:2px}

@@ -1,19 +1,20 @@
 /**
  * Insert into the visible conversation from the popover, or choose a target in the main panel.
  *
- * The link step, 退回 and the archive toggle stay one click away: archiving an
- * open note with text copies it to the clipboard in the same step.
+ * The link step, 退回, conditional copy-progress undo and the archive toggle stay one click away:
+ * open notes take out text and attachments progressively before archiving the intact record.
  */
 import React from 'react'
 import type { PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
 import { ARCHIVE_FOLLOW, ARCHIVE_READ } from '@miorin/dsh-session-list/archive'
+import type { NoteAttachment } from '../domain/attachments'
 import type { BindingLevel } from '../domain/binding'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
 import { NoteText } from './NoteText'
 import {
-  BindingGlyph, Glyph, IconArchive, IconInsert, IconRewind, IconUnarchive,
+  BindingGlyph, Glyph, IconArchive, IconCopy, IconInsert, IconRewind, IconUnarchive, IconUndo,
   Tooltip, withTooltip,
 } from './primitives'
 import type { WorkspaceNote } from './useSessionMemoStore'
@@ -21,6 +22,12 @@ import type { WorkspaceNote } from './useSessionMemoStore'
 const h = React.createElement
 
 export type WriteLink = 'workspace' | 'session'
+
+export interface ArchiveActionView {
+  readonly label: string
+  readonly icon: 'copy' | 'archive' | 'unarchive'
+  readonly pending?: boolean
+}
 
 interface ArchiveTarget {
   id: SessionIdOf
@@ -65,7 +72,11 @@ interface TodoRowProps {
   localeId: string
   onInsert: (item: WorkspaceNote, trigger: HTMLButtonElement, target?: WriteLink) => void | Promise<void>
   onRecall: (item: WorkspaceNote) => void | Promise<void>
+  onUndoCopy?: (item: WorkspaceNote, trigger: HTMLButtonElement) => void
   onToggleArchive: (item: WorkspaceNote, trigger: HTMLButtonElement) => void | Promise<void>
+  visibleText?: string
+  visibleAttachments?: readonly NoteAttachment[]
+  archiveAction?: ArchiveActionView
   dragProps?: React.DOMAttributes<HTMLLIElement>
   onReorderKey?: React.KeyboardEventHandler<HTMLButtonElement>
 }
@@ -74,13 +85,16 @@ export function TodoRow(props: TodoRowProps) {
   const {
     item, archived, insertPending, main, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
     sessionLink, bindingAction, rowRef, highlighted,
-    say, renderFactorySlot, localeId, onInsert, onRecall, onToggleArchive, dragProps, onReorderKey,
+    say, renderFactorySlot, localeId, onInsert, onRecall, onUndoCopy, onToggleArchive, dragProps, onReorderKey,
   } = props
-  const attachments = item.attachments ?? []
-  const hasText = Boolean(item.text)
+  const attachments = props.visibleAttachments ?? item.attachments ?? []
+  const text = props.visibleText ?? item.text
+  const hasText = Boolean(text)
+  const archivePending = Boolean(props.archiveAction?.pending)
+  const actionBusy = insertPending || archivePending
   const insertLabel = say(retryArchive ? 'item.retryArchive' : 'item.insert')
   const linkedElsewhere = Boolean(!retryArchive && sessionLink && !sessionLink.current)
-  const insertDisabled = insertPending || linkedElsewhere
+  const insertDisabled = actionBusy || linkedElsewhere
   const insertHint = linkedElsewhere ? sessionLink?.unavailable ?? say('toast.sessionMismatch') : undefined
   const insertDescription = [insertHint, onReorderKey && say('item.reorder')].filter(Boolean).join(' ') || undefined
   const writeLinks = main && !archived && !retryArchive
@@ -91,10 +105,10 @@ export function TodoRow(props: TodoRowProps) {
   }
   const targetProps = (target: WriteLink, open?: React.MouseEventHandler<HTMLButtonElement>) => writeLinks ? {
     ...reorder,
-    'aria-disabled': insertPending || undefined,
+    'aria-disabled': actionBusy || undefined,
     'aria-busy': props.pendingLink === target || undefined,
     onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (!insertPending) void onInsert(item, event.currentTarget, target)
+      if (!actionBusy) void onInsert(item, event.currentTarget, target)
     },
   } : { onClick: open }
   const writeGlyph = (target: WriteLink) => h('span', {
@@ -114,7 +128,9 @@ export function TodoRow(props: TodoRowProps) {
     className: 'dsh-an-workspaceName',
     title: workspaceLabel ? undefined : [workspaceName, props.removedWorkspaceId].filter(Boolean).join(' · '),
   }, workspaceName, props.removedWorkspaceId && ` · ${props.removedWorkspaceId.slice(-6)}`)
-  const archiveLabel = say(archived ? 'item.unarchive' : hasText ? 'item.copyArchive' : 'item.archive')
+  const archiveLabel = props.archiveAction?.label
+    ?? say(archived ? 'item.unarchive' : hasText ? 'item.copyArchive' : 'item.archive')
+  const archiveIcon = props.archiveAction?.icon ?? (archived ? 'unarchive' : 'archive')
 
   return h(
     'li',
@@ -123,6 +139,7 @@ export function TodoRow(props: TodoRowProps) {
       className: archived ? 'dsh-an-row dsh-an-rowArchived' : 'dsh-an-row',
       'data-row-id': item.id,
       'data-jump-highlight': highlighted ? '' : undefined,
+      'data-consuming': onUndoCopy ? 'true' : undefined,
       tabIndex: rowRef ? -1 : undefined,
       'data-sortable': dragProps ? 'true' : undefined,
       ...dragProps,
@@ -146,7 +163,7 @@ export function TodoRow(props: TodoRowProps) {
       retryArchive ? h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14 }) : h(IconInsert),
     ))),
     h('div', { className: 'dsh-an-rowBody' },
-      hasText ? h(NoteText, { text: item.text, say }) : null,
+      hasText ? h(NoteText, { text, say }) : null,
       h(AttachmentList, { attachments, say, renderFactorySlot }),
     ),
     (workspaceName || sessionLink) && h('div', { className: workspaceName ? 'dsh-an-rowContext dsh-an-rowWorkspace' : 'dsh-an-rowContext' },
@@ -186,7 +203,7 @@ export function TodoRow(props: TodoRowProps) {
           type: 'button',
           className: 'dsh-an-iconBtn dsh-an-insert',
           'aria-label': insertLabel,
-          disabled: insertPending,
+          disabled: actionBusy,
           onClick: (event: React.MouseEvent<HTMLButtonElement>) => onInsert(item, event.currentTarget),
         }, h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14 }))),
         bindingAction && withTooltip(bindingAction.label, h('button', {
@@ -194,7 +211,7 @@ export function TodoRow(props: TodoRowProps) {
           className: 'dsh-an-iconBtn dsh-an-sessionBinding',
           'aria-label': bindingAction.label,
           'data-binding-action': bindingAction.actionLevel,
-          disabled: insertPending,
+          disabled: actionBusy,
           onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
             const trigger = event.currentTarget
             const hadFocus = document.activeElement === trigger
@@ -209,25 +226,41 @@ export function TodoRow(props: TodoRowProps) {
             className: 'dsh-an-iconBtn dsh-an-rewind',
             'aria-label': say('item.recall'),
             ...(main && (!writeLinks || (!onOpenWorkspace && !sessionLink?.onOpen)) ? reorder : undefined),
-            'aria-disabled': insertPending || undefined,
-            onClick: () => onRecall(item),
+            'aria-disabled': actionBusy || undefined,
+            onClick: () => { if (!actionBusy) void onRecall(item) },
           },
           h(IconRewind),
         )),
-        // Open text notes copy to the clipboard as they archive; attachment-only notes archive alone,
-        // and archived notes reopen without touching the clipboard.
+        // Conditional undo resets progressive copy state and restores the full note view.
+        onUndoCopy && withTooltip(say('item.undoCopy'), h(
+          'button',
+          {
+            type: 'button',
+            className: 'dsh-an-iconBtn dsh-an-undoCopy',
+            'aria-label': say('item.undoCopy'),
+            disabled: actionBusy,
+            onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+              if (!actionBusy) onUndoCopy(item, event.currentTarget)
+            },
+          },
+          h(IconUndo),
+        )),
+        // Open notes copy remaining parts progressively before archiving the intact record;
+        // archived notes reopen without touching the clipboard.
         withTooltip(archiveLabel, h(
           'button',
           {
             type: 'button',
             className: 'dsh-an-iconBtn dsh-an-archive',
             'aria-label': archiveLabel,
-            'aria-disabled': insertPending || undefined,
+            'aria-busy': archivePending || undefined,
+            'aria-disabled': actionBusy || undefined,
+            'data-loading': archivePending ? 'true' : undefined,
             onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-              if (!insertPending) void onToggleArchive(item, event.currentTarget)
+              if (!actionBusy) void onToggleArchive(item, event.currentTarget)
             },
           },
-          archived ? h(IconUnarchive) : h(IconArchive),
+          archiveIcon === 'unarchive' ? h(IconUnarchive) : archiveIcon === 'copy' ? h(IconCopy) : h(IconArchive),
         )),
       ),
     ),

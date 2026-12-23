@@ -30,9 +30,11 @@ import { FileDragActionsContext, registerFileDragActions } from './ui/attachment
 import { AttachmentMenuContext, isAttachmentMenuClick, registerAttachmentMenus } from './ui/attachmentMenu'
 import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
 import { DICT, fill, makeSay, type LocaleLike } from './i18n'
+import { probeHostFileClipboard, resetHostFileClipboard } from './domain/clipboard'
 import { hasVisibleSessionEditor } from './domain/forward'
 import { bindWorkspace, sessionReadyFor, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import { bootStorage, retryStorage } from './storage/boot'
+import { clearAllCopyProgress } from './storage/copyProgress'
 import { checkWorkspace } from './storage/host-client'
 import { disposeDraftUploads } from './storage/draftUploads'
 import {
@@ -682,6 +684,8 @@ export function apply(ctx: Context): void {
   ctx.effect(() => headerEntry.attach(() => {
     closeMemoPopover(false)
     disposeDraftUploads()
+    clearAllCopyProgress()
+    resetHostFileClipboard()
   }), 'dsh-sideby-note: right-side entry')
 
   // Keep the notes entry available on hosts without the shortcuts service.
@@ -796,6 +800,7 @@ export function apply(ctx: Context): void {
   // refresh the badge; it never blocks the panel from mounting.
   ctx.effect(() => {
     const onReady = () => {
+      if (storageMode() === 'host') void probeHostFileClipboard(true)
       if (workspaceCatalog) void migrateWorkspaceNotes(workspaceCatalog)
       refreshHeaderEntry()
       notifyTodoChange()
