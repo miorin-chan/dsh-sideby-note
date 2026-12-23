@@ -118,6 +118,17 @@ test('宿主便笺会话关联往返且兼容旧记录', async () => {
   assert.deepEqual((await reopened.snapshot()).data.workspaces.w1.items, [note('linked'), legacy, note('invalid')])
 })
 
+test('宿主完整保存长便笺，重开后也不截断', async () => {
+  const domain = fakeDomain()
+  const store = await storeWith(domain)
+  const long = { ...note('long'), text: '长'.repeat(3000) }
+  await store.apply({ op: 'list.patch', kind: 'workspace', listKey: 'w1', upserts: [long] })
+  await store.close()
+  const reopened = await storeWith(domain)
+  assert.deepEqual((await reopened.snapshot()).data.workspaces.w1.items, [long])
+  assert.equal(workspaceSchema.safeParse({ ...list(long), seededSessionIds: [] }).success, true)
+})
+
 test('list.move 跨工作区原子迁移便笺、处理同 ID 冲突并支持幂等重试', async () => {
   const domain = fakeDomain()
   const store = await storeWith(domain)

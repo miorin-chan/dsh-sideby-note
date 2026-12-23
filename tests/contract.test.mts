@@ -627,13 +627,6 @@ test('a failed write keeps the row and says so', () => {
   assert.match(client, /A failed write keeps the row/)
 })
 
-test('the composer and the host accept the same summary instruction length', () => {
-  const client = read('src/client/constants.ts').match(/MAX_SUMMARY_INSTRUCTION = (\d+)/)?.[1]
-  const host = read('host/summary.ts').match(/MAX_INSTRUCTION = (\d+)/)?.[1]
-  assert.ok(client)
-  assert.equal(client, host)
-})
-
 test('notes stay behind one host-owned domain file', () => {
   const constants = read('src/client/constants.ts')
   const route = read('host/store-route.js')

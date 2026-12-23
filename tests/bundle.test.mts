@@ -2019,54 +2019,58 @@ test('note text rules', async t => {
     assert.equal(storedItems().length, 0, 'a rejected submit writes nothing')
   })
 
-  await t.test('超长文本允许录入与暂存，仅在提交前按 280 字符拦截', async () => {
+  await t.test('超出 budget 时先提示，未改动再提交一次就完整保存', async () => {
+    const notice = () => document.querySelector('[data-test-toast="warning"]')?.textContent
+    const pressEnter = (init = {}) => act(async () => {
+      field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }))
+    })
     assert.equal(field.getAttribute('maxlength'), null, 'the textarea itself does not block long input')
-    const exact = '边'.repeat(280)
-    await type(`  ${exact}\n`)
-    assert.equal(addButton.disabled, false)
-    await act(async () => { addButton.click() })
-    assert.equal(storedItems()[0].text.length, 280, 'exactly 280 trimmed characters are kept in full')
-    assert.equal(storedItems()[0].text, exact)
+    // Wide and narrow text reach the budget at different lengths.
+    for (const exact of ['边'.repeat(280), 'n'.repeat(560)]) {
+      await type(`  ${exact}\n`)
+      await pressEnter()
+      assert.equal(storedItems()[0].text, exact, 'text within the budget is saved at once')
+      assert.equal(notice(), undefined)
+    }
 
     const over = '长'.repeat(281)
     await type(over)
-    assert.equal(field.value, over, 'the input keeps all 281 characters')
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).add, over,
-      'draft storage keeps the full over-long text without truncating')
-    assert.equal(addButton.disabled, false, 'the submit button stays unchanged so clicking surfaces the limit notice')
-    await act(async () => { addButton.click() })
-    assert.equal(storedItems().length, 1, 'submitting over 280 characters via button is blocked before saving')
-    assert.equal(field.value, over, 'blocked submit preserves the full draft')
-    assert.equal(document.querySelector('[data-test-toast="warning"]')?.textContent, '便笺最多 280 字，请缩短草稿后重试')
-
-    await act(async () => {
-      field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    })
-    assert.equal(storedItems().length, 1, 'submitting over 280 characters via Enter is also blocked before saving')
     assert.equal(field.value, over)
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).add, over)
+    assert.equal(addButton.disabled, false)
+    await pressEnter()
+    assert.equal(notice(), '这条便笺有点长，再按一次回车就保存')
+    assert.equal(storedItems().length, 2, 'the first Enter only asks')
+    assert.equal(field.value, over)
+    await pressEnter({ repeat: true })
+    assert.equal(storedItems().length, 2, 'a held Enter is not an answer')
 
-    await type('长'.repeat(280))
+    const longer = `${over}，还有后续`
+    await type(longer)
+    await pressEnter()
+    assert.equal(storedItems().length, 2, 'an edited draft is asked about again')
     await act(async () => { addButton.click() })
-    const head = storedItems()[0]
-    assert.equal(head.text.length, 280, 'shortening back to 280 characters allows submitting')
-    assert.equal(head.text, '长'.repeat(280))
+    assert.equal(storedItems().length, 3, 'the button answers as well as Enter')
+    assert.equal(storedItems()[0].text, longer)
+    assert.equal(notice(), undefined, 'the notice does not outlast the save')
     assert.equal(field.value, '')
 
-    // The store itself can hold an over-long record (hand-edited, or written by
-    // an older version): reading it must clip to 280 as well, not just the form.
+    await type(longer)
+    await pressEnter()
+    assert.equal(storedItems().length, 3, 'an earlier answer does not cover the next note')
+    await type('')
+
     const store = JSON.parse(window.localStorage.getItem(WORKSPACE_KEY))
     store.workspaces[UNASSIGNED].items.unshift({
-      id: 'stored-long', text: '超'.repeat(300), done: false, createdAt: 9, updatedAt: 9,
+      id: 'stored-long', text: '超'.repeat(3000), done: false, createdAt: 9, updatedAt: 9,
     })
     window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(store))
     await act(async () => {
       window.dispatchEvent(new window.StorageEvent('storage', { key: WORKSPACE_KEY }))
     })
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 60)) })
-    const stored = [...popover.querySelectorAll('.dsh-an-text')]
-      .find(node => node.textContent.startsWith('超'))
-    assert.ok(stored, 'the stored record is rendered')
-    assert.equal(stored.textContent.length, 280, 'a stored over-long record is clipped on read')
+    const stored = [...popover.querySelectorAll('.dsh-an-text')].find(node => node.textContent.startsWith('超'))
+    assert.equal(stored?.textContent.length, 3000, 'a long stored note is shown in full')
   })
 
   await act(async () => { root.unmount() })

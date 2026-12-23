@@ -468,7 +468,7 @@ test('/note 无需前置空格：可直接按回车保存，也可用标点分�
   card.remove()
 })
 
-test('/note 拒绝附件与超长文本，保存失败保留正文，重试和重复确认只写一条', async t => {
+test('/note 拒绝附件，超出 budget 先提示，保存失败保留正文，重试和重复确认只写一条', async t => {
   let storeResponse
   let writes = 0
   const { type, choose, snapshot, notes, toast, act } = await commandSession(t, { beforeStoreWrite: op => {
@@ -480,7 +480,7 @@ test('/note 拒绝附件与超长文本，保存失败保留正文，重试和�
   const limit = '稿'.repeat(280)
   await type(`${limit}多 /note`)
   await choose('enter')
-  assert.match(toast(), /280/)
+  assert.match(toast(), /有点长/)
   assert.equal(snapshot().draft, `${limit}多 `)
   await type('带附件的提示词 /note', ['attachment-1'])
   await choose('tab')
@@ -575,12 +575,12 @@ test('命令作用域释放后迟到的保存结果不提示也不清空草稿',
 })
 
 // Both commands must pass the same cases, so one cannot drift from the other.
-for (const { name, limit, options } of [
-  { name: 'note', limit: 280, options: run => ({ beforeStoreWrite: async op => {
+for (const { name, han, options } of [
+  { name: 'note', han: 280, options: run => ({ beforeStoreWrite: async op => {
     if (op.op !== 'list.patch') return undefined
     return await run() ? undefined : json(400, { ok: false, code: 'STORE_FAILED' })
   } }) },
-  { name: 'note-summary', limit: 500, options: run => ({ summarize: async () =>
+  { name: 'note-summary', han: 500, options: run => ({ summarize: async () =>
     json(200, { outcome: await run() ? 'saved' : 'not-saved' }) }) },
 ]) {
   const open = async (t, run = async () => true) => {
@@ -675,7 +675,7 @@ for (const { name, limit, options } of [
     await act(async () => reactRoot.unmount())
   })
 
-  test(`共用指令流程 /${name}：引用和首尾格式保留，附件、超长和写在后面的文字被拒绝`, async t => {
+  test(`共用指令流程 /${name}：引用和首尾格式保留，附件和写在后面的文字被拒绝`, async t => {
     const { type, choose, snapshot, slash, act, settle, toast, runs } = await open(t)
     for (const [draft, occurrences] of [
       ['核对 @"README.md"', [{ occurrenceId: 1 }]], ['看这里 > 引文'], ['  首行缩进\n'],
@@ -686,16 +686,6 @@ for (const { name, limit, options } of [
       assert.equal(snapshot().draft, `${draft} `)
       assert.match(toast(), /原草稿已保留/)
     }
-    await type(`${'长'.repeat(limit)} /${name}`)
-    await choose('enter')
-    await settle(20)
-    assert.equal(snapshot().draft, '')
-    assert.equal(runs(), 4)
-
-    await type(`${'长'.repeat(limit + 1)} /${name}`)
-    await choose('enter')
-    assert.match(toast(), new RegExp(`${limit}`))
-    assert.equal(snapshot().draft, `${'长'.repeat(limit + 1)} `)
     await type(`文字 /${name}`, ['attachment-1'])
     await choose('enter')
     assert.equal(snapshot().draft, '文字 ')
@@ -709,7 +699,63 @@ for (const { name, limit, options } of [
     assert.equal(slash.controller.onSpace(), false)
     assert.equal(snapshot().draft, trailing)
     assert.equal(await slash.controller.adjudicate(`/${name}s 写在后面`, new AbortController().signal, { attachments: 0 }), undefined)
+    assert.equal(runs(), 3)
+  })
+
+  test(`共用指令流程 /${name}：超出 budget 先提示，草稿未改动时再按一次回车就执行`, async t => {
+    let succeed = true
+    const { type, choose, pressEnter, snapshot, settle, toast, runs } = await open(t, async () => succeed)
+    for (const exact of ['长'.repeat(han), 'n'.repeat(han * 2)]) {
+      await type(`${exact} /${name}`)
+      await choose('enter')
+      await settle(20)
+      assert.equal(snapshot().draft, '')
+    }
+    assert.equal(runs(), 2)
+    const over = '长'.repeat(han + 1)
+
+    // The menu consumes the command, so the second Enter sees plain text.
+    await type(`${over} /${name}`)
+    await choose('enter')
+    assert.match(toast(), /有点长/)
+    assert.equal(snapshot().draft, `${over} `)
+    assert.equal(runs(), 2)
+    assert.equal(await pressEnter(), true, 'the answer is not sent as chat')
+    await settle(20)
+    assert.equal(runs(), 3)
+    assert.equal(snapshot().draft, '')
+    assert.match(toast(), /已发至边记部/)
+
+    // Directly attached, the command is still in the draft.
+    await type(`${over}/${name}`)
+    assert.equal(await pressEnter(), true)
+    assert.equal(runs(), 3)
+    assert.equal(snapshot().draft, `${over}/${name}`)
+    assert.equal(await pressEnter(), true)
+    await settle(20)
     assert.equal(runs(), 4)
+    assert.equal(snapshot().draft, '')
+
+    // Any edit withdraws the question, even one that restores the same text.
+    await type(`${over} /${name}`)
+    await choose('enter')
+    await type(`${over}，改一下`)
+    assert.equal(await pressEnter(), false, 'an edited draft is ordinary chat again')
+    await type(`${over} `)
+    assert.equal(await pressEnter(), false)
+    assert.equal(runs(), 4)
+
+    succeed = false
+    await type(`${over}多 /${name}`)
+    await choose('enter')
+    await pressEnter()
+    await settle(20)
+    assert.equal(runs(), 5)
+    assert.equal(snapshot().draft, `${over}多 `, 'a failed run keeps the text')
+    await type(`${over}多 /${name}`)
+    await choose('enter')
+    await settle(20)
+    assert.equal(runs(), 6, 'a retry does not ask again')
   })
 }
 

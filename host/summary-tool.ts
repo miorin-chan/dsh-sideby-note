@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-llm'
 import { z } from 'zod'
-import { MAX_TEXT } from './normalize.js'
 
 export const SUMMARY_TOOL = 'save_sideby_summary' as const
 export const SUMMARY_SOURCE_KIND = 'sideby-note-summary' as const
+/** Hard cap on what the model may write. Text typed by the user has no such cap. */
+const MAX_SUMMARY_TEXT = 280
 const SUMMARY_NOTICE = 'Summarize conversation to Sideby Note'
 const SAVED_RESULT = 'Saved to Sideby Note.'
 const RETRY_SAVE_RESULT = 'Not saved. The summary was retained for the user to retry saving without generating again.'
@@ -36,7 +37,7 @@ function summaryPrompt(instruction: string): string {
     DEFAULT_STYLE,
     '以上是默认写法。用户对本次便笺另有要求，与默认写法冲突时以用户要求为准：',
     `<user_request>\n${instruction}\n</user_request>`,
-    `要求只决定本次便笺写什么、怎么写。便笺用纯文本，最多 ${MAX_TEXT} 字符。${FIXED_RULES}`,
+    `要求只决定本次便笺写什么、怎么写。便笺用纯文本，最多 ${MAX_SUMMARY_TEXT} 字符。${FIXED_RULES}`,
   ].join('\n\n')
 }
 
@@ -50,7 +51,7 @@ function summaryNotice(instruction: string): string {
   return `${line.slice(0, MAX_NOTICE - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
 }
 
-const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT) })
+const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_SUMMARY_TEXT) })
 function toolParameters(textDescription: string) {
   const described = z.strictObject({ text: input.shape.text.describe(textDescription) })
   const { $schema: _, ...parameters } = z.toJSONSchema(described, { target: 'draft-7', io: 'input' })

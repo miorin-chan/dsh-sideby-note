@@ -251,22 +251,20 @@ test('an instruction overrides the default style for one note but never the fixe
   assert.deepEqual(await plain, { outcome: 'not-saved' })
 })
 
-test('the host accepts instructions up to 500 characters and rejects malformed ones before waking the model', async t => {
+test('the host accepts instructions of any length and rejects malformed ones before waking the model', async t => {
   const f = fixture()
   t.after(f.dispose)
   const sessionId = f.agent.id
   for (const [body, status] of [
-    [{ sessionId, instruction: '长'.repeat(501) }, 400],
     [{ sessionId, instruction: 1 }, 400],
     [{ sessionId, instruction: ['用英文'] }, 400],
     [{ instruction: '用英文' }, 400],
     [null, 400],
-    [{ sessionId, instruction: 'x'.repeat(5000) }, 413],
+    [{ sessionId, instruction: 'x'.repeat(2 * 1024 * 1024) }, 413],
   ] as const) assert.equal((await f.post(body)).status, status, JSON.stringify(body)?.slice(0, 60))
   assert.deepEqual(f.counts(), { follows: 0, ends: 0, attempt: 0 })
 
-  // The longest instruction still fits when every character needs a JSON escape.
-  for (const instruction of ['长'.repeat(500), '\u0001'.repeat(500), '😀'.repeat(250)]) {
+  for (const instruction of ['长'.repeat(5000), '\u0001'.repeat(500), '😀'.repeat(250)]) {
     const request = f.ask(instruction)
     await f.started()
     assert.ok(f.delivered().content[0].text.includes(instruction))

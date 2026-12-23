@@ -1,5 +1,4 @@
 /** Note shape, ordering and relative time copy. */
-import { MAX_TEXT } from '../constants'
 import { normalizeLinkedSessionId, uid } from './id'
 import { normalizeAttachments, type NoteAttachment } from './attachments'
 
@@ -41,7 +40,7 @@ export function normalizeItems(items: unknown): Note[] {
   const normalized: Note[] = []
   for (const raw of items) {
     if (!raw || typeof raw !== 'object') continue
-    const text = String(raw.text || '').trim().slice(0, MAX_TEXT)
+    const text = String(raw.text || '').trim()
     const attachments = normalizeAttachments(raw.attachments)
     if (!text && attachments.length === 0) continue
     let id = typeof raw.id === 'string' && raw.id ? raw.id : legacyId(text, raw.createdAt, raw.updatedAt)

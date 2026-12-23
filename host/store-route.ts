@@ -17,13 +17,12 @@ import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { Config as DomainConfig } from '@deepseek-ai/dsh-storage-domain'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { DOMAIN_NAME } from './constants.js'
-import { BodyError, readJsonBody, requestRejection, sendJson } from './http.js'
+import { BodyError, JSON_BODY_LIMIT, readJsonBody, requestRejection, sendJson } from './http.js'
 import { StoreError, type Store } from './store.js'
 
 /** Main store endpoint; keep in sync with the browser half. */
 export const STORE_PATH = '/dsh-sideby-note/store'
 /** Whole-snapshot writes are bounded; a note list cannot approach this. */
-const BODY_LIMIT = 2 * 1024 * 1024
 
 /**
  * Resolve the file the domain actually writes to.
@@ -106,7 +105,7 @@ export function registerStoreRoutes(server: Pick<WebServer, 'register'>, options
       }
       let body: unknown
       try {
-        body = await readJsonBody(request, BODY_LIMIT)
+        body = await readJsonBody(request, JSON_BODY_LIMIT)
       } catch (error) {
         if (error instanceof BodyError) {
           sendJson(response, error.code === 'BODY_TOO_LARGE' ? 413 : 400, {

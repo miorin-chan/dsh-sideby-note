@@ -10,6 +10,19 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
+## Unreleased
+
+- Notes no longer have a length limit.
+  Past about 560 Latin letters or 280 Chinese characters, the composer and `/note` first say the note is a bit long,
+  and pressing `Enter` again without editing saves it in full.
+  Requests typed before `/note-summary` work the same way past about 1,000 letters or 500 Chinese characters.
+  Version 0.1.7 and earlier cannot open the note store once it holds a note longer than 280 characters,
+  so shorten such notes before downgrading.
+- 便笺不再限制长度。
+  超过约 280 个汉字或 560 个西文字母时，录入框和 `/note` 会先提示偏长，不改动再按一次 `Enter` 就完整保存。
+  `/note-summary` 前的要求也一样，超过约 500 个汉字或 1000 个西文字母时才提示。
+  清单里有超过 280 字符的便笺时，0.1.7 及更早版本无法打开便笺存储，换回旧版本前请先缩短这些便笺。
+
 ## 0.1.7 — 2026-12-22
 
 - Noted on the detail page that these settings are saved only in the current browser or desktop app.

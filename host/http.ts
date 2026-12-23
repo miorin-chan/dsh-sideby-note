@@ -58,6 +58,9 @@ export class BodyError extends Error {
   }
 }
 
+/** Transport ceiling for one JSON request. It bounds memory, not how long a note may be. */
+export const JSON_BODY_LIMIT = 2 * 1024 * 1024
+
 /** Read and parse one JSON body with a byte ceiling. */
 export async function readJsonBody(request: IncomingMessage, limit: number): Promise<unknown> {
   const chunks: Buffer[] = []

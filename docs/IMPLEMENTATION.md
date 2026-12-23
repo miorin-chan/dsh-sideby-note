@@ -29,12 +29,14 @@
   存储服务缺失时路由返回 503，客户端据此不切换。
 - `/note` 与 `/note-summary` 是原生斜杠菜单的客户端动作，由 `ui/noteCommands.ts` 的同一套流程执行。
   菜单可用条件、直接相连时的 `Enter`、取出指令前的文字、长度检查、防重复执行，以及草稿的保留与清空都只写一份。
-  每条指令用一个 `DraftCommand` 声明自己的文案、长度上限、文字能否为空、拒绝条件和提交动作。
+  每条指令用一个 `DraftCommand` 声明自己的文案、长度 budget、文字能否为空、拒绝条件和提交动作。
   新增指令或改动手势时修改这套流程，不为单条指令另写分支。
   DSH 处理光标位置、候选高亮和取消。保存成功后核对会话、草稿版本和内容，避免清除执行期间的新输入。
   菜单关闭后，DSH 只把开头的斜杠交给命令解析，插件不拦截普通消息发送。
+  唯一的例外是长度提示：从菜单选中后指令已被 DSH 移除，草稿只剩正文，此时的 `Enter` 是对提示的回答。
+  流程记下提示时的草稿和 `draftRev`，两者都未变时接管这次 `Enter`，任何编辑都会让它失效。
   输入框侧另注册一个不提供候选的输入源，只在文字写到指令后面时抛出本地化拒绝提示并保留草稿。
-- 总结请求携带 `instruction` 与 `retryOnly`，宿主校验要求的类型与 500 字符上限。
+- 总结请求携带 `instruction` 与 `retryOnly`，宿主校验要求的类型，只以 `JSON_BODY_LIMIT` 限制请求体大小。
   要求单独成段放在默认写法之后，固定约束排在最后，保存工具的参数说明也随之改用中性描述。
   宿主把要求与未保存的摘要一起保留。相同或空的要求只重试保存，不同的要求返回 `retry-pending`。
   客户端的重试标记会随页面刷新丢失，因此以宿主的判断为准。
@@ -142,6 +144,7 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 身份 | `constants.ts` | 包与插件的 id、`dsh-an-*` 相关的键与上限 |
 | 文案 | `i18n/` | `zh.ts` 定义键集合与 `MessageKey`；其余 7 种 DSH 官方语言用 `Record<MessageKey, string>`，缺键编译失败；运行时未知语言或缺键一律回退英文 |
 | 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、循环状态迁移、草稿落盘映射与提示文案拼装 |
+| 领域 | `domain/budget.ts` | 按文字密度计算长度的 `textWeight` 与两个长度 budget |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
 | 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，并核对提交到草稿后的结果 |
 | 存储 | `storage/draftUploads.ts` | 按草稿跟踪上传状态和顺序，逐个保存成功的原件引用 |
@@ -192,7 +195,11 @@ docs/assets/screenshots/ # README、详情页与市场截图
   未提交草稿（`dsh.aside-note.drafts`，单条全局记录；旧的按工作区/会话分键格式不再读取）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；
-  `text` 上限 280，**清单条数不设上限**。
+  `text` 长度与**清单条数都不设上限**。
+  长度 budget 只在客户端 `domain/budget.ts` 计算，宿主不校验也不截断。
+- 旧版本（0.1.7 及更早）和上游 `dsh-aside-note` 的 schema 要求 `text` 不超过 280 字符，
+  读到更长的便笺时会拒绝打开整个存储领域，文件内容不受影响。
+  放宽约束不改变格式，因此领域 `version` 保持不变；换回旧版本前需先缩短这些便笺。
 - 每次写入整文件替换；数据量远小于文件系统压力，写入排队由领域写链串行化。
 
 ### 工作区归属与筛选

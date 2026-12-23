@@ -10,8 +10,6 @@ import { randomUUID } from 'node:crypto'
 import { normalizeAttachments } from './attachment-metadata.js'
 import type { ForwardedRecord, Note, SessionRecord, WorkspaceRecord } from './store-spec.js'
 
-/** A note is meant to stay brief. */
-export const MAX_TEXT = 280
 /** How many member sessions one workspace may remember as merged. */
 export const MAX_SEEDED_SESSIONS = 200
 
@@ -37,7 +35,7 @@ export function normalizeItems(items: unknown): Note[] {
   for (const raw of items as unknown[]) {
     if (!raw || typeof raw !== 'object') continue
     const item = raw as Record<string, unknown>
-    const value = String(item.text || '').trim().slice(0, MAX_TEXT)
+    const value = String(item.text || '').trim()
     const attachments = normalizeAttachments(item.attachments)
     if (!value && attachments.length === 0) continue
     let id = typeof item.id === 'string' && item.id ? item.id : newId()

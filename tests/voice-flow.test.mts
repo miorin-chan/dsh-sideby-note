@@ -285,7 +285,7 @@ test('auto refinement keeps full original on Escape or keep button and reports a
   assert.equal(app.document.querySelector('.dsh-an-composerTools [role="dialog"]'), null)
 })
 
-test('dictation past 280 characters inserts in full, attaches refinement, and blocks only on submit', async t => {
+test('dictation past the budget inserts in full, attaches refinement, and asks only on submit', async t => {
   const draft = '甲'.repeat(280)
   const plan = t.mock.fn(planFor(async text => ({ status: 'polished', text }), false))
   const { app, textarea, stop, click } = await startDictation(t, { transcribe: tomorrow, draft, plan })
@@ -293,13 +293,16 @@ test('dictation past 280 characters inserts in full, attaches refinement, and bl
   assertIdleDraft(app, textarea, draft + '明天')
   assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'refine')
   await click(app.document.querySelector('.dsh-an-addBtn'))
-  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '便笺最多 280 字，请缩短草稿后重试')
+  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '这条便笺有点长，再按一次回车就保存')
   assert.equal(app.document.querySelector('.dsh-an-text'), null)
   assert.equal(textarea.value, draft + '明天')
   assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'refine')
+  await click(app.document.querySelector('.dsh-an-addBtn'))
+  assert.equal(app.document.querySelector('.dsh-an-text')?.textContent, draft + '明天')
+  assert.equal(textarea.value, '')
 })
 
-test('refinement can expand a draft past 280 characters without blocking until submit', async t => {
+test('refinement can expand a draft past the budget without a notice until submit', async t => {
   const draft = '甲'.repeat(278)
   const { app, textarea, stop, click, edit } = await startDictation(t, {
     draft, transcribe: tomorrow, plan: planFor(async () => ({ status: 'polished', text: '明天上午' })),
@@ -310,7 +313,7 @@ test('refinement can expand a draft past 280 characters without blocking until s
   assert.ok(review(app))
   assert.equal(app.document.querySelector('[data-test-toast="warning"]'), null)
   await click(app.document.querySelector('.dsh-an-addBtn'))
-  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '便笺最多 280 字，请缩短草稿后重试')
+  assert.equal(app.document.querySelector('[data-test-toast="warning"]')?.textContent, '这条便笺有点长，再按一次回车就保存')
   assert.equal(app.document.querySelector('.dsh-an-text'), null)
   assert.equal(textarea.value, draft + '明天上午')
   await edit(draft + '明早')

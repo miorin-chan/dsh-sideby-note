@@ -1,7 +1,7 @@
 import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { ConversationSnapshot, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import { MAX_SUMMARY_INSTRUCTION, MAX_TEXT } from '../constants'
+import { NOTE_BUDGET, SUMMARY_INSTRUCTION_BUDGET, textWeight } from '../domain/budget'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
 import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession } from '../scope'
@@ -41,14 +41,23 @@ interface DraftCommand {
   readonly icon: CommandContribution['icon']
   readonly label: MessageKey
   description(text: string): MessageKey
-  readonly limit: number
-  readonly tooLong: MessageKey
+  /** Text weight above which Enter has to be pressed twice. */
+  readonly budget: number
+  readonly overBudget: MessageKey
   /** Refusal for a missing text. Absent when the text is optional. */
   readonly emptyHint?: MessageKey
   /** Why the command cannot run now, regardless of its text. */
   refuse(sessionId: string, input: InputState): MessageKey | undefined
   /** Settles with nothing once a note is saved, otherwise with the notice to show. */
   submit(sessionId: string, input: SessionInput, text: string): Promise<MessageKey | undefined>
+}
+
+/** A long text waiting for the user to confirm it with another Enter. */
+interface LengthQuestion {
+  readonly command: CommandName
+  readonly text: string
+  readonly draft: string
+  readonly draftRev: number
 }
 
 interface SaveAttempt {
@@ -65,8 +74,8 @@ function saveCommand(): DraftCommand {
     icon: icon('IconListPenOutlineRegular') ?? undefined,
     label: 'composer.sendToNotes',
     description: () => 'composer.noteDescription',
-    limit: MAX_TEXT,
-    tooLong: 'composer.tooLong',
+    budget: NOTE_BUDGET,
+    overBudget: 'composer.overBudget',
     emptyHint: 'composer.noteHint',
     refuse(_sessionId, input) {
       if (input.attachmentIds.length) return 'composer.attachments'
@@ -103,8 +112,8 @@ function summaryCommand(canSummarize: NoteCommands['canSummarize'], signal: Abor
     icon: icon('IconSparkleRegular') ?? undefined,
     label: 'composer.summarize',
     description: text => text ? 'composer.summaryHintWithText' : 'composer.summaryHint',
-    limit: MAX_SUMMARY_INSTRUCTION,
-    tooLong: 'composer.summaryInstructionTooLong',
+    budget: SUMMARY_INSTRUCTION_BUDGET,
+    overBudget: 'composer.summaryInstructionOverBudget',
     refuse(sessionId, input) {
       return storageMode() === 'host' && !input.attachmentIds.length && !input.queue?.length && canSummarize(sessionId)
         ? undefined : 'composer.summaryUnavailable'
@@ -172,6 +181,15 @@ export function registerNoteCommands(commands: CommandUiContract, {
   const live = () => !lifetime.signal.aborted
   type Execute = (sessionId: string, input: SessionInput, before: InputState, body?: string) => Promise<void>
   const executors = new Map<CommandName, Execute>()
+  const questions = new WeakMap<SessionInput['state'], LengthQuestion>()
+
+  /** A menu pick consumes the command, leaving only the text. Until the draft
+   * changes, Enter answers the length question instead of sending the text as chat. */
+  function confirmedCommand(input: SessionInput, before: InputState): { name: CommandName; body: string } | undefined {
+    const question = questions.get(input.state)
+    return question?.draftRev === before.draftRev && question.draft === before.draft
+      ? { name: question.command, body: before.draft } : undefined
+  }
 
   /** Only discard a plain draft or its one optional command separator.
    * Quotes have a Markdown projection and cannot be reconstructed from text. */
@@ -193,13 +211,19 @@ export function registerNoteCommands(commands: CommandUiContract, {
       const text = body.trim()
       const refusal = command.refuse(sessionId, before) ?? (text ? undefined : command.emptyHint)
       if (refusal) return showToast(say(refusal), null)
-      if (text.length > command.limit) return showToast(say(command.tooLong, { n: command.limit }), null)
       if (pending.has(input.state)) return
+      const question = questions.get(input.state)
+      const confirmed = question?.command === command.name && question.text === text
+      if (!confirmed && textWeight(text) > command.budget) {
+        questions.set(input.state, { command: command.name, text, draft: before.draft, draftRev: before.draftRev })
+        return showToast(say(command.overBudget), null)
+      }
       pending.add(input.state)
       try {
         const notice = await command.submit(sessionId, input, text)
         if (!live()) return
         if (notice) return showToast(say(notice), null)
+        questions.delete(input.state)
         const cleared = !text || clearUnchangedDraft(sessionId, input, before, body, text)
         showToast(say(cleared ? 'composer.saved' : 'composer.savedDraftKept'), 'success')
       } finally {
@@ -271,11 +295,11 @@ export function registerNoteCommands(commands: CommandUiContract, {
       if (!input) return
       const before = input.state.getSnapshot()
       if (before.phase !== 'plain') return
-      const direct = directCommand(before.draft)
-      if (!direct) return
+      const command = directCommand(before.draft) ?? confirmedCommand(input, before)
+      if (!command) return
       event.preventDefault()
       event.stopPropagation()
-      void executors.get(direct.name)?.(sessionId, input, before, direct.body)
+      void executors.get(command.name)?.(sessionId, input, before, command.body)
     }, { capture: true, signal: lifetime.signal })
   }
 

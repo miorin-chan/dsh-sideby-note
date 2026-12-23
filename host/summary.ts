@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { JSON_BODY_LIMIT } from './http.js'
 import type { Note } from './store-spec.js'
 import type { Store } from './store.js'
 import type { SaveOutcome, SummaryTurn } from './summary-tool.js'
@@ -7,11 +8,6 @@ import { workspaceForSession, workspaceMembership } from './workspace-migration.
 export const SUMMARY_PATH = '/api/dsh-sideby-note/summary'
 type Agent = NonNullable<ReturnType<Context['agents']['get']>>
 type Outcome = SaveOutcome | 'not-saved' | 'unavailable' | 'busy' | 'retry-pending'
-
-/** Longest one-off request accepted with /note-summary. */
-const MAX_INSTRUCTION = 500
-// Leaves room for a fully JSON-escaped instruction next to the session id.
-const MAX_BODY = 4096
 
 interface SummaryRequest {
   readonly sessionId: Agent['id']
@@ -32,9 +28,7 @@ function parseRequest(body: string): SummaryRequest | undefined {
   if (typeof sessionId !== 'string' || !sessionId || /\s/u.test(sessionId)) return undefined
   const raw = input?.instruction ?? ''
   if (typeof raw !== 'string') return undefined
-  const instruction = raw.trim()
-  if (instruction.length > MAX_INSTRUCTION) return undefined
-  return { sessionId: sessionId as Agent['id'], retryOnly: input?.retryOnly === true, instruction }
+  return { sessionId: sessionId as Agent['id'], retryOnly: input?.retryOnly === true, instruction: raw.trim() }
 }
 
 function busy(agent: Agent): boolean {
@@ -125,7 +119,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
     path: SUMMARY_PATH, methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
       const body = await request.text()
-      if (body.length > MAX_BODY) return new Response(null, { status: 413 })
+      if (body.length > JSON_BODY_LIMIT) return new Response(null, { status: 413 })
       const input = parseRequest(body)
       if (!input) return new Response(null, { status: 400 })
       return Response.json({ outcome: await summarize(input, request.signal) }, {

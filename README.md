@@ -50,15 +50,14 @@ Click **Add to…** in the editor to change it.
 as in `Check order exports tomorrow/note`, and press `Enter`.
 With a space or punctuation separator you can also click `/note` in the menu or press `Tab`.
 This saves “Check order exports tomorrow” in **Open** without sending it to the model.
-Drafts can contain up to 280 characters of plain text.
-If saving fails, your text stays in the input.
+This works for plain text of any length. If saving fails, your text stays in the input.
 `Esc` closes the menu and keeps everything you typed.
 With the menu closed, `Enter` may send the message.
 
 **To summarize the conversation**, wait until the chat is idle after a completed exchange,
 then select `/note-summary` in the slash menu.
 The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
-To change how one note is written, type a request of up to 500 characters before selecting it,
+To change how one note is written, type a request before selecting it,
 for example `include the conclusion and next steps /note-summary`.
 If the write fails, your request stays in the input.
 Run the same command before restarting DSH to retry saving the original summary.
@@ -98,7 +97,11 @@ Editing the passage itself, switching chats or starting a new recording ends the
 With **Draft glossary** enabled, click the suggestion count to review and apply local corrections.
 This also works for typed or pasted text without a microphone.
 The note's destination determines which workspace terms apply.
-Shorten the draft first if the result would exceed 280 characters.
+
+**Notes can be as long as you need.** When one runs past about 560 Latin letters
+or 280 Chinese characters, Sideby Note first tells you it is a bit long.
+Press `Enter` again without editing to save it in full.
+`/note` and `/note-summary` ask the same way, the latter past about 1,000 letters or 500 Chinese characters.
 
 [Project documentation](docs/README.md) · [Product design](DESIGN.md) · [Changelog](CHANGELOG.md)
 · [MIT License](LICENSE)

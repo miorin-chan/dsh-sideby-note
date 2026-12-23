@@ -354,13 +354,14 @@ test('a full reload drops the in-memory unresolved files and restores the settle
   assert.deepEqual(savedNames(), ['saved.txt'])
 })
 
-test('over-long drafts survive attachment uploads and are rejected before submit without losing attachments', async t => {
+test('over-budget drafts ask once, then save in full with their attachments', async t => {
   const { requests } = setup(t)
   const reports: Array<[string, Record<string, string> | undefined]> = []
-  let commits = 0
+  const saved: any[] = []
+  let writable = false
   const { result, unmount } = renderHook(() => useComposerDraft({
     workspaceId: 'mine', canUpload: true, storageInUse: false, focusOnMount: false,
-    commit: async () => { commits++; return true },
+    commit: async (_workspaceId, update) => { if (writable) saved.push(...update([])); return writable },
     report: (kind, vars) => { reports.push([kind, vars]) },
   }))
   try {
@@ -371,11 +372,23 @@ test('over-long drafts survive attachment uploads and are rejected before submit
     assert.equal(result.current.draft.add, longText)
     assert.equal(readDraft().add, longText)
     assert.deepEqual(savedNames(), ['keep.txt'])
-    await act(async () => { await result.current.add() })
-    assert.equal(commits, 0)
-    assert.deepEqual(reports, [['tooLong', { n: '280' }]])
+    const submit = () => act(async () => { await result.current.add() })
+    await submit()
+    assert.deepEqual(reports, [['overBudget', undefined]])
     assert.equal(result.current.draft.add, longText)
     assert.deepEqual(savedNames(), ['keep.txt'])
+
+    // The answer survives a failed write, so a retry does not ask again.
+    await submit()
+    assert.deepEqual(reports.splice(0), [['overBudget', undefined], ['saveFailed', undefined]])
+    assert.equal(result.current.draft.add, longText)
+    writable = true
+    await submit()
+    assert.deepEqual(reports, [['saved', undefined]], 'the length notice is replaced once the note is saved')
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].text, longText)
+    assert.deepEqual(saved[0].attachments.map(attachment => attachment.name), ['keep.txt'])
+    assert.equal(result.current.draft.add, '')
   } finally {
     unmount()
   }

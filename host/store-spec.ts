@@ -14,7 +14,6 @@ import type { DomainGlobalSpec, DomainSpec, DomainTableSpec } from '@deepseek-ai
 import { z } from 'zod'
 import {
   MAX_SEEDED_SESSIONS,
-  MAX_TEXT,
 } from './normalize.js'
 import { DOMAIN_NAME, DOMAIN_VERSION, TABLES } from './constants.js'
 import {
@@ -39,7 +38,8 @@ const attachmentSchema = z.object({
 
 export const noteSchema = z.object({
   id: z.string().min(1),
-  text: z.string().max(MAX_TEXT),
+  // Length is the author's call: the composer asks before saving a long note.
+  text: z.string(),
   done: z.boolean(),
   createdAt: z.number(),
   updatedAt: z.number(),

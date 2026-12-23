@@ -1,6 +1,5 @@
 /** The add box: draft persistence, auto-grow and the composer key gestures. */
 import React from 'react'
-import { MAX_TEXT } from '../constants'
 import {
   bindingContextOf,
   draftStorageForBinding,
@@ -8,6 +7,7 @@ import {
   resolveDraftBinding,
   type NoteBinding,
 } from '../domain/binding'
+import { NOTE_BUDGET, textWeight } from '../domain/budget'
 import { notifyDraftAttachments, readDraft, RESET_DRAFT_SESSION_LINK, saveDraft, subscribeDraftAttachments } from '../storage/drafts'
 import { uid } from '../domain/id'
 import { PRIMITIVES } from './primitives'
@@ -96,6 +96,8 @@ export function useComposerDraft({
     notifyDraftAttachments()
   }
   const addRef = React.useRef<HTMLTextAreaElement>(null)
+  /** The long text the user was asked about. Submitting it again unchanged saves it. */
+  const askedText = React.useRef<string | undefined>(undefined)
   const composingRef = React.useRef(false)
   // DSH 0.2.2-rc.5, ui-conversation/src/client/input/editor/keymap.ts,
   // registerComposerKeymap (MIT). Safari can deliver the closing key late.
@@ -192,10 +194,6 @@ export function useComposerDraft({
     const { attachments } = submitted
     const targetWorkspace = submitted.workspaceId ?? workspaceId
     if (!targetWorkspace || !hasContent(submitted) || activeAction || hasDraftUploads() || storageInUse) return
-    if (text.length > MAX_TEXT) {
-      report('tooLong', { n: String(MAX_TEXT) })
-      return
-    }
     const latest = readDraft()
     if (!sameAttachments(attachments, latest.attachments) || !sameDraftLocation(submitted, latest)) {
       notifyDraftAttachments()
@@ -211,6 +209,12 @@ export function useComposerDraft({
     pendingCleanup = undefined
     if (attachments.length && !canUpload) {
       report('attachmentUploadFailed')
+      return
+    }
+    // Checked last, so the second Enter saves instead of meeting another notice.
+    if (askedText.current !== text && textWeight(text) > NOTE_BUDGET) {
+      askedText.current = text
+      report('overBudget')
       return
     }
     const link = resolveDraftBinding(submitted, currentContext())?.sessionId
@@ -229,6 +233,9 @@ export function useComposerDraft({
         report('saveFailed')
         return
       }
+      // Replace the length notice, which would otherwise outlast the save.
+      if (askedText.current !== undefined) report('saved')
+      askedText.current = undefined
       onSavedTo?.(targetWorkspace)
       const saved = readDraft()
       const current = draftRef.current
