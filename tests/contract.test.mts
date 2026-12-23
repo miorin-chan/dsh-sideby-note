@@ -454,6 +454,12 @@ test('radii use the shared scale and pills declare their curve', () => {
       assert.match(rule.body, /corner-shape:round/, `${rule.selector} must pair the pill radius with corner-shape:round`)
     }
   }
+  // The attachment list keeps its own stylesheet beside the component.
+  const attachmentPills = [...read('src/client/ui/AttachmentList.tsx').matchAll(/([^{}\n]+)\{([^{}]*border-radius:var\(--an-radius-pill\)[^{}]*)\}/g)]
+  assert.ok(attachmentPills.length > 0)
+  for (const [, selector, body] of attachmentPills) {
+    assert.match(body, /corner-shape:round/, `${selector} must pair the pill radius with corner-shape:round`)
+  }
   for (const match of readCss().matchAll(/--an-radius-pill:([^;}]+)/g)) assert.equal(match[1], '999px')
 })
 
