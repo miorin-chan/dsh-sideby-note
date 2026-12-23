@@ -651,6 +651,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       })
     }
     const setBusy = (active: boolean) => setArchiving(current => {
+      if (active === current.has(key)) return current
       const next = new Set(current)
       if (active) next.add(key)
       else next.delete(key)
@@ -669,7 +670,7 @@ export function MemoPopover(props: MemoPopoverProps) {
         report('copyFailed')
         return
       }
-      if (step && !step.archive) {
+      if (step && step.archive === false) {
         writeCopyProgress(contentKey, advanceCopyProgress(progress, step))
         report(step.kind === 'text' ? 'copiedText' : 'copiedAttachment')
         return

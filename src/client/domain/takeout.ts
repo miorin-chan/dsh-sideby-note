@@ -12,10 +12,14 @@ export interface ClipboardCapabilities {
 }
 
 export type CopyArchiveStep =
-  | { readonly kind: 'text'; readonly text: string; readonly archive: boolean }
+  | { readonly kind: 'text'; readonly text: string; readonly archive: false }
+  | { readonly kind: 'text'; readonly text: string; readonly archive: true }
   | { readonly kind: 'files'; readonly attachments: readonly NoteAttachment[]; readonly archive: true }
-  | { readonly kind: 'image'; readonly attachment: NoteAttachment; readonly index: number; readonly archive: boolean }
+  | { readonly kind: 'image'; readonly attachment: NoteAttachment; readonly index: number; readonly archive: false }
+  | { readonly kind: 'image'; readonly attachment: NoteAttachment; readonly index: number; readonly archive: true }
   | { readonly kind: 'none'; readonly archive: true }
+
+export type PeelStep = Extract<CopyArchiveStep, { readonly archive: false }>
 
 export function remainingNoteView(
   note: { readonly text: string; readonly attachments?: readonly NoteAttachment[] },
@@ -38,27 +42,29 @@ export function planCopyArchiveStep(
   capabilities: ClipboardCapabilities,
 ): CopyArchiveStep {
   const view = remainingNoteView(note, progress)
-  if (view.text) return { kind: 'text', text: view.text, archive: view.attachments.length === 0 }
+  if (view.text) {
+    return view.attachments.length === 0
+      ? { kind: 'text', text: view.text, archive: true }
+      : { kind: 'text', text: view.text, archive: false }
+  }
   if (view.attachments.length > 0) {
     if (capabilities.hostFiles) {
       return { kind: 'files', attachments: view.attachments.map(entry => entry.attachment), archive: true }
     }
     if (capabilities.browserImage) {
       const next = view.attachments.find(entry => previewKind(entry.attachment.type) === 'img')
-      if (next) return { kind: 'image', attachment: next.attachment, index: next.index, archive: view.attachments.length === 1 }
+      if (next) {
+        return view.attachments.length === 1
+          ? { kind: 'image', attachment: next.attachment, index: next.index, archive: true }
+          : { kind: 'image', attachment: next.attachment, index: next.index, archive: false }
+      }
     }
   }
   return { kind: 'none', archive: true }
 }
 
-export function advanceCopyProgress(
-  progress: CopyProgress | undefined,
-  step: Extract<CopyArchiveStep, { readonly archive: boolean }>,
-): CopyProgress {
+export function advanceCopyProgress(progress: CopyProgress | undefined, step: PeelStep): CopyProgress {
   const current = progress ?? { text: false, attachments: [] }
   if (step.kind === 'text') return { text: true, attachments: current.attachments }
-  if (step.kind === 'image') {
-    return { text: current.text, attachments: [...new Set([...current.attachments, step.index])].sort((a, b) => a - b) }
-  }
-  return current
+  return { text: current.text, attachments: [...new Set([...current.attachments, step.index])].sort((a, b) => a - b) }
 }

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  hostFileClipboardSupported,
+  probeHostFileClipboard,
+  resetHostFileClipboard,
+} from '../src/client/domain/clipboard.ts'
+import {
   advanceCopyProgress,
   planCopyArchiveStep,
   remainingNoteView,
@@ -61,11 +66,46 @@ test('纯浏览器环境：正文后递归逐张取图，混有非图片时仅�
 
 test('非宿主/无浏览器图片能力与越界进度索引的回退', () => {
   const mixed = { text: '带图', attachments: [imgA] }
-  const p1 = advanceCopyProgress(undefined, planCopyArchiveStep(mixed, undefined, FALLBACK))
+  const s1 = planCopyArchiveStep(mixed, undefined, FALLBACK)
+  assert.deepEqual(s1, { kind: 'text', text: '带图', archive: false })
+  const p1 = advanceCopyProgress(undefined, s1)
   assert.deepEqual(planCopyArchiveStep(mixed, p1, FALLBACK), { kind: 'none', archive: true })
   assert.deepEqual(planCopyArchiveStep({ text: '', attachments: [imgA] }, undefined, FALLBACK), { kind: 'none', archive: true })
 
   const view = remainingNoteView({ text: '', attachments: [imgA] }, { text: true, attachments: [-1, 5] })
   assert.equal(view.hasProgress, false)
   assert.equal(view.attachments.length, 1)
+})
+
+test('probeHostFileClipboard(true) 发起新探测且忽略过期的在途结果', async t => {
+  const prevFetch = globalThis.fetch
+  const prevDesktop = (globalThis as { dshDesktop?: unknown }).dshDesktop
+  const first = Promise.withResolvers<Response>()
+  const second = Promise.withResolvers<Response>()
+  let calls = 0
+  ;(globalThis as { dshDesktop?: unknown }).dshDesktop = { protocolVersion: 1 }
+  globalThis.fetch = (() => {
+    calls += 1
+    return calls === 1 ? first.promise : second.promise
+  }) as typeof fetch
+  t.after(() => {
+    resetHostFileClipboard()
+    globalThis.fetch = prevFetch
+    if (prevDesktop === undefined) delete (globalThis as { dshDesktop?: unknown }).dshDesktop
+    else (globalThis as { dshDesktop?: unknown }).dshDesktop = prevDesktop
+  })
+
+  resetHostFileClipboard()
+  const stale = probeHostFileClipboard()
+  const fresh = probeHostFileClipboard(true)
+  assert.equal(calls, 2, 'force=true must start a fresh probe instead of reusing an in-flight one')
+
+  second.resolve({ ok: true, json: async () => ({ ok: true, supported: true }) } as Response)
+  assert.equal(await fresh, true)
+  assert.equal(hostFileClipboardSupported(), true)
+
+  // Stale first probe resolving late with supported=false must not overwrite the newer result.
+  first.resolve({ ok: true, json: async () => ({ ok: true, supported: false }) } as Response)
+  await stale
+  assert.equal(hostFileClipboardSupported(), true)
 })

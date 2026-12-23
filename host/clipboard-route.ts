@@ -41,7 +41,7 @@ const MACOS_JXA = [
   '}',
 ].join('\n')
 
-const WINDOWS_PS = '[Console]::InputEncoding=[Text.Encoding]::UTF8;$i=@([Console]::In.ReadToEnd()|ConvertFrom-Json);if(!$i.Count){exit 1};Set-Clipboard -Path $i'
+const WINDOWS_PS = '[Console]::InputEncoding=[System.Text.Encoding]::UTF8;$i=@([Console]::In.ReadToEnd()|ConvertFrom-Json);if(!$i.Count){exit 1};Set-Clipboard -Path $i'
 
 class RouteError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message) }
@@ -144,6 +144,12 @@ function parseAttachments(body: unknown): NoteAttachment[] {
 }
 
 async function stageAttachments(sidecarDir: string, attachments: readonly NoteAttachment[]) {
+  const dirInfo = await lstat(sidecarDir).catch(error => {
+    if (isFsError(error, 'ENOENT')) throw new RouteError(404, 'ATTACHMENT_NOT_FOUND', 'attachment not found')
+    throw error
+  })
+  if (!dirInfo.isDirectory()) throw new RouteError(502, 'CLIPBOARD_FAILED', 'attachment sidecar is not a directory')
+
   const stageRoot = join(sidecarDir, STAGE_DIR)
   const batchId = `${Date.now().toString(36).padStart(10, '0')}-${randomUUID().slice(0, 8)}`
   const batchDir = join(stageRoot, batchId)
@@ -154,7 +160,7 @@ async function stageAttachments(sidecarDir: string, attachments: readonly NoteAt
     for (let i = 0; i < attachments.length; i += 1) {
       const source = join(sidecarDir, attachments[i].id)
       const info = await lstat(source).catch(error => {
-        if (isFsError(error, 'ENOENT', 'ENOTDIR', 'ELOOP')) throw new RouteError(404, 'ATTACHMENT_NOT_FOUND', 'attachment not found')
+        if (isFsError(error, 'ENOENT', 'ELOOP')) throw new RouteError(404, 'ATTACHMENT_NOT_FOUND', 'attachment not found')
         throw error
       })
       if (!info.isFile() || info.size !== attachments[i].size || info.size < 1 || info.size > MAX_ATTACHMENT_BYTES) {
@@ -177,8 +183,10 @@ async function stageAttachments(sidecarDir: string, attachments: readonly NoteAt
 
 async function pruneOldBatches(stageRoot: string, keep: string): Promise<void> {
   try {
-    const stale = (await readdir(stageRoot)).filter(name => name !== keep).sort().slice(0, -(MAX_BATCHES - 1))
-    await Promise.all(stale.map(name => rm(join(stageRoot, name), { recursive: true, force: true }).catch(() => {})))
+    const others = (await readdir(stageRoot)).filter(name => name !== keep).sort()
+    const excess = others.length - (MAX_BATCHES - 1)
+    if (excess <= 0) return
+    await Promise.all(others.slice(0, excess).map(name => rm(join(stageRoot, name), { recursive: true, force: true }).catch(() => {})))
   } catch { /* best-effort */ }
 }
 

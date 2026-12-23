@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import test from 'node:test'
 import { registerAttachmentRoute } from '../host/attachment-route.js'
 import {
@@ -219,4 +219,12 @@ test('宿主文件剪贴板拒绝未授权、代理转发、SSH、无效负载�
   const unsupported = await fixture(t, { supported: false })
   assert.deepEqual(await (await unsupported.getStatus()).json(), { ok: true, supported: false })
   assert.equal((await unsupported.copyFiles({ attachments: [att] })).status, 503)
+
+  // Non-directory or symlinked sidecar directory must fail with 502 instead of following the link or returning 404.
+  const badSidecar = await fixture(t)
+  await mkdir(dirname(badSidecar.sidecarDir), { recursive: true })
+  await writeFile(badSidecar.sidecarDir, 'not-a-dir')
+  const nonDirRes = await badSidecar.copyFiles({ attachments: [att] })
+  assert.equal(nonDirRes.status, 502)
+  assert.equal((await nonDirRes.json()).code, 'CLIPBOARD_FAILED')
 })

@@ -69,6 +69,7 @@ const isLocalOrigin = () =>
 
 let hostState: 'unknown' | 'supported' | 'unsupported' = 'unknown'
 let hostProbe: Promise<boolean> | null = null
+let probeEpoch = 0
 const listeners = new Set<() => void>()
 const setHostState = (next: typeof hostState) => {
   if (hostState === next) return
@@ -81,23 +82,29 @@ export const subscribeHostFileClipboard = (listener: () => void) => {
   return () => { listeners.delete(listener) }
 }
 export const hostFileClipboardSupported = () => hostState === 'supported'
-export const resetHostFileClipboard = () => { hostProbe = null; setHostState('unknown') }
+export const resetHostFileClipboard = () => { probeEpoch += 1; hostProbe = null; setHostState('unknown') }
 
 export async function probeHostFileClipboard(force = false): Promise<boolean> {
-  if (!isLocalOrigin()) { setHostState('unsupported'); return false }
+  if (!isLocalOrigin()) { probeEpoch += 1; hostProbe = null; setHostState('unsupported'); return false }
   if (!force && hostState !== 'unknown') return hostState === 'supported'
-  return (hostProbe ??= fetch(HOST_ATTACHMENT_CLIPBOARD_PATH, {
+  if (!force && hostProbe) return hostProbe
+  const epoch = ++probeEpoch
+  const run = fetch(HOST_ATTACHMENT_CLIPBOARD_PATH, {
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(4000),
   }).then(async res => {
     const body = res.ok ? await res.json().catch(() => undefined) : undefined
     const ok = body?.ok === true && body?.supported === true
-    setHostState(ok ? 'supported' : 'unsupported')
+    if (epoch === probeEpoch) setHostState(ok ? 'supported' : 'unsupported')
     return ok
   }).catch(() => {
-    setHostState('unsupported')
+    if (epoch === probeEpoch) setHostState('unsupported')
     return false
-  }).finally(() => { hostProbe = null }))
+  }).finally(() => {
+    if (hostProbe === run) hostProbe = null
+  })
+  hostProbe = run
+  return run
 }
 
 export async function copyAttachmentsToHostClipboard(attachments: readonly NoteAttachment[]): Promise<boolean> {
@@ -112,6 +119,7 @@ export async function copyAttachmentsToHostClipboard(attachments: readonly NoteA
     const body = await res.json().catch(() => undefined)
     if (res.ok && body?.ok === true) return true
     if ((res.status === 404 && !body?.code) || body?.code === 'CLIPBOARD_REMOTE' || body?.code === 'CLIPBOARD_UNAVAILABLE') {
+      probeEpoch += 1
       hostProbe = null
       setHostState('unsupported')
     }
