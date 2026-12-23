@@ -1,7 +1,7 @@
-/** A note's text. Long notes start folded, with one button to show the rest. */
+/** A note's text. Long notes start folded, with a line below that opens and closes them. */
 import React from 'react'
 import { scrollRowStartIntoView } from './position'
-import { IconChevron } from './primitives'
+import { Tooltip, withTooltip } from './primitives'
 
 const h = React.createElement
 
@@ -15,12 +15,13 @@ export function NoteText({ text, say }: { text: string; say: (key: string) => st
   // Kept only while the row is mounted, so a reopened panel starts folded.
   const [expanded, setExpanded] = React.useState(false)
   const folded = foldable && !expanded
+  const label = say(expanded ? 'item.collapse' : 'item.expand')
 
   React.useLayoutEffect(() => {
     const node = textRef.current
     if (!node) return undefined
     // scrollHeight covers the hidden lines too, so folding never changes the answer.
-    // The button takes a line itself: folding away a single line would save nothing.
+    // The button takes most of a line itself: folding away a single line would save nothing.
     const measure = () => {
       const lines = Math.round(node.scrollHeight / parseFloat(window.getComputedStyle(node).lineHeight))
       setFoldable(lines > FOLDED_LINES + 1)
@@ -45,10 +46,10 @@ export function NoteText({ text, say }: { text: string; say: (key: string) => st
       'data-folded': folded ? '' : undefined,
       style: folded ? { WebkitLineClamp: FOLDED_LINES } : undefined,
     }, text),
-    foldable && h('button', {
-      type: 'button', className: 'dsh-an-foldToggle', 'aria-expanded': expanded, 'aria-controls': id,
-      onClick: () => setExpanded(!expanded),
-    }, h('span', { className: 'dsh-an-chevron', 'data-open': expanded, 'aria-hidden': true }, h(IconChevron)),
-    say(expanded ? 'item.collapse' : 'item.expand')),
+    foldable && withTooltip(label, h('button', {
+      type: 'button', className: 'dsh-an-foldToggle',
+      'aria-label': label, 'aria-expanded': expanded, 'aria-controls': id,
+      title: Tooltip ? undefined : label, onClick: () => setExpanded(!expanded),
+    })),
   )
 }

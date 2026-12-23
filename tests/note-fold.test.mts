@@ -32,7 +32,7 @@ async function openPanel(t, texts: Record<string, string>) {
   const row = (id: string) => [...app.document.querySelectorAll('.dsh-an-row')].find(node => node.dataset.rowId.includes(id))
   const state = (id: string) => ({
     folded: row(id).querySelector('.dsh-an-text').hasAttribute('data-folded'),
-    button: row(id).querySelector('.dsh-an-foldToggle')?.textContent,
+    button: row(id).querySelector('.dsh-an-foldToggle')?.getAttribute('aria-label') ?? undefined,
   })
   return {
     app, row, state,

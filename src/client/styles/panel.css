@@ -141,7 +141,10 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-rowArchived .dsh-an-text{color:var(--dsw-alias-label-secondary)}
 /* NoteText sets the line count, so measuring and clamping share one number. */
 .dsh-an-text[data-folded]{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-.dsh-an-foldToggle{display:flex;align-items:center;gap:2px;min-height:24px;margin:0 0 0 -2px;padding:0 var(--an-space-1) 0 0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);font-weight:500;text-align:left;cursor:pointer;transition:var(--an-transition)}
+/* A bare line. The button spans the text column and reaches up into the last line, so the target stays 24px high. */
+.dsh-an-foldToggle{position:relative;display:grid;place-items:center;width:100%;height:16px;margin:0;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;transition:var(--an-transition)}
+.dsh-an-foldToggle::before{content:"";width:40px;height:2px;border-radius:var(--an-radius-pill);corner-shape:round;background:currentColor}
+.dsh-an-foldToggle::after{content:"";position:absolute;inset:-8px 0 0}
 .dsh-an-foldToggle:active{color:var(--dsw-alias-label-primary)}
 /* Age and actions share one grid cell, so the swap never reflows the text. */
 .dsh-an-trail{display:grid;align-items:center;justify-items:end;min-height:24px;margin:-2px 0 0}
