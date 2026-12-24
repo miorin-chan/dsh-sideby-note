@@ -129,17 +129,19 @@ export function registerAttachmentMenus(ctx: Context): AttachmentMenusHandle {
     const service = scope.contextMenus
     const actions: FileActions = scope.fileActions
     const lifetime = new AbortController()
-    const resolveLocale = (): LocaleLike | undefined => {
-      const scoped = (scope as { locale?: LocaleLike; get?: (name: string) => unknown })
-      return scoped.locale ?? (scoped.get?.('locale') as LocaleLike | undefined) ?? (ctx.get?.('locale') as LocaleLike | undefined)
-    }
-    const resolveDesktopFiles = (): DesktopFilesLike | undefined => {
-      const scoped = (scope as { remote?: { desktopFiles?: DesktopFilesLike }; get?: (name: string) => unknown })
-      const remote = scoped.remote
-        ?? (scoped.get?.('remote') as { desktopFiles?: DesktopFilesLike } | undefined)
-        ?? (ctx.get?.('remote') as { desktopFiles?: DesktopFilesLike } | undefined)
-      return remote?.desktopFiles
-    }
+    const resolveLocale = (): LocaleLike | undefined => (
+      typeof scope.get === 'function'
+        ? (scope.get('locale') as LocaleLike | undefined)
+        : (scope as { locale?: LocaleLike }).locale
+    ) ?? (typeof ctx.get === 'function' ? (ctx.get('locale') as LocaleLike | undefined) : undefined)
+    const resolveDesktopFiles = (): DesktopFilesLike | undefined => (
+      typeof scope.get === 'function'
+        ? (scope.get('remote:desktopFiles') as DesktopFilesLike | undefined)
+          ?? ((scope.get('remote') ?? (typeof ctx.get === 'function' ? ctx.get('remote') : undefined)) as
+            | { desktopFiles?: DesktopFilesLike }
+            | undefined)?.desktopFiles
+        : (scope as { remote?: { desktopFiles?: DesktopFilesLike } }).remote?.desktopFiles
+    )
     const label = (key: FileActionLabelKey) => readFileActionLabel(resolveLocale(), key)
     const saveAttachment = async (attachment: NoteAttachment, mode: 'saveAs' | 'download') => {
       lifetime.signal.throwIfAborted()

@@ -58,7 +58,7 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
     name: 'guard-prober',
     inject: ['slots'],
     apply(ctx) {
-      ctx.inject(['remote.speech'], scope => {
+      ctx.inject(['remote:speech'], scope => {
         assert.throws(
           () => (scope as unknown as { remote?: unknown }).remote,
           /cannot get property "remote" without inject/,
@@ -75,7 +75,7 @@ test('real Cordis Context mounts and withdraws remote.speech without uninjected 
   // 1. Standalone remote.speech without a parent `remote` service (where `scope.get("remote")` is undefined).
   class StandaloneSpeechService extends Service {
     constructor(ctx: Context) {
-      super(ctx, 'remote.speech')
+      super(ctx, 'remote:speech')
     }
     catalog() {
       return Promise.resolve({ ok: true as const, value: CATALOG })
@@ -150,7 +150,7 @@ test('disposing remote.speech removes only the microphone and keeps active selec
   const app = await bootBundle(t, { cordisRoot: root })
   await app.open()
   class LiveSpeechService extends Service {
-    constructor(ctx: Context) { super(ctx, 'remote.speech') }
+    constructor(ctx: Context) { super(ctx, 'remote:speech') }
     catalog() { return Promise.resolve({ ok: true as const, value: CATALOG }) }
     transcribe() { return Promise.resolve({ ok: false as const, error: { message: 'unused' } }) }
   }

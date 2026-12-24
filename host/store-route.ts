@@ -127,7 +127,12 @@ export function registerStoreRoutes(server: Pick<WebServer, 'register'>, options
           }
           const registry = ctx.get('workspaceRegistry')
           const workspace = registry?.get(body.workspaceId as WorkspaceId)
-          const available = workspace !== undefined && await workspace.status() === 'ok'
+          const environment = workspace !== undefined
+            ? registry?.environments.get(workspace.defaultEnvironmentId)
+            : undefined
+          const available = workspace !== undefined
+            && environment !== undefined
+            && (await registry!.environments.unavailable([environment.resources[0]])).length === 0
             && registry?.get(workspace.id) === workspace
           sendJson(response, 200, { ok: true, available })
           return
