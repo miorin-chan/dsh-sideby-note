@@ -100,7 +100,6 @@ test('host and browser entries use the package identity', () => {
   assert.match(client, /ctx\.slots\.inject\('conversation\.hero\.options'/)
   assert.match(client, /id: `\$\{PANEL_ID\}\.new-session`/)
   assert.match(client, /ctx\.slots\.inject\('conversation\.composer\.dock'/)
-  assert.doesNotMatch(client, /conversation\.chat\.assistant-actions/)
   assert.match(client, /function MemoPopover/)
   assert.match(client, /refreshHeaderEntry/)
   assert.match(client, /dsh-an-headerBtn/)
@@ -415,7 +414,7 @@ test('colours come from theme aliases, never from a second palette', () => {
   for (const match of css.matchAll(/var\((--[a-z0-9-]+)/g)) {
     const token = match[1]
     assert.ok(
-      token.startsWith('--dsw-') || token.startsWith('--ds-') || token.startsWith('--an-') || token.startsWith('--dsh-an-') || token.startsWith('--dsh-scrollbar') || token.startsWith('--dsh-frame-'),
+      token.startsWith('--dsw-') || token.startsWith('--ds-') || token.startsWith('--an-') || token.startsWith('--dsh-an-') || token.startsWith('--dsh-scrollbar') || token.startsWith('--dsh-frame-') || token === '--dsh-content-font-delta',
       `unknown token ${token}`,
     )
   }

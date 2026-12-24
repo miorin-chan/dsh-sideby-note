@@ -9,6 +9,7 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -51,8 +52,10 @@ import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
 import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
-import { hasExchange, registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
-import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolRowProps } from './ui/SummaryToolRow'
+import { registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
+import { REPLY_ACTIONS_SLOT, SummaryAction, useSummarizable } from './ui/SummaryAction'
+import { createSummaryRequest } from './ui/summaryRequest'
+import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolSlotProps } from './ui/SummaryToolRow'
 import { ARCHIVE_VIEWER_SERVICE, getArchiveOpener, requestArchive } from '@miorin/dsh-session-list/archive'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
 import { connectVoice } from '@miorin/dsh-voice-dictation'
@@ -208,11 +211,11 @@ export function apply(ctx: Context): void {
 
   const toastSeat = createToastSeat(tr)
   let summarySessionId: string | undefined
+  const summaryRequest = createSummaryRequest(id => id === summarySessionId && !sessionIssue(id))
   ctx.inject?.(['commandUi'], scope => {
     const dispose = registerNoteCommands(scope.commandUi, {
       getComposerInput, getSessionInput, getActiveSessionId: () => activeSessionId,
-      canSummarize: id => id === summarySessionId && !sessionIssue(id),
-      say: tr, showToast: toastSeat.showText,
+      summary: summaryRequest, say: tr, showToast: toastSeat.showText,
     })
     scope.effect?.(() => dispose)
   })
@@ -742,9 +745,7 @@ export function apply(ctx: Context): void {
     const listing = useSessions(state => state?.phase)
     const blank = props.useSession?.(session => session.blank)
     const sessionReady = !blank && !summary?.blank && (!props.newSessionPage || (blank ?? summary?.blank) === false)
-    const idle = props.useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
-      && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
-    const canSummarize = props.useConversation?.(conversation => idle && hasExchange(conversation))
+    const canSummarize = useSummarizable(props)
     React.useLayoutEffect(() => {
       summarySessionId = canSummarize && sessionReady && !snapshot?.archivedSessionIds?.includes(sessionId as SessionIdOf)
         ? sessionId : undefined
@@ -978,7 +979,7 @@ export function apply(ctx: Context): void {
     })
   }
 
-  function SidebySummaryToolRow(props: Omit<SummaryToolRowProps, 'say'>) {
+  function SidebySummaryToolRow(props: SummaryToolSlotProps) {
     return h(SummaryToolRow, { ...props, say: tr })
   }
 
@@ -992,6 +993,31 @@ export function apply(ctx: Context): void {
       SidebySummaryToolRow,
     ),
   )
+
+  // Reading aloud and translation sit at 20, and the actions that open another chat start at 30.
+  // The native fork always follows the whole slot.
+  ctx.slots.inject(REPLY_ACTIONS_SLOT, () => {
+    const lifetime = new AbortController()
+    const summarize = async (sessionId: string) => {
+      const notice = summaryRequest.available(sessionId, getComposerInput(sessionId)?.state.getSnapshot())
+        ? await summaryRequest.send(sessionId, '', lifetime.signal) : 'composer.summaryUnavailable'
+      if (!lifetime.signal.aborted) toastSeat.showText(tr(notice ?? 'composer.saved'), notice ? null : 'success')
+    }
+    const unregister = ctx.slots.register(
+      {
+        name: REPLY_ACTIONS_SLOT,
+        id: PANEL_ID,
+        order: 25,
+        locale: NS,
+        inject: () => ({ say: tr, summarize }),
+      },
+      SummaryAction,
+    )
+    return () => {
+      lifetime.abort()
+      unregister()
+    }
+  })
 
   const mainPanelId = PANEL_ID as MainPanelId
   ctx.slots.inject('main', () =>

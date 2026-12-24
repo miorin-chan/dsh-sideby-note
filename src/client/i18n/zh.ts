@@ -46,7 +46,7 @@ export const zh = {
   "composer.summaryPending": "上次总结还没保存。请清空输入框，先执行 /note-summary 重试保存",
   "composer.summaryUnavailable": "当前无法总结至边记部",
   "composer.summaryNotSaved": "本轮未将总结写入边记部",
-  "composer.summaryRetrySave": "总结已生成但未保存，再次执行 /note-summary 只会重试保存",
+  "composer.summaryRetrySave": "总结已生成但未保存，再次总结只会重试保存",
   "composer.saved": "已发至边记部",
   "composer.savedDraftKept": "已保存便笺，原草稿已保留",
   "composer.overBudget": "这条便笺有点长，再按一次回车就保存",

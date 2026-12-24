@@ -48,7 +48,7 @@ export const es: Record<MessageKey, string> = {
   "composer.summaryPending": "El último resumen aún no se ha guardado. Vacía la entrada y ejecuta primero /note-summary.",
   "composer.summaryUnavailable": "El resumen en Sideby Note no está disponible",
   "composer.summaryNotSaved": "En este turno no se guardó un resumen",
-  "composer.summaryRetrySave": "El resumen se generó, pero no se guardó. Repite /note-summary para reintentar solo el guardado.",
+  "composer.summaryRetrySave": "El resumen se generó, pero no se guardó. Al resumir de nuevo solo se reintentará el guardado.",
   "composer.saved": "Enviado a Sideby Note",
   "composer.savedDraftKept": "Nota guardada. Se conservó el borrador del chat.",
   "composer.overBudget": "Esta nota es algo larga. Pulse Enter de nuevo para guardarla igualmente.",

@@ -9,7 +9,9 @@ export const SUMMARY_TOOL_NAME = 'save_sideby_summary'
 
 type SummaryRowState = 'running' | 'ok' | 'retry' | 'error' | 'stopped'
 
-export type SummaryToolRowProps = Partial<ToolCallViewProps & PropsLocale<typeof NS>> & {
+export type SummaryToolSlotProps = Partial<ToolCallViewProps & PropsLocale<typeof NS>>
+
+type SummaryToolRowProps = SummaryToolSlotProps & {
   say: (key: MessageKey) => string
 }
 

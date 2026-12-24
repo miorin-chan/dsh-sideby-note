@@ -48,7 +48,7 @@ export const en: Record<MessageKey, string> = {
   "composer.summaryPending": "The last summary is not saved yet. Clear the input and run /note-summary to save it first.",
   "composer.summaryUnavailable": "Sideby Note summarization is unavailable",
   "composer.summaryNotSaved": "This turn did not save a summary",
-  "composer.summaryRetrySave": "Summary generated but not saved. Run /note-summary again to retry saving only.",
+  "composer.summaryRetrySave": "Summary generated but not saved. Summarize again to retry saving only.",
   "composer.saved": "Sent to Sideby Note",
   "composer.savedDraftKept": "Note saved. Your chat draft was kept.",
   "composer.overBudget": "This note is a bit long. Press Enter again to save it anyway.",

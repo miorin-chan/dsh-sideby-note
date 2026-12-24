@@ -29,10 +29,15 @@ This file records user-visible changes by release.
   the next click copies all remaining attachments onto the local OS file clipboard at once (on local Desktop/host)
   or copies browser-supported images one by one (on remote Web), archiving the intact original note on the final step.
   While copy progress is active, an inline **Undo** button restores the full note view in one click.
+- Click **Summarize to Sideby Note** below the latest reply to save the chat topic as a note, without typing a command.
+  Your chat draft is neither read nor changed.
+  `/note-summary` still works and accepts a request.
 - 便笺不再限制长度。
   超过约 280 个汉字或 560 个西文字母时，录入框和 `/note` 会先提示偏长，不改动再按一次 `Enter` 就完整保存。
   `/note-summary` 前的要求也一样，超过约 500 个汉字或 1000 个西文字母时才提示。
   清单里有超过 280 字符的便笺时，0.1.7 及更早版本无法打开便笺存储，换回旧版本前请先缩短这些便笺。
+- 点最后一条回复下方的 **总结至边记部**，不输入指令也能把会话主题记为便笺，输入框里的草稿不受影响。
+  需要另提要求时仍用 `/note-summary`。
 - 长便笺在清单里默认折叠到 6 行，点正文下方的宽箭头查看全文，再点一次重新折叠。
 - 草稿和便笺中的所有已保存附件（含非图片文件、
   音视频卡片及图片预览失败后的回退卡片）现已接入 DSH 原生右键/键盘菜单（桌面端「另存为…」

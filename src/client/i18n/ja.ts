@@ -48,7 +48,7 @@ export const ja: Record<MessageKey, string> = {
   "composer.summaryPending": "前回の要約がまだ保存されていません。入力欄を空にして、先に /note-summary を実行してください",
   "composer.summaryUnavailable": "Sideby Note に要約を保存できません",
   "composer.summaryNotSaved": "このターンでは要約が保存されませんでした",
-  "composer.summaryRetrySave": "要約は生成済みです。/note-summary を再実行すると保存のみ再試行します。",
+  "composer.summaryRetrySave": "要約は生成済みです。もう一度要約すると保存のみ再試行します。",
   "composer.saved": "Sideby Note に送りました",
   "composer.savedDraftKept": "メモを保存しました。チャットの下書きは残っています",
   "composer.overBudget": "メモが少し長めです。もう一度 Enter を押すとこのまま保存します",

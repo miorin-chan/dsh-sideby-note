@@ -212,6 +212,7 @@ async function setup(options = {}) {
   const exported = loaded.factory(requireShim)
 
   const registered = []
+  const slotDisposers = new Map()
   const locale = {
     bind: () => key => key,
     register: () => {},
@@ -268,7 +269,7 @@ async function setup(options = {}) {
       if (typeof dispose === 'function') dispose()
     },
     slots: {
-      inject: (name, factory) => factory(),
+      inject: (name, factory) => { slotDisposers.set(name, factory()) },
       register: (meta, component) => {
         registered.push({ meta, component })
         return () => {}
@@ -335,7 +336,7 @@ async function setup(options = {}) {
     return popover
   }
 
-  return { window, dom, domain, store, calls, attachments, requests, composerScopes, previewUrls, createdBlobs, revokedPreviews, openPanel, openMain, addNote, settle, act, disposeCommands, React, slash, menu }
+  return { window, dom, domain, store, calls, attachments, requests, composerScopes, previewUrls, createdBlobs, revokedPreviews, openPanel, openMain, addNote, settle, act, disposeCommands, React, slash, menu, registered, slotDisposers }
 }
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
@@ -860,6 +861,119 @@ for (const blocked of [{ running: true }, { blank: true }, { attachments: ['atta
   })
 }
 
+const REPLY_ACTIONS = 'conversation.chat.assistant-actions'
+
+/** Mount the action rows of two replies, followed by a turn that ended without reply text. */
+async function replySession(t, options = {}) {
+  const session = await commandSession(t, options)
+  const { React, act, window, registered } = session
+  const entry = registered.find(({ meta }) => meta.name === REPLY_ACTIONS)
+  const tail = messageId => ({ data: new Map([['turn-tail', { closing: messageId ? { finalNode: { messageId } } : null }]]) })
+  const chat = { timeline: { turnOrder: [1, 2, 3], turns: new Map([[1, tail('reply-1')], [2, tail('reply-2')], [3, tail()]]) } }
+  const props = {
+    ...entry.meta.inject('session-1'),
+    sessionId: 'session-1',
+    useChat: select => select(chat),
+    useSessions: select => select({ byId: options.missing ? {} : { 'session-1': { origin: options.origin } } }),
+    useWorkspaces: select => select({ archivedSessionIds: options.archived ? ['session-1'] : [] }),
+    useSession: select => select({ openState: 'open', pendingSubmissions: [], running: options.running }),
+    useConversation: select => select({ views: new Map([['chat', {
+      navigation: { items: () => [{ turn: 1, prompt: '问题', response: '回答' }] },
+      timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
+    }]]) }),
+  }
+  const container = window.document.createElement('div')
+  window.document.body.append(container)
+  const { createRoot } = await import('react-dom/client')
+  const root = createRoot(container)
+  await act(async () => root.render(['reply-1', 'reply-2'].map(messageId =>
+    React.createElement('div', { key: messageId, 'data-reply': messageId }, React.createElement(entry.component, { ...props, messageId })))))
+  const button = (reply = 'reply-2') => container.querySelector(`[data-reply="${reply}"] button`)
+  const click = async () => {
+    await act(async () => { button().click() })
+    await session.settle(20)
+  }
+  return { ...session, order: entry.meta.order, button, click, unmount: () => act(async () => root.unmount()) }
+}
+
+test('最后一条回复的按钮按默认写法总结，进行中不重复执行，也不动输入框的草稿和附件', async t => {
+  const result = Promise.withResolvers()
+  const requests = []
+  const { type, button, click, act, settle, toast, snapshot, order, unmount } = await replySession(t, { summarize: request => {
+    requests.push(request)
+    return result.promise
+  } })
+  assert.ok(order > 20 && order < 30, '排在朗读和翻译之后、新开会话的按钮之前')
+  assert.ok(!button('reply-1'), '较早的回复不带按钮')
+  assert.equal(button().getAttribute('aria-label'), '总结至边记部')
+  await type('下一条消息', ['attachment-1'])
+  await click()
+  assert.ok(button().hasAttribute('data-action-ongoing'))
+  await click()
+  assert.deepEqual(requests, [{ sessionId: 'session-1', instruction: '', retryOnly: false }])
+  await act(async () => result.resolve(json(200, { outcome: 'saved' })))
+  await settle(20)
+  assert.match(toast(), /已发至边记部/)
+  assert.equal(button().hasAttribute('data-action-ongoing'), false)
+  assert.equal(snapshot().draft, '下一条消息')
+  assert.deepEqual(snapshot().attachmentIds, ['attachment-1'])
+  await unmount()
+})
+
+test('/note-summary 生成但未保存的摘要可由回复按钮重试保存', async t => {
+  const requests = []
+  const { type, choose, click, settle, toast, unmount } = await replySession(t, { summarize: request => {
+    requests.push(request)
+    return json(200, { outcome: requests.length === 1 ? 'retry-save' : 'saved' })
+  } })
+  await type('用英文 /note-summary')
+  await choose('click', 'note-summary')
+  await settle(20)
+  assert.match(toast(), /只会重试保存/)
+  await click()
+  assert.deepEqual(requests[1], { sessionId: 'session-1', instruction: '', retryOnly: true })
+  assert.match(toast(), /已发至边记部/)
+  await unmount()
+})
+
+test('会话忙碌时回复按钮说明原因，点击不发起总结', async t => {
+  const { button, click, calls, window, unmount } = await replySession(t, { running: true })
+  assert.equal(button().getAttribute('aria-disabled'), 'true')
+  assert.match(window.document.getElementById(button().getAttribute('aria-describedby')).textContent, /当前无法总结/)
+  await click()
+  assert.equal(calls.some(call => call.url.endsWith('/summary')), false)
+  await unmount()
+})
+
+for (const [name, options] of [
+  ['子代理会话', { origin: 'subagent' }],
+  ['已归档会话', { archived: true }],
+  ['不在会话列表中的预览', { missing: true }],
+] as const) {
+  test(`${name}的回复不显示总结按钮`, async t => {
+    const { button, unmount } = await replySession(t, options)
+    assert.ok(!button())
+    await unmount()
+  })
+}
+
+test('卸载回复按钮时中止总结请求，迟到的结果不提示', async t => {
+  const result = Promise.withResolvers()
+  let signal
+  const { click, act, settle, toast, slotDisposers, unmount } = await replySession(t, { summarize: (_request, init) => {
+    signal = init.signal
+    return result.promise
+  } })
+  await click()
+  assert.equal(signal.aborted, false)
+  slotDisposers.get(REPLY_ACTIONS)()
+  assert.equal(signal.aborted, true)
+  await act(async () => result.resolve(json(200, { outcome: 'saved' })))
+  await settle(20)
+  assert.equal(toast(), undefined)
+  await unmount()
+})
+
 test('save_sideby_summary 通过 tool.call.toolview 渲染本地化边记部工具行并覆盖各状态', async t => {
   const app = await bootBundle(t, { locale: 'zh' })
   const entry = app.registered.find(item => item.meta.name === 'tool.call.toolview' && item.meta.key === 'save_sideby_summary')
@@ -964,7 +1078,7 @@ test('save_sideby_summary 通过 tool.call.toolview 渲染本地化边记部工�
   })
   assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'retry')
   assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '未保存，可重试 · 排查导入超时')
-  assert.match(host.querySelector('.dsh-an-toolCard')?.textContent ?? '', /再次执行 \/note-summary 只会重试保存/)
+  assert.match(host.querySelector('.dsh-an-toolCard')?.textContent ?? '', /再次总结只会重试保存/)
 
   // 5. result 失败与停止（带英文槽位翻译 t 验证语言切换）
   await app.act(async () => {

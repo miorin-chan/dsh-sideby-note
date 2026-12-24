@@ -48,7 +48,7 @@ export const fr: Record<MessageKey, string> = {
   "composer.summaryPending": "Le dernier résumé n’est pas encore enregistré. Videz la saisie et lancez d’abord /note-summary.",
   "composer.summaryUnavailable": "Le résumé dans Sideby Note est indisponible",
   "composer.summaryNotSaved": "Aucun résumé n’a été enregistré pendant ce tour",
-  "composer.summaryRetrySave": "Résumé généré mais non enregistré. Relancez /note-summary pour réessayer uniquement l’enregistrement.",
+  "composer.summaryRetrySave": "Résumé généré mais non enregistré. Résumer à nouveau ne relancera que l’enregistrement.",
   "composer.saved": "Envoyé à Sideby Note",
   "composer.savedDraftKept": "Note enregistrée. Le brouillon de la conversation a été conservé.",
   "composer.overBudget": "Cette note est un peu longue. Appuyez de nouveau sur Entrée pour l’enregistrer quand même.",

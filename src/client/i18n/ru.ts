@@ -48,7 +48,7 @@ export const ru: Record<MessageKey, string> = {
   "composer.summaryPending": "Прошлый итог ещё не сохранён. Очистите поле ввода и сначала выполните /note-summary.",
   "composer.summaryUnavailable": "Создание итога в Sideby Note недоступно",
   "composer.summaryNotSaved": "В этом ходе итог не был сохранён",
-  "composer.summaryRetrySave": "Итог готов, но не сохранён. Повторите /note-summary, чтобы повторить только сохранение.",
+  "composer.summaryRetrySave": "Итог готов, но не сохранён. При повторном запуске повторится только сохранение.",
   "composer.saved": "Отправлено в Sideby Note",
   "composer.savedDraftKept": "Заметка сохранена. Черновик в чате остался.",
   "composer.overBudget": "Заметка длинновата. Нажмите Enter ещё раз, чтобы всё равно сохранить её.",

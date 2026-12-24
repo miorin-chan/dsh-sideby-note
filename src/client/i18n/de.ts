@@ -48,7 +48,7 @@ export const de: Record<MessageKey, string> = {
   "composer.summaryPending": "Die letzte Zusammenfassung ist noch nicht gespeichert. Eingabe leeren und zuerst /note-summary ausführen.",
   "composer.summaryUnavailable": "Zusammenfassen in Sideby Note ist nicht verfügbar",
   "composer.summaryNotSaved": "In dieser Runde wurde keine Zusammenfassung gespeichert",
-  "composer.summaryRetrySave": "Zusammenfassung erstellt, aber nicht gespeichert. /note-summary erneut ausführen, um nur das Speichern zu wiederholen.",
+  "composer.summaryRetrySave": "Zusammenfassung erstellt, aber nicht gespeichert. Erneutes Zusammenfassen wiederholt nur das Speichern.",
   "composer.saved": "An Sideby Note gesendet",
   "composer.savedDraftKept": "Notiz gespeichert. Ihr Chatentwurf bleibt erhalten.",
   "composer.overBudget": "Diese Notiz ist etwas lang. Drücken Sie erneut Enter, um sie trotzdem zu speichern.",

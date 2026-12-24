@@ -36,6 +36,12 @@
   唯一的例外是长度提示：从菜单选中后指令已被 DSH 移除，草稿只剩正文，此时的 `Enter` 是对提示的回答。
   流程记下提示时的草稿和 `draftRev`，两者都未变时接管这次 `Enter`，任何编辑都会让它失效。
   输入框侧另注册一个不提供候选的输入源，只在文字写到指令后面时抛出本地化拒绝提示并保留草稿。
+- 回复操作栏按钮注册在 `conversation.chat.assistant-actions`，`order` 为 25。
+  宿主的朗读和消息翻译插件用 20，引用到新对话与提炼会话两个插件用 30 和 35，原生分叉固定排在整个插槽之后。
+  按钮按 `turn-tail` 数据找出最后一条有正文的回复。
+  总结回合只调用工具、没有正文，因此总结后按钮仍留在原回复下。
+  按钮与 `/note-summary` 共用 `ui/summaryRequest.ts` 的同一个实例，任一入口都能重试另一入口未保存的摘要。
+  请求期间按钮带 `data-action-ongoing`，让宿主保持操作栏可见。
 - 总结请求携带 `instruction` 与 `retryOnly`，宿主校验要求的类型，只以 `JSON_BODY_LIMIT` 限制请求体大小。
   要求单独成段放在默认写法之后，固定约束排在最后，保存工具的参数说明也随之改用中性描述。
   宿主把要求与未保存的摘要一起保留。相同或空的要求只重试保存，不同的要求返回 `retry-pending`。
@@ -51,7 +57,7 @@
   客户端经公开 `tool.call.toolview` 槽位（`key: 'save_sideby_summary'`）挂载 `SummaryToolRow`，
   复用宿主 `DisclosureRow`、`TextShimmer` 与 `InspectButton` 呈现本地化工具行，并兼容无 `meta` 的历史调用记录。
   `agent/pre-step` 核对进入回合的请求，`session/event` 在目标回合结束时立即撤销这组注册。
-  流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次执行 `/note-summary` 只重试存储，不注册工具。
+  流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次总结只重试存储，不注册工具。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
 - 顶部入口与浮窗位置受两个浏览器本地设置控制：`dsh.aside-note.hide-header-entry`（默认隐藏）
@@ -131,7 +137,7 @@ src/client/
 ├─ i18n/                 # zh.ts（键定义源）、其余 7 种 DSH 语言与英文回退
 ├─ domain/               # 纯领域逻辑（不 import React）：三态关联、清洗、排序、递入与剪贴板
 ├─ storage/              # 浏览器本地草稿/偏好/回退存储与宿主 HTTP 同步层
-├─ ui/                   # 面板组件、详情页设置、总结工具行、斜杠命令、语音/术语接入与 hooks
+├─ ui/                   # 面板组件、详情页设置、总结按钮与工具行、斜杠命令、语音/术语接入与 hooks
 └─ styles/panel.css      # 全局 .dsh-an-* 规则与 --an-* 尺度
 index.ts                 # 宿主入口，注册便笺存储、附件与会话总结端点
 host/                    # TypeScript 宿主模块（构建产物与源码同目录，Git 忽略）
@@ -168,6 +174,8 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 存储 | `storage/prefs.ts` | 筛选选择在宿主模式写入 `global`，面板宽高、分区状态、顶部入口显隐开关与浮窗显示位置留在设备本地 |
 | UI 组件 | `ui/MemoPopover.ts` | 组合面板 hook 与组件，同时承载 `shell.overlay` 浮窗（右侧锚定或 `main` 区域居中，动态切换缩放把手角位）与 `main` 全局面板视图 |
 | UI 组件 | `ui/BundleSettings.tsx` | 插件详情页设置面板（`plugins.bundle.config`），基于 `@miorin/dsh-plugin-knobs-ui` 提供「隐藏顶部入口按钮」开关与「浮窗显示位置」分段选择 |
+| UI 组件 | `ui/SummaryAction.tsx` | 最后一条回复下方的总结按钮，以及按钮与会话捕获共用的可总结判断 |
+| UI 组件 | `ui/summaryRequest.ts` | 向宿主请求总结，记录每个会话未保存摘要的要求，供重试使用 |
 | UI 组件 | `ui/SummaryToolRow.tsx` | 通过 `tool.call.toolview`（`key: 'save_sideby_summary'`）渲染本地化总结工具行与展开详情卡片，兼容无 `meta` 的旧记录 |
 | UI 组件 | `PanelHead` / `ScopeSwitch` / `ComposerForm` / `NoteList` / `ClearConfirm` / `TodoRow` / `EmptyState` | 纯展示，数据与回调由面板传入 |
 | UI 组件 | `ui/NoteText.ts` | 便笺正文与长便笺折叠。按 `scrollHeight` 计算实际行数，宽度变化时重新判断，展开状态不落盘 |

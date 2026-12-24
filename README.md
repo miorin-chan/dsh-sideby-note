@@ -55,12 +55,13 @@ This works for plain text of any length. If saving fails, your text stays in the
 With the menu closed, `Enter` may send the message.
 
 **To summarize the conversation**, wait until the chat is idle after a completed exchange,
-then select `/note-summary` in the slash menu.
+then click **Summarize to Sideby Note** below the latest reply, or select `/note-summary` in the slash menu.
 The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
-To change how one note is written, type a request before selecting it,
+To change how one note is written, type a request before selecting the command,
 for example `include the conclusion and next steps /note-summary`.
+The button always uses the default style and leaves the text in your input alone.
 If the write fails, your request stays in the input.
-Run the same command before restarting DSH to retry saving the original summary.
+Click the button or run the same command before restarting DSH to retry saving the original summary.
 
 In the global view, click a workspace name with a pen icon to open a new chat there,
 or click a session name with a pen icon to return to the linked chat.

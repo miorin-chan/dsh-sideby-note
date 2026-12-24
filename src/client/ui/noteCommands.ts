@@ -1,24 +1,13 @@
 import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
-import type { ConversationSnapshot, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { NOTE_BUDGET, SUMMARY_INSTRUCTION_BUDGET, textWeight } from '../domain/budget'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
 import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession } from '../scope'
-import { requestHostRefresh, storageMode } from '../storage/state'
 import { updateWorkspaceNotes } from '../storage/workspace'
 import { icon } from './primitives'
-
-interface ChatAvailability {
-  navigation: { items(): readonly { turn: number; prompt: string; response: string }[] }
-  timeline: { turns: ReadonlyMap<number, { end?: { data: { reason: { kind: string } } } }> }
-}
-
-export function hasExchange(conversation: ConversationSnapshot) {
-  const chat = conversation.views.get('chat' as never) as ChatAvailability | undefined
-  return !!chat?.navigation.items().some(({ turn, prompt, response }) =>
-    prompt && response && chat.timeline.turns.get(turn)?.end?.data.reason.kind === 'completed')
-}
+import type { SummaryRequest } from './summaryRequest'
 
 interface NoteCommands {
   /** The composer of the session on screen. */
@@ -26,7 +15,7 @@ interface NoteCommands {
   /** The composer of any live session, including one the user has left. */
   getSessionInput(sessionId: string): SessionInput | undefined
   getActiveSessionId(): string
-  canSummarize(sessionId: string): boolean
+  readonly summary: SummaryRequest
   say(key: MessageKey, vars?: Record<string, string | number>): string
   showToast(text: string, tone: 'success' | null): void
 }
@@ -104,9 +93,7 @@ function saveCommand(): DraftCommand {
   }
 }
 
-function summaryCommand(canSummarize: NoteCommands['canSummarize'], signal: AbortSignal): DraftCommand {
-  // The request behind each session's generated but unsaved summary.
-  const retained = new Map<string, string>()
+function summaryCommand(summary: SummaryRequest, signal: AbortSignal): DraftCommand {
   return {
     name: 'note-summary',
     icon: icon('IconSparkleRegular') ?? undefined,
@@ -115,36 +102,9 @@ function summaryCommand(canSummarize: NoteCommands['canSummarize'], signal: Abor
     budget: SUMMARY_INSTRUCTION_BUDGET,
     overBudget: 'composer.summaryInstructionOverBudget',
     refuse(sessionId, input) {
-      return storageMode() === 'host' && !input.attachmentIds.length && !input.queue?.length && canSummarize(sessionId)
-        ? undefined : 'composer.summaryUnavailable'
+      return !input.attachmentIds.length && summary.available(sessionId, input) ? undefined : 'composer.summaryUnavailable'
     },
-    async submit(sessionId, _input, instruction) {
-      const previous = retained.get(sessionId)
-      const retryOnly = previous !== undefined && (!instruction || instruction === previous)
-      let outcome: unknown
-      try {
-        const response = await fetch('/api/dsh-sideby-note/summary', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ sessionId, instruction, retryOnly }),
-          signal,
-        })
-        outcome = response.ok ? (await response.json())?.outcome : 'busy'
-      } catch {
-        return 'composer.summaryUnavailable'
-      }
-      if (outcome === 'retry-save') {
-        if (!retryOnly) retained.set(sessionId, instruction)
-        return 'composer.summaryRetrySave'
-      }
-      if (outcome === 'retry-pending') return 'composer.summaryPending'
-      // The host may still hold the summary when it was too busy to answer.
-      if (outcome === 'busy') return 'composer.summaryUnavailable'
-      retained.delete(sessionId)
-      if (outcome === 'not-saved') return 'composer.summaryNotSaved'
-      if (outcome !== 'saved') return 'composer.summaryUnavailable'
-      if (!signal.aborted) requestHostRefresh()
-      return undefined
-    },
+    submit: (sessionId, _input, instruction) => summary.send(sessionId, instruction, signal),
   }
 }
 
@@ -174,7 +134,7 @@ function directCommand(draft: string): { name: CommandName; body: string } | und
 }
 
 export function registerNoteCommands(commands: CommandUiContract, {
-  getComposerInput, getSessionInput, getActiveSessionId, canSummarize, say, showToast,
+  getComposerInput, getSessionInput, getActiveSessionId, summary, say, showToast,
 }: NoteCommands) {
   const lifetime = new AbortController()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -275,7 +235,7 @@ export function registerNoteCommands(commands: CommandUiContract, {
   }
 
   register(saveCommand())
-  register(summaryCommand(canSummarize, lifetime.signal))
+  register(summaryCommand(summary, lifetime.signal))
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     window.addEventListener('keydown', event => {

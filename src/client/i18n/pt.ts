@@ -48,7 +48,7 @@ export const pt: Record<MessageKey, string> = {
   "composer.summaryPending": "O último resumo ainda não foi salvo. Limpe a entrada e execute primeiro /note-summary.",
   "composer.summaryUnavailable": "O resumo no Sideby Note está indisponível",
   "composer.summaryNotSaved": "Nenhum resumo foi salvo neste turno",
-  "composer.summaryRetrySave": "Resumo gerado, mas não salvo. Repita /note-summary para tentar apenas salvar.",
+  "composer.summaryRetrySave": "Resumo gerado, mas não salvo. Resumir de novo tentará apenas salvar.",
   "composer.saved": "Enviado ao Sideby Note",
   "composer.savedDraftKept": "Nota salva. O rascunho da conversa foi mantido.",
   "composer.overBudget": "Esta nota está um pouco longa. Pressione Enter novamente para salvá-la mesmo assim.",
