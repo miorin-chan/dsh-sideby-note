@@ -1,118 +1,55 @@
 # Agent Guidelines
 
-> This file is auto-generated and should be immutable. NEVER edit it by hand.
+Project rules for Sideby Note (边记部).
+Bundle-specific rules supplementing the enclosing workspace `AGENTS.md`, `AGENTS.local.md`, `plugins/AGENTS.md`,
+and `.agents/skills/`.
 
-Read `AGENTS.local.md` before starting; it takes precedence over this file within its scope.
-`Prefer` and `consider` mark defaults that allow task-specific judgment; follow the other rules as stated.
+## Documentation and locales
 
-## Language and Internationalization
+Keep `README.md` (English) and `README.zh.md` (Chinese) for users; both cover installation,
+usage, and where data is saved.
+Write maintenance documents in Chinese and index them in [docs/README.md](docs/README.md).
+Before starting, read the one for the task:
 
-- Communicate in the user's preferred language, following the current conversation when none is stated.
-- Write `AGENTS.md` and code identifiers in English.
-  Keep established technical terms in English where precision benefits.
-- Keep user-facing text translatable through the project's localization mechanism.
+| Task | Document |
+| --- | --- |
+| Product behavior | [Product design](DESIGN.md) |
+| Runtime contracts, data model, and build | [Implementation notes](docs/IMPLEMENTATION.md) |
+| Host storage, saving summaries, or retrying failures | Reproduction and acceptance items in [storage issues](docs/storage-issues.md) |
+| Input area and panel UI | [Panel UI rules](docs/panel-ui-rules.md) |
+| Test organization, coverage, and CI gates | [Testing](docs/testing.md) |
+| Local installation and acceptance | [Local acceptance SOP](docs/auto-test-sop.md) |
 
-## Working Principles
+- `locale/*.json` holds the plugin list text and `src/client/i18n/` the UI text.
+  Maintain all eight DSH locales in both, and keep the UI dictionaries' keys and placeholders identical.
 
-- When recurring cases support a shared rule, state it and suggest the abstraction or convention that follows.
-  Distinguish evidence from inference, and do not invent abstractions merely to claim novelty.
-- When replacing a design, update its callers and remove the superseded path in the same change.
-  Keep a compatibility layer only when the user explicitly requests one; state its scope and removal condition.
-- Rule out mistakes with types first; test what types cannot express, such as ordering, effects, and wiring.
-  Test each behavior once, at the lowest layer that can genuinely exhibit it;
-  package consumers test only their own wiring.
-  Each test should catch a failure no other test does; revert the change to check,
-  both when adding and when removing tests.
-- When behavior can reject input, pair valid inputs with rejected counterparts,
-  and assert the intended error and relevant failure invariants.
-  Retain bug reproducers as regression tests.
-- Before reporting a change as complete, run the project's documented build, lint, and test commands,
-  and report any failures with their output.
-- Commit after each phase of work is done.
+## Structure and boundaries
 
-## Code Design
+- Keep this bundle independently installable and toggleable,
+  using supported DSH plugin APIs only (do not modify DSH or patch its internals).
+  Update `atlas/settings.json` when settings or dependencies change.
+- The npm package is `@miorin/dsh-sideby-note`, the Cordis row id is `dsh-sideby-note`,
+  and the UI name is 边记部 / Sideby Note.
+  Keep the upstream `dsh.aside-note` storage key and compatible formats, as specified
+  in the [implementation notes](docs/IMPLEMENTATION.md).
+- `index.ts` and `host/` hold the Host storage, attachments, and session summary endpoints;
+  client source lives in `src/client/`.
+  Generated `.js` and `.mjs` files are ignored by Git.
+- Save notes in the Host `aside_note` domain shared with upstream; drafts and panel layout stay in the browser.
 
-Where these rules are silent, follow the language's idioms and the project's existing conventions.
+## Reusing native DSH UI
 
-Make invalid states unrepresentable, so that the compiler rejects a mistake before any test has to.
-Represent semantic states, internal messages, and errors with domain types.
-Keep data in the variant where it is valid instead of in parallel flags or optional fields,
-and match variants exhaustively.
+The [input area rules](docs/panel-ui-rules.md#原生输入框能力与组件复用) set the design baseline.
+Prefer reusing host components at runtime.
+When official code or styles must be included statically, annotate the reference with the upstream package,
+version or commit, source path, and symbol name, and keep the license and attribution.
 
-Parse external text into structured data early; use strings only for data that is itself textual.
-Use string-keyed maps for text storage or interning, and records or interfaces for structured data.
+## Build, check, and release
 
-Prefer declarative transformations such as map, filter, and fold over mutable accumulators,
-except for essential sequential state or where a functional rewrite would materially harm clarity or performance.
-
-Prefer direct construction of plain data; add a constructor only when it performs additional work,
-enforces an invariant, or establishes a visibility boundary.
-
-Prefer generated implementations that exactly match the intended semantics;
-write manual ones only when additional local invariants require them.
-
-## Project Documentation and Design Records
-
-- Record the project's document layout, file roles, and canonical design location in `AGENTS.local.md`.
-- Keep one home per canonical rule, in the document that owns its semantic boundary.
-  Elsewhere, prefer concise pointers, and keep dependent examples and links consistent with the rule.
-- Adopting, changing, or promoting a canonical design requires user permission;
-  an approval given earlier in the conversation or recorded in the design record suffices.
-- When moving or merging content, remove superseded sections or files and update incoming links in the same change.
-
-## Documentation Style
-
-Keep every README concise: state the purpose, give the reader what they need to get started,
-and link to the home of detailed guidance.
-
-Establish motivation and context before machinery, and explain which question each mechanism answers.
-Introduce concepts before relying on them, and let information density rise gradually.
-Use technical terminology where it adds precision,
-and explain specialized terms at first use with source-level intuition or a concrete example.
-
-Connect paragraphs with reasoning that explains the next step, especially before technical detail increases.
-Use connectives that state the actual logical relationship.
-Use direct subjects and verbs, and name concrete operations.
-Prefer positive explanations; keep negation that clarifies a live alternative, formal exclusion,
-or implementation limit.
-
-Give each paragraph one overarching point, developed through motivation, mechanism, evidence, or consequence;
-split the paragraph when its question changes.
-Use lists or tables for independent inventories,
-and parallel construction where it clarifies a comparison, enumeration, or invariant.
-Let paragraph and sentence lengths follow the argument,
-avoiding formulaic rhythms and repeated contrastive phrasing.
-
-During prose-only revisions, including compression, preserve technical scope, equations, examples,
-established terminology, and the short explanations that connect technical facts.
-Then read the whole document to check its progression and concept order.
-
-Wrap English prose around 90–120 characters, breaking after sentence or clause punctuation, including commas,
-or before connectives.
-Keep complete sentences together when they fit, allow short final lines, and preserve structural Markdown.
-Use the project's documented reflow command where available.
-
-## Commit Messages
-
-Use `prefix: lowercase description` on one line with no trailing period, describing what changed.
-For `feat`, name the capability directly; use a leading `add` only when it improves clarity.
-
-| Prefix | When to use |
-|--------|-------------|
-| `feat` | A capability users did not have before. |
-| `incr` | Incremental progress: fixes, polish, tuning, or extensions of an existing capability. |
-| `sisy` | Mechanical changes or internal restructuring with no behavior change. |
-| `vibe` | Exploratory or prototype work that may be revised or replaced. |
-| `repo` | Repository housekeeping, dependencies, migrations, or file reorganization. |
-| `docs` | Documentation-only changes, including doc comments and code comments. |
-| `test` | Test changes without production code changes. |
-
-Use the prefix of the commit's primary intent, and split commits whose intents are independent.
-
-## Release Versioning
-
-Follow [Semantic Versioning 2.0.0](https://semver.org/) for every new release.
-
-- At `0.x.x`, choose only patch increments on your own; a minor increment requires explicit user authorization.
-- At `1.0.0` or higher, default to a patch increment, or choose a minor one when SemVer warrants it.
-- A major increment always requires explicit direction from the user.
+- For local delivery, follow the [SOP](docs/auto-test-sop.md): back up the Host notes and attachments in `.dsh` first,
+  then build and update the existing Sideby Note entry in the current profile.
+  Reuse the existing bundle and installation source, and accept the result in the GUI in use.
+  When the source is linked into the current profile, the backup must come before the build.
+- Run `pnpm install --frozen-lockfile` on checkout, and `npm run check` after changes.
+- Before a release, inspect the package with `npm pack --dry-run`; if the UI changed,
+  first [retake the promotional screenshots](docs/README.md#重拍宣发截图).

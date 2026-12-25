@@ -17,3 +17,7 @@ Thumbs.db
 
 # Automated test runs (report + screenshot evidence), never committed
 .test/
+
+# Uncommitted local instruction overrides
+/AGENTS.local.md
+/CLAUDE.local.md

@@ -9,7 +9,7 @@
 - [本机实装与验收 SOP](auto-test-sop.md)说明如何备份便笺数据、更新现用 profile 的已有条目并验收。
 - [上游存储迁移设计](design/host-storage-migration.md)记录 `dsh-aside-note` 1.2.0 的历史设计背景。
 - [版本日志](../CHANGELOG.md)记录各版本用户可见变化。
-- [通用规则](../AGENTS.md)与[项目约定](../AGENTS.local.md)说明开发、验证、发布和文档职责。
+- [项目约定](../AGENTS.md)说明开发、验证、发布和文档职责。
 
 ## 重拍宣发截图
 
