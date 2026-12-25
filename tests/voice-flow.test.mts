@@ -69,11 +69,12 @@ const speech = {
   }),
 }
 
-async function startDictation(t, { transcribe = speech.transcribe, draft = '', selection, locale, touch = false, catalog = speech.catalog, plan, props } = {}) {
+async function startDictation(t, { transcribe = speech.transcribe, draft = '', selection, locale, touch = false, catalog = speech.catalog, plan, postProcess, props } = {}) {
   const stopTrack = t.mock.fn()
   const app = await bootBundle(t, {
     props,
-    serial: plan,
+    serial: (event, ...args) =>
+      event === 'miorin/dictation-refine/post-process' ? postProcess?.(...args) : plan?.(event, ...args),
     prepare: window => {
       if (touch) window.matchMedia = () => ({ matches: false })
       installCaptureFakes(window, stopTrack)
@@ -143,6 +144,7 @@ const voiceButton = (app, action) => app.document.querySelector(`.dsh-an-compose
 const review = app => app.document.querySelector('.dsh-an-add > [data-voice-review]')
 const tomorrow = async () => ({ ok: true, value: { text: '明天' } })
 const planFor = (refine, automatic = false, extra = {}) => async event => {
+  if (event === 'miorin/dictation-refine/post-process') return undefined
   assert.equal(event, 'miorin/dictation-refine/plan')
   return { model: 'Local', automatic, ...extra, refine }
 }
@@ -541,4 +543,13 @@ test('selecting text after the microphone is denied replaces the notice with sel
   await app.settle()
   assert.ok(!app.document.querySelector('[data-voice-activity]'), 'the notice closes')
   assert.equal(refinement(app)?.getAttribute('data-voice-action'), 'selection')
+})
+
+test('speech post-processing formats raw transcripts before insertion', async t => {
+  const { app, textarea, stop, click } = await startDictation(t, {
+    transcribe: async () => ({ ok: true, value: { text: '第一句。第二句。' } }),
+    postProcess: async () => ({ smartOmitPeriod: true, sentenceSeparator: 'newline' }),
+  })
+  await click(stop)
+  assertIdleDraft(app, textarea, '第一句\n第二句')
 })
