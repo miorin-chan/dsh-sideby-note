@@ -1394,7 +1394,7 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
       const other = blank.querySelector('textarea')
       other.value = '新会话草稿'
       if (scenario !== 'session') await app.render({ sessionId: scenario === 'other' ? 'elsewhere' : 'blank', ...workspaceProps() })
-      const storage = app.window.Storage.prototype
+      const storage = app.window.localStorage
       const save = storage.setItem
       if (scenario === 'retry') storage.setItem = function (key, value) {
         if (key === WORKSPACE_KEY) throw new Error('quota')

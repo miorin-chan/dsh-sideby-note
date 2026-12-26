@@ -6,16 +6,88 @@
  * before the plugin boots (seed storage, break storage), `props` are passed to
  * the composer capture the shell would mount.
  */
+import {
+  createTestContext,
+  createTestLocaleRuntime,
+  createTestSlotRegistry,
+  installDomEnvironment,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import { menuPrimitives } from './menu.mts'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { JSDOM } from 'jsdom'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 import { captureWithFrame } from './slots.mts'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const bundle = fs.readFileSync(path.join(root, 'client', 'client.js'), 'utf8')
+const BUNDLE_URL = new URL('../../client/client.js', import.meta.url)
+
+const MIRRORED_WINDOW_GLOBALS = [
+  'fetch',
+  'XMLHttpRequest',
+  'BroadcastChannel',
+  'AbortController',
+  'AbortSignal',
+  'PointerEvent',
+  'CompositionEvent',
+  'DragEvent',
+  'File',
+  'Blob',
+  'DOMException',
+  'ClipboardItem',
+  'ClipboardEvent',
+  'DataTransfer',
+  'HTMLImageElement',
+  'HTMLLIElement',
+  'HTMLSelectElement',
+  'HTMLUListElement',
+  'Image',
+  'IntersectionObserver',
+  'ResizeObserver',
+  'dshDesktop',
+]
+
+/**
+ * Mirror browser globals placed on JSDOM's `window` into the current realm so
+ * `loadClientBundle` (which runs via `vm.Script.runInThisContext`) sees test
+ * mocks for bare `fetch`, `XMLHttpRequest`, `URL.createObjectURL`, etc.
+ */
+export function mirrorWindowGlobals(window) {
+  const saved = MIRRORED_WINDOW_GLOBALS.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
+  for (const key of MIRRORED_WINDOW_GLOBALS) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      enumerable: true,
+      get: () => window[key],
+      set: value => { window[key] = value },
+    })
+  }
+  const urlCtor = globalThis.URL
+  const savedCreateObjectURL = Object.getOwnPropertyDescriptor(urlCtor, 'createObjectURL')
+  const savedRevokeObjectURL = Object.getOwnPropertyDescriptor(urlCtor, 'revokeObjectURL')
+  Object.defineProperty(urlCtor, 'createObjectURL', {
+    configurable: true,
+    enumerable: true,
+    get: () => window.URL.createObjectURL,
+    set: value => { window.URL.createObjectURL = value },
+  })
+  Object.defineProperty(urlCtor, 'revokeObjectURL', {
+    configurable: true,
+    enumerable: true,
+    get: () => window.URL.revokeObjectURL,
+    set: value => { window.URL.revokeObjectURL = value },
+  })
+  let restored = false
+  return () => {
+    if (restored) return
+    restored = true
+    for (const [key, desc] of saved) {
+      if (desc !== undefined) Object.defineProperty(globalThis, key, desc)
+      else Reflect.deleteProperty(globalThis, key)
+    }
+    if (savedCreateObjectURL !== undefined) Object.defineProperty(urlCtor, 'createObjectURL', savedCreateObjectURL)
+    else Reflect.deleteProperty(urlCtor, 'createObjectURL')
+    if (savedRevokeObjectURL !== undefined) Object.defineProperty(urlCtor, 'revokeObjectURL', savedRevokeObjectURL)
+    else Reflect.deleteProperty(urlCtor, 'revokeObjectURL')
+  }
+}
 
 const DEFAULT_HTML = '<!doctype html><html><body>'
   + '<div class="_headerUtilities"></div>'
@@ -33,20 +105,28 @@ export function panelFade(t, panel, currentTime = 200) {
 }
 
 export async function bootBundle(t, options = {}) {
-  const dom = new JSDOM(options.html ?? DEFAULT_HTML, {
+  const env = installDomEnvironment({
+    html: options.html ?? DEFAULT_HTML,
     url: 'https://example.test/',
-    pretendToBeVisual: true,
-    runScripts: 'outside-only',
+    fromUrl: import.meta.url,
   })
-  const { window } = dom
-  t.after(() => { try { window.close() } catch { /* already closed */ } })
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const { window, document } = env
+  const restoreGlobals = mirrorWindowGlobals(window)
 
   window.HTMLElement.prototype.getBoundingClientRect = () => ({
     width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
     toJSON: () => ({}),
+  })
+  // installDomEnvironment stubs matchMedia with matches: false, which looks like a touch device.
+  window.matchMedia = query => ({
+    matches: query === '(hover: hover) and (pointer: fine)',
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent: () => false,
   })
   if (options.defaultHeaderEntry !== true) {
     window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
@@ -59,15 +139,15 @@ export async function bootBundle(t, options = {}) {
   const ReactDOMClient = await import('react-dom/client')
   const { act } = React
 
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-  const moduleTable = {
+  const loaded = loadClientBundle(BUNDLE_URL, {
+    expectedId: '@miorin/dsh-sideby-note',
     react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': ReactDOM,
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {
+    jsxRuntime: ReactJSXRuntime,
+    modules: {
+      'react-dom': ReactDOM,
+      'react-dom/client': ReactDOMClient,
+    },
+    primitives: {
       ...menuPrimitives(React),
       DisclosureRow: React.memo(({
         icon, title, open, expandable, running, collapsedContent, onToggle, children,
@@ -115,63 +195,53 @@ export async function bootBundle(t, options = {}) {
       IconStopFillRegular: () => React.createElement('svg', { 'data-test-icon': 'stop' }),
       IconCloseOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'close' }),
     },
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
   })
+  const exported = loaded.plugin
 
-  const disposers = []
   const registered = []
-  const locale = {
-    bind: () => key => key,
-    register: () => {},
-    getLocale: () => ({ active: options.locale ?? 'zh' }),
-  }
-  const services = { locale, shortcuts: options.shortcuts, ...options.services }
-  const get = name => {
-    if (name in services) return services[name]
-    return name.split('.').reduce((value, key) => value?.[key], services)
-  }
-  const slots = {
-    inject: (name, factory) => factory(),
-    register: (meta, component) => {
-      registered.push({ meta, component })
-      return () => {}
-    },
-  }
+  let ctx = null
   if (options.cordisRoot) {
+    const locale = createTestLocaleRuntime({ active: options.locale ?? 'zh' })
+    const slots = createTestSlotRegistry()
+    const rawRegister = slots.register.bind(slots)
+    slots.register = (meta, component) => {
+      registered.push({ meta, component })
+      return rawRegister(meta, component)
+    }
     options.cordisRoot.provide('locale', locale)
     options.cordisRoot.provide('slots', slots)
     await act(async () => {
       await options.cordisRoot.plugin(exported)
     })
   } else {
-    const ctx = {
-      get,
-      serial: options.serial ?? (async () => undefined),
-      inject: (deps, apply) => {
-        if (deps.every(name => get(name))) apply(ctx)
-      },
-      effect: fn => {
-        const dispose = fn()
-        if (typeof dispose === 'function') disposers.push(dispose)
-      },
-      slots,
+    const rawServices = {
+      ...(options.shortcuts ? { shortcuts: options.shortcuts } : {}),
+      ...(options.services ?? {}),
+    }
+    if (rawServices.remote?.speech && !('remote.speech' in rawServices)) {
+      rawServices['remote.speech'] = rawServices.remote.speech
+    }
+    ctx = createTestContext({
+      activeLocale: options.locale ?? 'zh',
+      services: rawServices,
+    })
+    ctx.serial = options.serial ?? (async () => undefined)
+    const rawSlots = Object.getPrototypeOf(ctx.slots)
+    const rawRegister = rawSlots.register.bind(rawSlots)
+    rawSlots.register = (meta, component) => {
+      registered.push({ meta, component })
+      return rawRegister(meta, component)
     }
     await act(async () => { exported.apply(ctx) })
   }
 
+  const roots = loaded.createRootManager({ reactDomClient: ReactDOMClient })
   const capture = captureWithFrame(React, registered)
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  const reactRoot = ReactDOMClient.createRoot(host)
-  await act(async () => {
-    reactRoot.render(React.createElement(capture, { sessionId: 'session-1', ...(options.props ?? {}) }))
-  })
+  let currentRoot = await roots.mountAsync(
+    React.createElement(capture, { sessionId: 'session-1', ...(options.props ?? {}) }),
+  )
 
   let button = document.querySelector('.dsh-an-headerBtn')
-  let currentRoot = reactRoot
   let popover = null
   const open = async () => {
     await act(async () => { button.click() })
@@ -183,30 +253,32 @@ export async function bootBundle(t, options = {}) {
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, ms)) })
   }
   const remount = async (nextProps = {}) => {
-    await act(async () => { currentRoot.unmount() })
-    const nextHost = document.createElement('div')
-    document.body.appendChild(nextHost)
-    currentRoot = ReactDOMClient.createRoot(nextHost)
-    await act(async () => {
-      currentRoot.render(React.createElement(capture, { sessionId: 'session-1', ...nextProps }))
-    })
+    await currentRoot.unmountAsync()
+    currentRoot = await roots.mountAsync(
+      React.createElement(capture, { sessionId: 'session-1', ...nextProps }),
+    )
     button = document.querySelector('.dsh-an-headerBtn')
   }
   const render = async (nextProps = {}) => {
     await act(async () => {
-      currentRoot.render(React.createElement(capture, { sessionId: 'session-1', ...nextProps }))
+      currentRoot.root.render(React.createElement(capture, { sessionId: 'session-1', ...nextProps }))
     })
     button = document.querySelector('.dsh-an-headerBtn')
   }
+  let disposed = false
   const dispose = async () => {
-    await act(async () => { currentRoot.unmount() })
-    for (const dispose of disposers) dispose()
-    try { window.close() } catch { /* already closed */ }
+    if (disposed) return
+    disposed = true
+    await roots.unmountAllAsync()
+    if (ctx) await ctx.dispose()
+    restoreGlobals()
+    env.restore()
   }
+  t.after(() => dispose())
 
   return {
     window,
-    document: window.document,
+    document,
     React,
     ReactDOMClient,
     act,

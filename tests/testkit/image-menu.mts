@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createTestContext, loadClientBundle } from '@miorin/dsh-plugin-test-kit'
 
 const require = createRequire(import.meta.url)
 
@@ -35,37 +35,36 @@ export function imageMenu(window, React, jsx, desktop, options = {}) {
       },
     },
   }
-  const dictionaries = new Map()
   let overlay
-  const disposers = []
-  const ctx = {
-    provide(name, value) { ctx[name] = value },
-    effect(fn) { const dispose = fn(); if (typeof dispose === 'function') disposers.push(dispose) },
-    inject(_, mount) { mount(ctx) },
-    locale: {
-      register(name, values) { dictionaries.set(name, values.zh) },
-      bind: name => key => dictionaries.get(name)?.[key],
-    },
-    remote: {
-      desktopFiles: {
-        open: async (request, signal) => {
-          reveals.push({ request, signal })
-          return options.onReveal ? options.onReveal(request) : { ok: true }
-        },
-      },
-    },
-    shortcuts: { catalog: [] },
-    slots: {
-      registerFactory() {}, provideRoot() {},
-      inject(name, register) { if (name === 'shell.overlay') register() },
-      register(spec) { overlay = spec },
+  const desktopFiles = {
+    open: async (request, signal) => {
+      reveals.push({ request, signal })
+      return options.onReveal ? options.onReveal(request) : { ok: true }
     },
   }
+  const ctx = createTestContext({
+    activeLocale: 'zh',
+    declaredSlots: ['shell.overlay'],
+    services: {
+      ...(options.locale ? { locale: options.locale } : {}),
+      remote: { desktopFiles },
+      'remote:desktopFiles': desktopFiles,
+      'remote:workspaceFiles': {},
+      shortcuts: { catalog: [] },
+    },
+  })
+  const rawSlots = Object.getPrototypeOf(ctx.slots)
+  const rawRegister = rawSlots.register.bind(rawSlots)
+  rawSlots.registerFactory = () => {}
+  rawSlots.provideRoot = () => {}
+  rawSlots.register = (spec, component) => {
+    overlay = spec
+    return rawRegister(spec, component)
+  }
   for (const id of ['@deepseek-ai/dsh-client-ui-context-menu/client', '@deepseek-ai/dsh-client-ui-file-actions/client']) {
-    window.__ModuleLoader__ = { load: ({ factory }) => factory(name => modules[name]).apply(ctx, {
+    loadClientBundle(require.resolve(id), { modules }).plugin.apply(ctx, {
       resolutionTimeoutMs: { get: () => 1000 },
-    }) }
-    window.eval(readFileSync(require.resolve(id), 'utf8'))
+    })
   }
   const originalNotify = ctx.contextMenus.notify
   ctx.contextMenus.notify = (text, ok, action) => {
@@ -74,6 +73,6 @@ export function imageMenu(window, React, jsx, desktop, options = {}) {
   }
   return {
     ctx, saves, reveals, notices, state: overlay.store.create().getSnapshot, select: overlay.inject().select,
-    dispose: () => disposers.reverse().forEach(dispose => dispose()),
+    dispose: () => ctx.disposeSync(),
   }
 }

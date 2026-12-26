@@ -15,31 +15,27 @@
  */
 import { menuPrimitives } from './testkit/menu.mts'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { JSDOM } from 'jsdom'
+import { createTestContext, installDomEnvironment, loadClientBundle } from '@miorin/dsh-plugin-test-kit'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 import { captureWithFrame } from './testkit/slots.mts'
+import { mirrorWindowGlobals } from './testkit/bundle.mts'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const bundle = fs.readFileSync(path.join(root, 'client', 'client.js'), 'utf8')
+const BUNDLE_URL = new URL('../client/client.js', import.meta.url)
 
 const option = { month: 'short', day: 'numeric' }
 const oldStamp = 1
 const formatted = locale => new Intl.DateTimeFormat(locale, option).format(oldStamp)
 
 test('a swapped locale service is followed by makeSay and localeId', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div class="_headerUtilities"></div></body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const env = installDomEnvironment({
+    html: '<!doctype html><html><body><div class="_headerUtilities"></div></body></html>',
+    url: 'https://example.test/',
+    fromUrl: import.meta.url,
+  })
+  const { window, document } = env
+  const restoreGlobals = mirrorWindowGlobals(window)
+  t.after(() => { restoreGlobals(); env.restore() })
 
   window.HTMLElement.prototype.getBoundingClientRect = () => ({
     width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
@@ -57,23 +53,21 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
   window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
 
   const React = await import('react')
+  const ReactDOM = await import('react-dom')
   const ReactDOMClient = await import('react-dom/client')
   const { act } = React
 
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-  const moduleTable = {
+  const loaded = loadClientBundle(BUNDLE_URL, {
+    expectedId: '@miorin/dsh-sideby-note',
     react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
+    jsxRuntime: ReactJSXRuntime,
+    modules: {
+      'react-dom': ReactDOM,
+      'react-dom/client': ReactDOMClient,
+    },
+    primitives: menuPrimitives(React),
   })
+  const exported = loaded.plugin
 
   // Two independent locale services. `bind` answers with a marker in B (and
   // keys in A) so the panel copy names exactly which service answered.
@@ -95,32 +89,21 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
   const after = service('en', 'swapped')
   let current = before
 
-  const disposers = []
   const registered = []
-  const ctx = {
-    get: name => (name === 'locale' ? current : undefined),
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
+  const ctx = createTestContext({ activeLocale: 'zh' })
+  const baseGet = ctx.get
+  ctx.get = name => (name === 'locale' ? current : baseGet(name))
+  const rawSlots = Object.getPrototypeOf(ctx.slots)
+  const rawRegister = rawSlots.register.bind(rawSlots)
+  rawSlots.register = (meta, component) => {
+    registered.push({ meta, component })
+    return rawRegister(meta, component)
   }
   await act(async () => { exported.apply(ctx) })
 
+  const roots = loaded.createRootManager({ reactDomClient: ReactDOMClient })
   const capture = captureWithFrame(React, registered)
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const reactRoot = ReactDOMClient.createRoot(container)
-  await act(async () => {
-    reactRoot.render(React.createElement(capture, { sessionId: 'session-1' }))
-  })
+  await roots.mountAsync(React.createElement(capture, { sessionId: 'session-1' }))
 
   const header = document.querySelector('._headerUtilities > .dsh-an-headerBtn')
   assert.ok(header, 'the header entry must mount for the seeded session')
@@ -147,7 +130,7 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
   // a fresh render with the new closures without relying on the old service's
   // subscription, which is exactly the reload case under test.
   await act(async () => { popover.querySelector('.dsh-an-popClose').click() })
-  assert.equal(document.querySelector('.dsh-an-popover'), null, 'the panel must close')
+  assert.ok(!document.querySelector('.dsh-an-popover'), 'the panel must close')
   current = after
 
   await act(async () => { header.click() })
@@ -160,7 +143,6 @@ test('a swapped locale service is followed by makeSay and localeId', async t => 
   assert.ok(addField().getAttribute('placeholder').startsWith('swapped:'),
     'panel copy is translated by the new locale service')
 
-  await act(async () => { reactRoot.unmount() })
-  for (const dispose of disposers) dispose()
-  container.remove()
+  await roots.unmountAllAsync()
+  await ctx.dispose()
 })

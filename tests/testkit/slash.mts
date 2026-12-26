@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { loadClientBundle } from '@miorin/dsh-plugin-test-kit'
 
 const require = createRequire(import.meta.url)
 
@@ -16,12 +16,7 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
       createSnapshotStore: value => ({ getSnapshot: () => value, set: next => { value = next } }),
     },
   }
-  function load(id) {
-    let exports
-    window.__ModuleLoader__ = { load: ({ factory }) => { exports = factory(name => modules[name]) } }
-    window.eval(readFileSync(require.resolve(id), 'utf8'))
-    return exports
-  }
+  const load = id => loadClientBundle(require.resolve(id), { modules }).plugin
   const { CommandUiRuntime } = load('@deepseek-ai/dsh-client-ui-commands/client')
   const { InputTriggerController } = load('@deepseek-ai/dsh-client-ui-input-trigger/client')
   const sources = []

@@ -8,19 +8,19 @@
  */
 import { menuPrimitives, pressRowButton, rowButton } from './testkit/menu.mts'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { JSDOM } from 'jsdom'
+import {
+  assertEightLocaleParity,
+  createTestContext,
+  installDomEnvironment,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 import { captureWithFrame } from './testkit/slots.mts'
+import { mirrorWindowGlobals } from './testkit/bundle.mts'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const bundlePath = path.join(root, 'client', 'client.js')
-const bundle = fs.readFileSync(bundlePath, 'utf8')
+const BUNDLE_URL = new URL('../client/client.js', import.meta.url)
 
-const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const WORKSPACE_KEY = 'dsh.aside-note.workspaces'
 const UNASSIGNED = 'sideby-note:unassigned'
 const orderPicker = (panel, section = 'open') => panel.querySelector(
@@ -34,93 +34,106 @@ const chooseOrder = (act, panel, section, value) => act(async () => {
 const browserWorkspaceItems = (window, workspaceId = UNASSIGNED) =>
   JSON.parse(window.localStorage.getItem(WORKSPACE_KEY))?.workspaces[workspaceId]?.items ?? []
 
-test('the built bundle boots, applies, and seats its slots', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div class="_headerUtilities"></div>' +
-      '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  // Seed a legacy session note and a stale send preference. The note moves to
-  // the unassigned list when the session is captured. Enter still submits.
+async function loadBundleForTest(t, options = {}) {
+  const env = installDomEnvironment({
+    html: options.html,
+    url: 'https://example.test/',
+    fromUrl: import.meta.url,
+  })
+  const { window, document } = env
+  const restoreGlobals = mirrorWindowGlobals(window)
+  t.after(() => { restoreGlobals(); env.restore() })
+  if (options.defaultRect !== false) {
+    window.HTMLElement.prototype.getBoundingClientRect = () => ({
+      width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
+      toJSON: () => ({}),
+    })
+  }
+  // installDomEnvironment stubs matchMedia with matches: false, which looks like a touch device.
+  window.matchMedia = query => ({
+    matches: query === '(hover: hover) and (pointer: fine)',
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent: () => false,
+  })
+  if (options.prepare) await options.prepare(window)
+  window.fetch = options.fetch ?? (async () => ({ ok: false, status: 404, json: async () => ({}) }))
   window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-  window.localStorage.setItem('dsh.aside-note', JSON.stringify({
-    version: 1,
-    sessions: { 'session-1': { items: [{ id: 'seed', text: '旧便笺', done: false, createdAt: 1, updatedAt: 1 }] } },
-  }))
-  window.localStorage.setItem('dsh.aside-note.send-shortcut', 'ctrl-enter')
 
   // Loaded after the DOM globals exist: react-dom decides `canUseDOM` at import.
   const React = await import('react')
   const ReactDOM = await import('react-dom')
   const ReactDOMClient = await import('react-dom/client')
   const { act } = React
+  const loaded = loadClientBundle(BUNDLE_URL, {
+    expectedId: '@miorin/dsh-sideby-note',
+    react: React,
+    jsxRuntime: ReactJSXRuntime,
+    modules: {
+      'react-dom': ReactDOM,
+      'react-dom/client': ReactDOMClient,
+    },
+    primitives: options.primitives ?? menuPrimitives(React),
+  })
+  const ctx = createTestContext({
+    activeLocale: 'zh',
+    services: options.services,
+  })
+  const registered = []
+  const injected = []
+  const rawSlots = Object.getPrototypeOf(ctx.slots)
+  const rawInject = rawSlots.inject.bind(rawSlots)
+  const rawRegister = rawSlots.register.bind(rawSlots)
+  rawSlots.inject = (name, factory) => {
+    injected.push(name)
+    return rawInject(name, factory)
+  }
+  rawSlots.register = (meta, component) => {
+    registered.push({ meta, component })
+    return rawRegister(meta, component)
+  }
+  const roots = loaded.createRootManager({ reactDomClient: ReactDOMClient })
+  const dispose = async () => {
+    await roots.unmountAllAsync()
+    await ctx.dispose()
+    restoreGlobals()
+    env.restore()
+  }
+  return { env, window, document, React, ReactDOMClient, act, loaded, ctx, registered, injected, roots, dispose }
+}
 
+test('the built bundle boots, applies, and seats its slots', async t => {
   const calls = []
   const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
-  window.fetch = async (input, init = {}) => {
-    const url = String(input)
-    const method = init.method || 'GET'
-    calls.push({ url, method })
-    return json(404, {})
-  }
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-
-  assert.equal(loaded.id, '@miorin/dsh-sideby-note')
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': ReactDOM,
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
-  }
-  const requireShim = id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
-  }
-  const exported = loaded.factory(requireShim)
+  const { window, document, React, ReactDOMClient, act, loaded, ctx, registered, injected, dispose } = await loadBundleForTest(t, {
+    defaultRect: false,
+    html: '<!doctype html><html><body><div class="_headerUtilities"></div>' +
+      '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
+    prepare: win => {
+      // Seed a legacy session note and a stale send preference. The note moves to
+      // the unassigned list when the session is captured. Enter still submits.
+      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+        version: 1,
+        sessions: { 'session-1': { items: [{ id: 'seed', text: '旧便笺', done: false, createdAt: 1, updatedAt: 1 }] } },
+      }))
+      win.localStorage.setItem('dsh.aside-note.send-shortcut', 'ctrl-enter')
+    },
+    fetch: async (input, init = {}) => {
+      const url = String(input)
+      const method = init.method || 'GET'
+      calls.push({ url, method })
+      return json(404, {})
+    },
+  })
+  const exported = loaded.plugin
   // Bindings the subtests hand to each other: they run in order, as one session.
   let button, popover, reactRoot, valueSetter
   assert.deepEqual([...exported.inject], ['slots'])
   assert.equal(typeof exported.apply, 'function')
-
-  const effects = []
-  const disposers = []
-  const registered = []
-  const injected = []
-  const dictionaries = []
-  const locale = {
-    bind: () => key => key,
-    register: (ns, dict) => { dictionaries.push({ ns, dict }) },
-    getLocale: () => ({ active: 'zh' }),
-  }
-  const ctx = {
-    get: name => (name === 'locale' ? locale : undefined),
-    inject: () => {},
-    effect: (fn, label) => {
-      effects.push(label)
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => {
-        injected.push(name)
-        factory()
-      },
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
 
   await act(async () => { exported.apply(ctx) })
 
@@ -129,12 +142,8 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     assert.deepEqual(injected.filter(name => panelSlots.includes(name)).sort(), panelSlots)
     assert.ok(injected.includes('conversation.session.header.utilities'))
     assert.deepEqual(registered.map(entry => entry.meta.name).sort(), injected.sort())
-    assert.equal(dictionaries.length, 1, 'the bundle registers one locale namespace')
-    assert.deepEqual(
-      Object.keys(dictionaries[0].dict).sort(),
-      ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'],
-      'the built bundle must carry every DSH-official locale',
-    )
+    assert.equal(ctx.locale.namespaceCount, 1, 'the bundle registers one locale namespace')
+    assertEightLocaleParity(ctx.locale.getNamespace('dsh-sideby-note'))
   })
 
   await t.test('宿主不可用时启动保留既有便笺且不切换', async () => {
@@ -457,7 +466,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     await act(async () => { button.click() })
     popover = document.querySelector('.dsh-an-popover')
     addField = popover.querySelector('.dsh-an-input')
-    assert.equal(document.activeElement, addField)
+    assert.ok(document.activeElement === addField, 'reopening on desktop focuses the composer')
     assert.deepEqual([addField.selectionStart, addField.selectionEnd], [1, 3])
   })
 
@@ -556,96 +565,14 @@ test('the built bundle boots, applies, and seats its slots', async t => {
 
   await t.test('卸载时移除注入的样式', async () => {
     await act(async () => { reactRoot.unmount() })
-    for (const dispose of disposers) dispose()
-    assert.equal(document.querySelector('style[data-dsh-plugin="dsh-sideby-note"]'), null,
+    await dispose()
+    assert.ok(!document.querySelector('style[data-dsh-plugin="dsh-sideby-note"]'),
       'the stylesheet must be removed when the plugin is disposed')
-    dom.window.close()
   })
 
 })
 
 test('workspace notes share a list and global actions preserve ownership', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body>' +
-      '<div class="_headerUtilities"></div>' +
-      '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div>' +
-      '<div data-conversation-session="session-2"><textarea data-composer-input></textarea></div>' +
-    '</body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  // jsdom returns a zero rect for every node; the composer and panel both treat
-  // a zero-size node as invisible, so give them a layout box.
-  window.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
-    toJSON: () => ({}),
-  })
-
-  // The second workspace already copied one legacy note at an earlier upgrade.
-  // Its original session still has that note and a newer, distinct item.
-  window.localStorage.setItem('dsh.aside-note', JSON.stringify({
-    version: 1,
-    sessions: {
-      'session-1': { items: [{ id: 'seed-1', text: '会话一的事项', done: false, createdAt: 1, updatedAt: 1 }] },
-      'session-2': { items: [{ id: 'seed-2', text: '会话二的事项', done: false, createdAt: 2, updatedAt: 2 }] },
-      'session-3': { items: [
-        { id: 'seed-2', text: '另一工作区的旧事项', done: false, createdAt: 3, updatedAt: 3 },
-        { id: 'seed-3', text: '先前未并入的事项', done: false, createdAt: 4, updatedAt: 4 },
-      ] },
-    },
-  }))
-  window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({
-    version: 1,
-    workspaces: {
-      'ws-2': {
-        workspaceId: 'ws-2',
-        items: [{ id: 'seed-2', text: '另一工作区的旧事项', done: false, createdAt: 3, updatedAt: 3 }],
-        seededSessionIds: ['session-3'],
-      },
-    },
-  }))
-  window.localStorage.setItem('dsh.aside-note.drafts', JSON.stringify({
-    version: 1,
-    add: '会话一的旧草稿',
-    edits: { 'seed-1': '旧编辑草稿' },
-  }))
-  window.fetch = async (_, init) => init.body && JSON.parse(init.body).op === 'workspace.check'
-    ? { ok: true, status: 200, json: async () => ({ ok: true, available: true }) }
-    : { ok: false, status: 404, json: async () => ({}) }
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-
-  const React = await import('react')
-  const ReactDOMClient = await import('react-dom/client')
-  const { act } = React
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
-  })
-
-  const disposers = []
-  const registered = []
-  const locale = {
-    bind: () => key => key,
-    register: () => {},
-    getLocale: () => ({ active: 'zh' }),
-  }
   const workspaceStarts = []
   let finishWorkspaceOpen
   const uiWorkspace = {
@@ -661,21 +588,48 @@ test('workspace notes share a list and global actions preserve ownership', async
       })
     },
   }
-  const ctx = {
-    get: name => ({ locale, uiWorkspace })[name],
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
+  const { window, document, React, ReactDOMClient, act, loaded, ctx, registered, dispose } = await loadBundleForTest(t, {
+    html: '<!doctype html><html><body>' +
+      '<div class="_headerUtilities"></div>' +
+      '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div>' +
+      '<div data-conversation-session="session-2"><textarea data-composer-input></textarea></div>' +
+    '</body></html>',
+    services: { uiWorkspace },
+    prepare: win => {
+      // The second workspace already copied one legacy note at an earlier upgrade.
+      // Its original session still has that note and a newer, distinct item.
+      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+        version: 1,
+        sessions: {
+          'session-1': { items: [{ id: 'seed-1', text: '会话一的事项', done: false, createdAt: 1, updatedAt: 1 }] },
+          'session-2': { items: [{ id: 'seed-2', text: '会话二的事项', done: false, createdAt: 2, updatedAt: 2 }] },
+          'session-3': { items: [
+            { id: 'seed-2', text: '另一工作区的旧事项', done: false, createdAt: 3, updatedAt: 3 },
+            { id: 'seed-3', text: '先前未并入的事项', done: false, createdAt: 4, updatedAt: 4 },
+          ] },
+        },
+      }))
+      win.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({
+        version: 1,
+        workspaces: {
+          'ws-2': {
+            workspaceId: 'ws-2',
+            items: [{ id: 'seed-2', text: '另一工作区的旧事项', done: false, createdAt: 3, updatedAt: 3 }],
+            seededSessionIds: ['session-3'],
+          },
+        },
+      }))
+      win.localStorage.setItem('dsh.aside-note.drafts', JSON.stringify({
+        version: 1,
+        add: '会话一的旧草稿',
+        edits: { 'seed-1': '旧编辑草稿' },
+      }))
     },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
+    fetch: async (_, init) => init.body && JSON.parse(init.body).op === 'workspace.check'
+      ? { ok: true, status: 200, json: async () => ({ ok: true, available: true }) }
+      : { ok: false, status: 404, json: async () => ({}) },
+  })
+  const exported = loaded.plugin
   await act(async () => { exported.apply(ctx) })
 
   const capture = captureWithFrame(React, registered)
@@ -1299,83 +1253,32 @@ test('workspace notes share a list and global actions preserve ownership', async
   })
 
   await act(async () => { secondRoot.unmount() })
-  for (const dispose of disposers) dispose()
-  dom.window.close()
+  await dispose()
 })
 
 test('a blank new session opens a usable notes panel from the header corner', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body>' +
-      '<div class="_headerCorner"><button type="button" id="host-rightbar">rightbar</button></div>' +
-      '<div data-conversation-session="session-new"><textarea data-composer-input></textarea></div>' +
-    '</body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  window.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
-    toJSON: () => ({}),
-  })
-  // A note written before the workspace list existed is folded in when the
-  // new session first captures the workspace.
-  window.localStorage.setItem('dsh.aside-note', JSON.stringify({
-    version: 1,
-    sessions: {
-      'session-new': { items: [{ id: 'seed-new', text: '新会话前的事项', done: false, createdAt: 1, updatedAt: 1 }] },
-    },
-  }))
-  window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-
   const React = await import('react')
-  const ReactDOMClient = await import('react-dom/client')
-  const { act } = React
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
   // The real host seeds the shared Tooltip; this clone keeps its label
   // inspectable without building the portal and hover machinery in jsdom.
   const Tooltip = ({ label, children }) => React.cloneElement(children, { 'data-tooltip': label })
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': { ...menuPrimitives(React), Tooltip },
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
+  const { window, document, ReactDOMClient, act, loaded, ctx, registered, dispose } = await loadBundleForTest(t, {
+    html: '<!doctype html><html><body>' +
+      '<div class="_headerCorner"><button type="button" id="host-rightbar">rightbar</button></div>' +
+      '<div data-conversation-session="session-new"><textarea data-composer-input></textarea></div>' +
+    '</body></html>',
+    primitives: { ...menuPrimitives(React), Tooltip },
+    prepare: win => {
+      // A note written before the workspace list existed is folded in when the
+      // new session first captures the workspace.
+      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+        version: 1,
+        sessions: {
+          'session-new': { items: [{ id: 'seed-new', text: '新会话前的事项', done: false, createdAt: 1, updatedAt: 1 }] },
+        },
+      }))
+    },
   })
-
-  const disposers = []
-  const registered = []
-  const locale = {
-    bind: () => key => key,
-    register: () => {},
-    getLocale: () => ({ active: 'zh' }),
-  }
-  const ctx = {
-    get: name => (name === 'locale' ? locale : undefined),
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
+  const exported = loaded.plugin
   await act(async () => { exported.apply(ctx) })
 
   const hero = captureWithFrame(React, registered, 'conversation.hero.options')
@@ -1542,99 +1445,30 @@ test('a blank new session opens a usable notes panel from the header corner', as
 
   await act(async () => { popover.querySelector('.dsh-an-popClose').click() })
   await act(async () => { root.unmount() })
-  for (const dispose of disposers) dispose()
-  dom.window.close()
+  await dispose()
 })
 
 test('handing notes to chat joins them on new lines, without a prefix or list marker', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body>' +
+  const { window, document, React, act, loaded, ctx, registered, roots, dispose } = await loadBundleForTest(t, {
+    html: '<!doctype html><html><body>' +
       '<div class="_headerUtilities"></div>' +
       '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div>' +
     '</body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  window.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
-    toJSON: () => ({}),
+    prepare: win => {
+      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+        version: 1,
+        sessions: {
+          'session-1': {
+            items: ['Alpha', 'Beta', 'Gamma', 'Delta'].map((text, index) => ({
+              id: `seed-${index}`, text, done: false, createdAt: index + 1, updatedAt: index + 1,
+            })),
+          },
+        },
+      }))
+    },
   })
-  window.localStorage.setItem('dsh.aside-note', JSON.stringify({
-    version: 1,
-    sessions: {
-      'session-1': {
-        items: ['Alpha', 'Beta', 'Gamma', 'Delta'].map((text, index) => ({
-          id: `seed-${index}`, text, done: false, createdAt: index + 1, updatedAt: index + 1,
-        })),
-      },
-    },
-  }))
-  window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-
-  const React = await import('react')
-  const ReactDOMClient = await import('react-dom/client')
-  const { act } = React
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
-  })
-
-  // A stand-in for the DSH locale service: `bind` defers to the plugin's own
-  // bundle (the fallback in makeSay), while the subscription drives live switches.
-  let active = 'zh'
-  let revision = 0
-  const listeners = new Set()
-  const locale = {
-    bind: () => key => key,
-    register: () => {},
-    getLocale: () => ({ id: active, revision }),
-    getSnapshot: () => ({ active, revision }),
-    subscribe: listener => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    setLocale: next => {
-      active = next
-      revision += 1
-      for (const listener of [...listeners]) listener()
-    },
-  }
-
-  const disposers = []
-  const registered = []
-  const ctx = {
-    get: name => (name === 'locale' ? locale : undefined),
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
+  const exported = loaded.plugin
+  const locale = ctx.locale
   await act(async () => { exported.apply(ctx) })
 
   const capture = captureWithFrame(React, registered)
@@ -1648,12 +1482,7 @@ test('handing notes to chat joins them on new lines, without a prefix or list ma
   }
   const useWorkspaces = selector => selector({ items: [workspace], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null })
 
-  const rootHost = document.createElement('div')
-  document.body.appendChild(rootHost)
-  const root = ReactDOMClient.createRoot(rootHost)
-  await act(async () => {
-    root.render(React.createElement(capture, { sessionId: 'session-1', useWorkspaces }))
-  })
+  await roots.mountAsync(React.createElement(capture, { sessionId: 'session-1', useWorkspaces }))
   const header = document.querySelector('.dsh-an-headerBtn')
   await act(async () => { header.click() })
   const popover = document.querySelector('.dsh-an-popover')
@@ -1702,76 +1531,21 @@ test('handing notes to chat joins them on new lines, without a prefix or list ma
   })
 
   await act(async () => { popover.querySelector('.dsh-an-popClose').click() })
-  await act(async () => { root.unmount() })
-  for (const dispose of disposers) dispose()
-  dom.window.close()
+  await dispose()
 })
 
 test('a damaged note store is set aside before anything overwrites it', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  window.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
-    toJSON: () => ({}),
-  })
   // Half-written JSON is what a crashed tab or a hand-edited store looks like.
   const BROKEN = '{"version":1,"sessions":{"session-1":{"items":['
-  window.localStorage.setItem('dsh.aside-note', BROKEN)
-  window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-
-  const React = await import('react')
-  const ReactDOMClient = await import('react-dom/client')
-  const { act } = React
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
+  const { window, document, React, act, loaded, ctx, registered, roots, dispose } = await loadBundleForTest(t, {
+    html: '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
+    prepare: win => { win.localStorage.setItem('dsh.aside-note', BROKEN) },
   })
-
-  const disposers = []
-  const registered = []
-  const locale = { bind: () => key => key, register: () => {}, getLocale: () => ({ active: 'zh' }) }
-  const ctx = {
-    get: name => (name === 'locale' ? locale : undefined),
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
+  const exported = loaded.plugin
   await act(async () => { exported.apply(ctx) })
 
   const capture = captureWithFrame(React, registered)
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  const root = ReactDOMClient.createRoot(host)
-  await act(async () => { root.render(React.createElement(capture, { sessionId: 'session-1' })) })
+  await roots.mountAsync(React.createElement(capture, { sessionId: 'session-1' }))
 
   let button, popover
   await t.test('损坏的存储先备份再继续', async () => {
@@ -1798,78 +1572,25 @@ test('a damaged note store is set aside before anything overwrites it', async t 
       'writing again must not overwrite the backup')
   })
 
-  await act(async () => { root.unmount() })
-  for (const dispose of disposers) dispose()
-  dom.window.close()
+  await dispose()
 })
 
 test('two tabs writing at once keep both sets of notes', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  window.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
-    toJSON: () => ({}),
-  })
   const note = (id, text, createdAt, updatedAt = createdAt) => ({ id, text, done: false, createdAt, updatedAt })
-  window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({
-    version: 1,
-    workspaces: { [UNASSIGNED]: { workspaceId: UNASSIGNED, updatedAt: 2, items: [note('b', '乙', 2), note('a', '甲', 1)] } },
-  }))
-  window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-
-  const React = await import('react')
-  const ReactDOMClient = await import('react-dom/client')
-  const { act } = React
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': menuPrimitives(React),
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
+  const { window, document, React, act, loaded, ctx, registered, roots, dispose } = await loadBundleForTest(t, {
+    html: '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
+    prepare: win => {
+      win.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({
+        version: 1,
+        workspaces: { [UNASSIGNED]: { workspaceId: UNASSIGNED, updatedAt: 2, items: [note('b', '乙', 2), note('a', '甲', 1)] } },
+      }))
+    },
   })
-
-  const disposers = []
-  const registered = []
-  const locale = { bind: () => key => key, register: () => {}, getLocale: () => ({ active: 'zh' }) }
-  const ctx = {
-    get: name => (name === 'locale' ? locale : undefined),
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
+  const exported = loaded.plugin
   await act(async () => { exported.apply(ctx) })
 
   const capture = captureWithFrame(React, registered)
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  const root = ReactDOMClient.createRoot(host)
-  await act(async () => { root.render(React.createElement(capture, { sessionId: 'session-1' })) })
+  await roots.mountAsync(React.createElement(capture, { sessionId: 'session-1' }))
 
   const button = document.querySelector('.dsh-an-headerBtn')
   await act(async () => { button.click() })
@@ -1926,76 +1647,23 @@ test('two tabs writing at once keep both sets of notes', async t => {
     assert.ok(ids.includes('d'), 'the note added elsewhere is kept')
   })
 
-  await act(async () => { root.unmount() })
-  for (const dispose of disposers) dispose()
-  dom.window.close()
+  await dispose()
 })
 
 test('note text rules', async t => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  t.after(() => window.close())
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-  window.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 320, height: 24, top: 0, left: 0, right: 320, bottom: 24, x: 0, y: 0,
-    toJSON: () => ({}),
-  })
-  window.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
-
   const React = await import('react')
-  const ReactDOMClient = await import('react-dom/client')
-  const { act } = React
-
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': await import('react-dom'),
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {
+  const { window, document, act, loaded, ctx, registered, roots, dispose } = await loadBundleForTest(t, {
+    html: '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
+    primitives: {
       ...menuPrimitives(React),
       Toast: ({ text, tone }) => React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text),
     },
-  }
-  const exported = loaded.factory(id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
   })
-
-  const disposers = []
-  const registered = []
-  const locale = { bind: () => key => key, register: () => {}, getLocale: () => ({ active: 'zh' }) }
-  const ctx = {
-    get: name => (name === 'locale' ? locale : undefined),
-    inject: () => {},
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose)
-    },
-    slots: {
-      inject: (name, factory) => factory(),
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
-  }
+  const exported = loaded.plugin
   await act(async () => { exported.apply(ctx) })
 
   const capture = captureWithFrame(React, registered)
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  const root = ReactDOMClient.createRoot(host)
-  await act(async () => { root.render(React.createElement(capture, { sessionId: 'session-1' })) })
+  await roots.mountAsync(React.createElement(capture, { sessionId: 'session-1' }))
 
   const button = document.querySelector('.dsh-an-headerBtn')
   await act(async () => { button.click() })
@@ -2073,7 +1741,5 @@ test('note text rules', async t => {
     assert.equal(stored?.textContent.length, 3000, 'a long stored note is shown in full')
   })
 
-  await act(async () => { root.unmount() })
-  for (const dispose of disposers) dispose()
-  dom.window.close()
+  await dispose()
 })

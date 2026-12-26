@@ -118,7 +118,7 @@ test('临时切换清单与新便笺归属，退出后恢复会话且不覆盖�
     items = workspaces
     await f.selectSession('session-2')
     assert.equal(f.field().placeholder, '关于Demo...')
-    assert.equal(f.panel().querySelector('.dsh-an-pickerBtn'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-pickerBtn'))
     assert.equal(store.getItem(scopeKey), preference)
   } finally { await f.app.dispose() }
 })
@@ -145,7 +145,7 @@ test('切换时保留已有草稿和选区，单独改记才解除原会话关�
     assert.deepEqual([f.field().selectionStart, f.field().selectionEnd], [1, 3])
     await f.click(f.panel().querySelector('.dsh-an-draftPicker button')!)
     await f.click([...f.panel().querySelectorAll('[role="menuitem"]')].find(node => node.textContent === 'Team 7')!)
-    assert.equal(f.panel().querySelector('.dsh-an-draftPicker'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-draftPicker'))
     await f.add()
     assert.equal(f.items('w7')[0].text, '保留这段文字')
     assert.equal(f.items('w7')[0].linkedSessionId, undefined)
@@ -165,7 +165,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(composerLink().getAttribute('aria-description'), toWorkspaceOnlyLabel)
     assert.ok(composerLink().querySelector('[data-binding-glyph="session"][data-chain="intact"]'))
     assert.equal(f.field().placeholder, '关于Demo...')
-    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
 
     // Existing workspace-only row shows the next step: unlink to nothing.
     const oldRowLink = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding')!
@@ -187,7 +187,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(composerLink().getAttribute('aria-description'), toNoneLabel)
     assert.ok(composerLink().querySelector('[data-binding-glyph="workspace"]'))
     assert.equal(f.field().placeholder, '关于Demo...')
-    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
     await f.type('仅工作区便笺')
     const openPanel = f.panel()
     await f.selectSession('session-2')
@@ -206,7 +206,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(composerLink().getAttribute('aria-description'), toSessionLabel)
     assert.ok(composerLink().querySelector('[data-binding-glyph="none"][data-chain="slashed"]'))
     assert.equal(f.field().placeholder, '随手记一条')
-    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
     const unassignedDesc = f.app.document.getElementById(f.field().getAttribute('aria-describedby')!)
     assert.equal(unassignedDesc?.hidden, true)
     assert.equal(unassignedDesc?.textContent, '记到 未归属')
@@ -216,7 +216,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     assert.equal(f.field().placeholder, '')
     await f.type('全局无归属便笺')
     assert.equal(f.field().placeholder, '')
-    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
     await f.selectSession('session-1')
     assert.equal(composerLink().dataset.binding, 'none', 'nothing choice survives switching sessions')
     await f.add()
@@ -251,7 +251,7 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
     await pressRowButton(f.app.act, f.row('全局无归属便笺'), '退回')
     assert.equal(composerLink().dataset.binding, 'none')
-    assert.equal(f.panel().querySelector('.dsh-an-destination'), null)
+    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
     assert.equal(f.field().placeholder, '')
     const recalledUnassignedDesc = f.app.document.getElementById(f.field().getAttribute('aria-describedby')!)
     assert.equal(recalledUnassignedDesc?.hidden, true)
@@ -360,7 +360,7 @@ test('独立会话与空白独立会话跳过工作区层级并正确处理焦�
     await f.click(rowLink())
     await f.app.act(async () => { await new Promise(resolve => f.app.window.requestAnimationFrame(resolve)) })
     assert.equal(f.items(UNASSIGNED)[0].linkedSessionId, undefined)
-    assert.equal(rowLink(), null, 'a blank standalone session never offers a session link')
+    assert.ok(!rowLink(), 'a blank standalone session never offers a session link')
     assert.ok(
       f.app.document.activeElement === f.row('独立会话便笺')!.querySelector('button[aria-label="退回"]'),
       'removing the row link button moves focus to rewind',
@@ -395,7 +395,7 @@ test('绑定便笺只在目标会话填入且返回本身不写草稿', async t 
     await f.click(insert())
     assert.equal(f.chat('session-2').value, '')
     assert.equal(f.items()[0].done, false)
-    assert.equal(f.row('旧便笺')!.querySelector('.dsh-an-contextDivider'), null, 'a lone session link needs no separator')
+    assert.ok(!f.row('旧便笺')!.querySelector('.dsh-an-contextDivider'), 'a lone session link needs no separator')
     await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
     const returnButton = clickOf(f.row('旧便笺'), `${openLabel} — Talk 1`)
     const context = returnButton.closest('.dsh-an-rowContext')!
@@ -434,7 +434,7 @@ test('会话不可用或绑定刚变更时不填入', async t => {
     await f.app.act(async () => {
       f.app.window.dispatchEvent(new f.app.window.StorageEvent('storage', { key: WORKSPACES }))
     })
-    assert.equal(f.row('旧便笺')!.querySelector('.dsh-an-sessionJump'), null)
+    assert.ok(!f.row('旧便笺')!.querySelector('.dsh-an-sessionJump'))
     assert.match(f.row('旧便笺')!.textContent, /会话已失效/)
     assert.equal(f.navigation, undefined, 'an absent session is not reopened or silently replaced')
     assert.equal(f.items()[0].linkedSessionId, 'deleted-session')

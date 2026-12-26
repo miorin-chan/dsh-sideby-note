@@ -10,19 +10,15 @@ import { menuPrimitives, pressRowButton } from './testkit/menu.mts'
 import { imageMenu } from './testkit/image-menu.mts'
 import { slashMenu } from './testkit/slash.mts'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { JSDOM } from 'jsdom'
+import { createTestContext, installDomEnvironment, loadClientBundle } from '@miorin/dsh-plugin-test-kit'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 import { Context, Service } from '@deepseek-ai/cordis'
-import { bootBundle } from './testkit/bundle.mts'
+import { bootBundle, mirrorWindowGlobals } from './testkit/bundle.mts'
 import { createStore } from '../host/store.js'
 import { fakeCtx, fakeDomain } from './fake-store.mts'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const bundle = fs.readFileSync(path.join(root, 'client', 'client.js'), 'utf8')
+const BUNDLE_URL = new URL('../client/client.js', import.meta.url)
 
 const STORE_PATH = '/dsh-sideby-note/store'
 const SESSION_KEY = 'dsh.aside-note'
@@ -35,14 +31,21 @@ const json = (status, body) => ({ ok: status >= 200 && status < 300, status, jso
 
 /** Boot the built bundle in a fresh jsdom realm. */
 async function setup(options = {}) {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div class="_headerUtilities"></div></body></html>',
-    { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only' },
-  )
-  const { window } = dom
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const env = installDomEnvironment({
+    html: '<!doctype html><html><body><div class="_headerUtilities"></div></body></html>',
+    url: 'https://example.test/',
+    fromUrl: import.meta.url,
+  })
+  const { dom, window } = env
+  const restoreGlobals = mirrorWindowGlobals(window)
+  let cleanupRoots = () => {}
+  const closeWindow = window.close.bind(window)
+  window.close = () => {
+    window.close = closeWindow
+    cleanupRoots()
+    restoreGlobals()
+    env.restore()
+  }
 
   window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
   if (options.legacyNote) {
@@ -143,45 +146,46 @@ async function setup(options = {}) {
     return json(404, {})
   }
 
-  let loaded = null
-  window.__ModuleLoader__ = { load: spec => { loaded = spec } }
-  window.eval(bundle)
   const React = await import('react')
   const ReactDOM = await import('react-dom')
   const ReactDOMClient = await import('react-dom/client')
   const { act } = React
-  const moduleTable = {
-    react: React,
-    'react/jsx-runtime': ReactJSXRuntime,
-    'react-dom': ReactDOM,
-    'react-dom/client': ReactDOMClient,
-    '@deepseek-ai/dsh-client-ui-primitives': {
-      ...menuPrimitives(React),
-      DraggableImage: options.draggableImage === false ? undefined : ({ fileDrag, src, name, ...rest }) => React.createElement('img', {
-        ...rest,
-        src,
-        draggable: true,
-        'data-test-draggable-image': name,
-        'data-test-has-file-drag': fileDrag ? 'true' : 'false',
-      }),
-      ImageLightbox: ({ src, alt, labels, onClose }) => ReactDOM.createPortal(
-        React.createElement('div', {
-          role: 'dialog', 'aria-modal': 'true', 'aria-label': labels.dialog,
-          onKeyDown: event => { if (event.key === 'Escape') onClose() },
-        }, React.createElement('img', { src, alt }), React.createElement('button', { onClick: onClose }, labels.close)),
-        window.document.body,
-      ),
-      FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
-      IconListPenOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'insert' }),
-      IconSparkleRegular: () => React.createElement('svg', { 'data-test-icon': 'sparkle' }),
-      IconCloseFillRegular: () => React.createElement('svg'),
-      IconChevronLeftOutlineRegular: () => React.createElement('svg'),
-      IconChevronRightOutlineRegular: () => React.createElement('svg'),
-      fileExtension: name => name.split('.').at(-1),
-      fileSizeText: bytes => `${bytes} B`,
-      Toast: ({ text }) => React.createElement('span', { 'data-test-toast': '' }, text),
-    },
+  const primitives = {
+    ...menuPrimitives(React),
+    DraggableImage: options.draggableImage === false ? undefined : ({ fileDrag, src, name, ...rest }) => React.createElement('img', {
+      ...rest,
+      src,
+      draggable: true,
+      'data-test-draggable-image': name,
+      'data-test-has-file-drag': fileDrag ? 'true' : 'false',
+    }),
+    ImageLightbox: ({ src, alt, labels, onClose }) => ReactDOM.createPortal(
+      React.createElement('div', {
+        role: 'dialog', 'aria-modal': 'true', 'aria-label': labels.dialog,
+        onKeyDown: event => { if (event.key === 'Escape') onClose() },
+      }, React.createElement('img', { src, alt }), React.createElement('button', { onClick: onClose }, labels.close)),
+      window.document.body,
+    ),
+    FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
+    IconListPenOutlineRegular: () => React.createElement('svg', { 'data-test-icon': 'insert' }),
+    IconSparkleRegular: () => React.createElement('svg', { 'data-test-icon': 'sparkle' }),
+    IconCloseFillRegular: () => React.createElement('svg'),
+    IconChevronLeftOutlineRegular: () => React.createElement('svg'),
+    IconChevronRightOutlineRegular: () => React.createElement('svg'),
+    fileExtension: name => name.split('.').at(-1),
+    fileSizeText: bytes => `${bytes} B`,
+    Toast: ({ text }) => React.createElement('span', { 'data-test-toast': '' }, text),
   }
+  const loaded = loadClientBundle(BUNDLE_URL, {
+    expectedId: '@miorin/dsh-sideby-note',
+    react: React,
+    jsxRuntime: ReactJSXRuntime,
+    modules: {
+      'react-dom': ReactDOM,
+      'react-dom/client': ReactDOMClient,
+    },
+    primitives,
+  })
   function NativeGallery({ images }) {
     const [{ preview }] = images
     const [open, setOpen] = React.useState(false)
@@ -192,7 +196,7 @@ async function setup(options = {}) {
         type: 'button', ref: thumbnail, 'aria-label': label, 'data-test-native-gallery': '',
         onClick: () => setOpen(true),
       }, React.createElement('img', { src: preview.url, alt: preview.name })),
-      open && React.createElement(moduleTable['@deepseek-ai/dsh-client-ui-primitives'].ImageLightbox, {
+      open && React.createElement(primitives.ImageLightbox, {
         src: preview.url, alt: preview.name, labels: { dialog: label, close: '关闭预览' },
         onClose: () => { setOpen(false); thumbnail.current.focus() },
       }),
@@ -205,76 +209,45 @@ async function setup(options = {}) {
     assert.match(input.images[0].preview.url, /^blob:/)
     return React.createElement(NativeGallery, input)
   } : undefined
-  const requireShim = id => {
-    if (!(id in moduleTable)) throw new Error(`module table cannot answer ${id}`)
-    return moduleTable[id]
-  }
-  const exported = loaded.factory(requireShim)
+  const exported = loaded.plugin
 
   const registered = []
   const slotDisposers = new Map()
-  const locale = {
-    bind: () => key => key,
-    register: () => {},
-    getLocale: () => ({ id: 'zh' }),
-  }
-  const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, locale, composerScopes) : undefined
+  const ctx = createTestContext({
+    activeLocale: 'zh',
+    services: {
+      sessions: { scope: sessionId => composerScopes.get(sessionId) },
+      ...(options.fileDrag ? { fileDrag: options.fileDrag } : {}),
+    },
+  })
+  const slash = options.commands ? slashMenu(window, React, ReactJSXRuntime, ctx.locale, composerScopes) : undefined
   const menu = options.imageMenu && imageMenu(
     window,
     React,
     ReactJSXRuntime,
     options.imageMenu === 'desktop',
-    options.imageMenuOptions,
+    { ...options.imageMenuOptions, locale: ctx.locale },
   )
-  const scopeDisposers = []
-  const ctx = {
-    inject: (deps, mount) => {
-      if (slash && deps.includes('commandUi')) {
-        mount({
-          commandUi: slash.commandUi,
-          effect: fn => {
-            const dispose = fn()
-            if (typeof dispose === 'function') scopeDisposers.push(dispose)
-            return dispose
-          },
-        })
-      }
-      if (slash && deps.includes('inputTriggers')) {
-        mount({
-          inputTriggers: slash.inputTriggers,
-          effect: fn => {
-            const dispose = fn()
-            if (typeof dispose === 'function') scopeDisposers.push(dispose)
-            return dispose
-          },
-        })
-      }
-      if (menu && deps.includes('contextMenus') && (!deps.includes('fileActions') || menu.ctx.fileActions)) {
-        mount(menu.ctx)
-      }
-      if (options.fileDrag && deps.includes('fileDrag')) {
-        mount({
-          fileDrag: options.fileDrag,
-          effect: fn => {
-            const dispose = fn()
-            if (typeof dispose === 'function') scopeDisposers.push(dispose)
-            return dispose
-          },
-        })
-      }
-    },
-    get: name => ({ locale, fileDrag: options.fileDrag, sessions: { scope: sessionId => composerScopes.get(sessionId) } })[name],
-    effect: fn => {
-      const dispose = fn()
-      if (typeof dispose === 'function') dispose()
-    },
-    slots: {
-      inject: (name, factory) => { slotDisposers.set(name, factory()) },
-      register: (meta, component) => {
-        registered.push({ meta, component })
-        return () => {}
-      },
-    },
+  const rawSlots = Object.getPrototypeOf(ctx.slots)
+  const rawRegister = rawSlots.register.bind(rawSlots)
+  const rawInject = rawSlots.inject.bind(rawSlots)
+  rawSlots.inject = (name, factory) => {
+    const off = rawInject(name, factory)
+    slotDisposers.set(name, off)
+    return off
+  }
+  rawSlots.register = (meta, component) => {
+    registered.push({ meta, component })
+    return rawRegister(meta, component)
+  }
+  if (slash) {
+    ctx.setService('commandUi', slash.commandUi)
+    ctx.setService('inputTriggers', slash.inputTriggers)
+  }
+  if (menu) {
+    ctx.setService('remote', menu.ctx.remote)
+    ctx.setService('contextMenus', menu.ctx.contextMenus)
+    if (menu.ctx.fileActions) ctx.setService('fileActions', menu.ctx.fileActions)
   }
 
   await act(async () => { exported.apply(ctx) })
@@ -285,42 +258,36 @@ async function setup(options = {}) {
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, ms)) })
   }
   const disposeCommands = () => {
-    for (const dispose of scopeDisposers.splice(0)) dispose()
+    ctx.removeService('commandUi')
+    ctx.removeService('inputTriggers')
   }
+
+  const roots = loaded.createRootManager({ reactDomClient: ReactDOMClient })
+  cleanupRoots = () => roots.unmountAll()
 
   const openPanel = async (props = {}) => {
     const capture = registered.find(entry => entry.meta.name === 'conversation.composer.dock').component
-    const container = window.document.createElement('div')
-    window.document.body.appendChild(container)
-    const reactRoot = ReactDOMClient.createRoot(container)
-    await act(async () => {
-      const FrameOverlay = registered.find(entry => entry.meta.name === 'shell.overlay').component
-      const utilitiesEntry = registered.find(entry => entry.meta.name === 'conversation.session.header.utilities')?.component
-      const utilitiesHost = window.document.querySelector('._headerUtilities')
-      const slotProps = { sessionId: 'session-1', ...props }
-      reactRoot.render(React.createElement(React.Fragment, null,
-        React.createElement(capture, slotProps),
-        utilitiesEntry && utilitiesHost
-          ? ReactDOM.createPortal(React.createElement(utilitiesEntry, slotProps), utilitiesHost)
-          : null,
-        React.createElement(FrameOverlay, { renderFactorySlot }),
-      ))
-    })
+    const FrameOverlay = registered.find(entry => entry.meta.name === 'shell.overlay').component
+    const utilitiesEntry = registered.find(entry => entry.meta.name === 'conversation.session.header.utilities')?.component
+    const utilitiesHost = window.document.querySelector('._headerUtilities')
+    const slotProps = { sessionId: 'session-1', ...props }
+    const mounted = await roots.mountAsync(React.createElement(React.Fragment, null,
+      React.createElement(capture, slotProps),
+      utilitiesEntry && utilitiesHost
+        ? ReactDOM.createPortal(React.createElement(utilitiesEntry, slotProps), utilitiesHost)
+        : null,
+      React.createElement(FrameOverlay, { renderFactorySlot }),
+    ))
     await settle()
     const button = window.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
-    return { button, reactRoot, settle }
+    return { button, reactRoot: mounted.root, settle }
   }
 
   const openMain = async (props = {}) => {
     const MainPage = registered.find(entry => entry.meta.name === 'main').component
-    const container = window.document.createElement('div')
-    window.document.body.appendChild(container)
-    const reactRoot = ReactDOMClient.createRoot(container)
-    await act(async () => {
-      reactRoot.render(React.createElement(MainPage, { renderFactorySlot, ...props }))
-    })
+    const mounted = await roots.mountAsync(React.createElement(MainPage, { renderFactorySlot, ...props }))
     await settle()
-    return { main: container.querySelector('.dsh-an-mainStage'), reactRoot }
+    return { main: mounted.container.querySelector('.dsh-an-mainStage'), reactRoot: mounted.root }
   }
 
   const addNote = async text => {
@@ -983,7 +950,8 @@ test('save_sideby_summary 通过 tool.call.toolview 渲染本地化边记部工�
   const host = app.document.createElement('div')
   app.document.body.appendChild(host)
   const root = app.ReactDOMClient.createRoot(host)
-  t.after(async () => { await app.act(async () => { root.unmount() }) })
+  const unmount = () => app.act(async () => { root.unmount() })
+  try {
 
   let inspected = 0
   const useDisclosure = () => {
@@ -1126,6 +1094,9 @@ test('save_sideby_summary 通过 tool.call.toolview 渲染本地化边记部工�
   })
   assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'stopped')
   assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '已停止')
+  } finally {
+    await unmount()
+  }
 })
 
 test('连续切换范围时旧保存响应不覆盖最新选择', async t => {
