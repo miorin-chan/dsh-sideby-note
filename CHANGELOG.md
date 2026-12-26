@@ -10,8 +10,9 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
-## Unreleased
+## 0.1.8 — 2026-12-26
 
+- Support the DSH 0.4.0 release line.
 - Notes no longer have a length limit.
   Past about 560 Latin letters or 280 Chinese characters, the composer and `/note` first say the note is a bit long,
   and pressing `Enter` again without editing saves it in full.
