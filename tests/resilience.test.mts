@@ -76,7 +76,7 @@ test('关闭时淡出，立即交还焦点并停止缩放，动画结束后移�
   })
   assert.equal(fade.reverse.mock.callCount(), 1)
   assert.ok(panel.isConnected && panel.closest('[inert]'))
-  assert.equal(app.document.activeElement, app.button)
+  assert.ok(app.document.activeElement === app.button)
   assert.equal(app.document.body.style.userSelect, '')
   const escape = new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
   app.button.dispatchEvent(escape)
@@ -170,7 +170,7 @@ test('无工作区时只显示全局并写入未归属清单', async t => {
   })
   await app.open()
 
-  assert.equal(app.popover.querySelector('.dsh-an-scopeBtn'), null, 'a single available scope has no switch')
+  assert.ok(app.popover.querySelector('.dsh-an-scopeBtn') == null, 'a single available scope has no switch')
   assert.equal(app.popover.querySelector('.dsh-an-scopeSummary .dsh-an-scopeCount').textContent, '1')
   assert.equal(app.button.dataset.scope, 'global')
   assert.match(app.button.title, /全局 · 1 条待续/)
@@ -226,8 +226,8 @@ test('待续计数等待宿主快照并保留完整工作区名称', async t => 
   assert.equal(workspaceButton.querySelector('.dsh-an-scopeName').textContent, workspaceName)
   assert.match(workspaceButton.getAttribute('aria-label'), /正在读取便笺/)
   assert.match(app.popover.querySelector('.dsh-an-listStatus').textContent, /正在读取便笺/)
-  assert.equal(app.popover.querySelector('.dsh-an-empty'), null)
-  assert.equal(app.button.querySelector('.dsh-an-headerCount'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-empty') == null)
+  assert.ok(app.button.querySelector('.dsh-an-headerCount') == null)
 
   await app.act(async () => {
     resolveSnapshot({ ok: true, status: 200, json: async () => ({
@@ -239,8 +239,8 @@ test('待续计数等待宿主快照并保留完整工作区名称', async t => 
   })
   assert.deepEqual(countTexts(), ['1', '0'], 'archive does not count toward either scope')
   assert.equal(workspaceButton.getAttribute('aria-label'), `当前工作区：${workspaceName} · 0 条待续`)
-  assert.equal(app.popover.querySelector('.dsh-an-listStatus'), null)
-  assert.equal(app.button.querySelector('.dsh-an-headerCount'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-listStatus') == null)
+  assert.ok(app.button.querySelector('.dsh-an-headerCount') == null)
   assert.match(app.button.title, /0 条待续/)
   await app.dispose()
 })
@@ -267,8 +267,7 @@ test('存储读不到时按空继续且不丢输入', async t => {
   await app.open()
 
   assert.equal(rowsOf(app.popover).length, 0, 'an unreadable store renders an empty list')
-  assert.equal(app.button.querySelector('.dsh-an-headerCount'), null,
-    'an empty list hides the badge instead of showing 0')
+  assert.ok(app.button.querySelector('.dsh-an-headerCount') == null, 'an empty list hides the badge instead of showing 0')
 
   const input = app.popover.querySelector('.dsh-an-input')
   await typeInto(app, input, '还能打字吗')
@@ -315,7 +314,7 @@ test('写入失败时读取不降级且保留输入', async t => {
   assert.equal(input.value, '写不进去的', 'the typed text is kept')
   assert.deepEqual(rowsOf(app.popover).map(textOf), ['已经保存的'], 'the failed note never appears')
   const footer = app.popover.querySelector('.dsh-an-popFoot')
-  assert.equal(footer.querySelector('details'), null)
+  assert.ok(footer.querySelector('details') == null)
   assert.match(footer.querySelector(':scope > [role="status"]')?.textContent ?? '', /本地存储不可用/,
     'the failure is visible at the bottom of the panel')
 
@@ -385,8 +384,7 @@ test('行尾归档按钮复制并归档（纯附件只归档、取消归档不�
   assert.equal(toast()?.getAttribute('data-test-toast'), 'success')
   assert.equal(composer.value, '', 'archiving by hand writes nothing into the conversation')
   assert.deepEqual(openRows().map(textOf), ['乙', '甲', ''])
-  assert.equal(app.window.document.activeElement, openRows()[0].querySelector('.dsh-an-archive'),
-    'focus moves to the archive toggle of the row that took its place')
+  assert.ok(app.window.document.activeElement === openRows()[0].querySelector('.dsh-an-archive'), 'focus moves to the archive toggle of the row that took its place')
   await app.settle(20)
   assert.equal(app.button.querySelector('.dsh-an-headerCount').textContent, '3')
 
@@ -395,7 +393,7 @@ test('行尾归档按钮复制并归档（纯附件只归档、取消归档不�
   composer.focus()
   await nextFrame()
   assert.deepEqual(openRows().map(textOf), ['甲', ''])
-  assert.equal(app.window.document.activeElement, composer, 'archiving does not pull focus back from the composer')
+  assert.ok(app.window.document.activeElement === composer, 'archiving does not pull focus back from the composer')
 
   // Clipboard failure never blocks archiving and reports a non-success warning.
   failCopy = true
@@ -470,7 +468,7 @@ test('面板宽高夹在边界内并支持复位', async t => {
   const app = await bootBundle(t)
   await app.open()
   const handle = app.popover.querySelector('.dsh-an-resizeHandle')
-  assert.equal(app.popover.querySelector('.dsh-an-resizeHandleBottom'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-resizeHandleBottom') == null)
   const press = async key => {
     await app.act(async () => {
       handle.dispatchEvent(new app.window.KeyboardEvent('keydown', { key, bubbles: true }))
@@ -536,7 +534,7 @@ test('清除确认 5 秒后失效', async t => {
   assert.ok(app.popover.querySelector('.dsh-an-clearConfirm'), 'the first click asks for confirmation')
 
   await app.settle(220)
-  assert.equal(app.popover.querySelector('.dsh-an-clearConfirm'), null, 'the confirmation dismisses itself')
+  assert.ok(app.popover.querySelector('.dsh-an-clearConfirm') == null, 'the confirmation dismisses itself')
   assert.equal(standaloneItems(app.window).length, 2, 'nothing was deleted by the timeout')
 
   await app.act(async () => { app.popover.querySelector('.dsh-an-clear').click() })
@@ -720,7 +718,7 @@ test('归档条目没有再次递入操作', async t => {
   await app.act(async () => { app.popover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click() })
   assert.equal(composer.value, '要递入的')
   assert.ok(row().classList.contains('dsh-an-rowArchived'))
-  assert.equal(row().querySelector('.dsh-an-insert'), null)
+  assert.ok(row().querySelector('.dsh-an-insert') == null)
   assert.equal(app.window.localStorage.getItem('dsh.aside-note.forwarded'), null)
   await app.dispose()
 })
@@ -802,22 +800,22 @@ test('录入框在目录加载中与无标题工作区始终只显示单句占�
   const app = await bootBundle(t, { props: { useWorkspaces: pendingWorkspaces } })
   await app.open()
   const input = () => app.popover.querySelector('.dsh-an-input')
-  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-destination') == null)
   assert.equal(input().placeholder, '正在确认工作区归属')
 
   await typeInto(app, input(), '先记半句')
   assert.equal(input().placeholder, '')
-  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-destination') == null)
 
   await typeInto(app, input(), '')
   assert.equal(input().placeholder, '正在确认工作区归属')
 
   await app.render({ useWorkspaces: untitledWorkspaces })
-  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-destination') == null)
   assert.equal(input().placeholder, '随手记一条')
 
   await app.render({ useWorkspaces: titledWorkspaces })
-  assert.equal(app.popover.querySelector('.dsh-an-destination'), null)
+  assert.ok(app.popover.querySelector('.dsh-an-destination') == null)
   assert.equal(input().placeholder, '关于实验室...')
 
   await app.dispose()
@@ -873,7 +871,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   // AND simultaneously reveals the top-right header entry button anchored to it.
   const chatInput = app.document.querySelector('[data-composer-input]')
   chatInput.focus()
-  assert.equal(app.document.activeElement, chatInput)
+  assert.ok(app.document.activeElement === chatInput)
 
   const openRes = command.resolve({ region: 'editable', target: null, modal: null })
   assert.equal(openRes.status, 'handled')
@@ -915,7 +913,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
   assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
   assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'temporary button hides again after closing')
-  assert.equal(app.document.activeElement, chatInput, 'focus returns to chatInput rather than the unmounted button')
+  assert.ok(app.document.activeElement === chatInput, 'focus returns to chatInput rather than the unmounted button')
 
   // Opening again and clicking the temporary top-right button closes both cleanly.
   chatInput.focus()
@@ -959,7 +957,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   assert.ok(app.document.querySelector('.dsh-an-headerBtn'))
   await sync('invalid')
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
-  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
+  assert.ok(app.document.querySelector('.dsh-an-headerBtn') == null)
 
   await app.act(async () => { settingsRoot.unmount() })
   await app.dispose()
@@ -998,7 +996,7 @@ test('空白新会话在隐藏顶部入口且默认右上角浮窗时，按快�
   await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
   assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
   assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'corner entry hides again after close')
-  assert.equal(app.document.activeElement, chatInput)
+  assert.ok(app.document.activeElement === chatInput)
 
   await app.dispose()
 })
@@ -1048,7 +1046,7 @@ test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开�
   mainPanel.appendChild(mainSlot)
   app.document.body.append(sidebarCol, mainPanel)
 
-  assert.equal(app.document.querySelector('.dsh-an-headerBtn'), null)
+  assert.ok(app.document.querySelector('.dsh-an-headerBtn') == null)
 
   // Rejection cases: modal active or currently on the Sideby Note global panel.
   assert.equal(command.resolve({ region: 'editable', target: null, modal: 'settings' }).status, 'pass')
@@ -1059,7 +1057,7 @@ test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开�
   // Focus the conversation composer before pressing the shortcut.
   const chatInput = app.document.querySelector('[data-composer-input]')
   chatInput.focus()
-  assert.equal(app.document.activeElement, chatInput)
+  assert.ok(app.document.activeElement === chatInput)
 
   const openRes = command.resolve({ region: 'editable', target: null, modal: null })
   assert.equal(openRes.status, 'handled')
@@ -1106,8 +1104,8 @@ test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开�
   const closeRes = command.resolve({ region: 'editable', target: null, modal: null })
   assert.equal(closeRes.status, 'handled')
   await app.act(async () => closeRes.run())
-  assert.equal(app.document.querySelector('.dsh-an-popover'), null)
-  assert.equal(app.document.activeElement, chatInput)
+  assert.ok(app.document.querySelector('.dsh-an-popover') == null)
+  assert.ok(app.document.activeElement === chatInput)
 
   // Re-opening and dismissing via Escape also restores focus to the conversation input.
   await app.act(async () => command.resolve({ region: 'editable', target: null, modal: null }).run())
@@ -1119,7 +1117,7 @@ test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开�
     reopenedInput.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   })
   assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
-  assert.equal(app.document.activeElement, chatInput)
+  assert.ok(app.document.activeElement === chatInput)
 
   await app.dispose()
 })
@@ -1233,12 +1231,12 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   await app.act(async () => {
     mainRoot.render(app.React.createElement(mainEntry.component, { useWorkspaces, useSessions }))
   })
-  assert.equal(app.document.querySelector('.dsh-an-popover'), null, 'mounting Global Panel closes floating popover')
+  assert.ok(app.document.querySelector('.dsh-an-popover') == null, 'mounting Global Panel closes floating popover')
   const stage = mainHost.querySelector('.dsh-an-mainStage')
   assert.ok(stage, 'renders global panel stage')
   assert.equal(stage.querySelector('h1.dsh-an-mainTitle')?.textContent, '边记部')
-  assert.equal(stage.querySelector('.dsh-an-popClose'), null, 'global panel has no close button')
-  assert.equal(stage.querySelector('.dsh-an-resizeHandle'), null, 'global panel has no floating resize handle')
+  assert.ok(stage.querySelector('.dsh-an-popClose') == null, 'global panel has no close button')
+  assert.ok(stage.querySelector('.dsh-an-resizeHandle') == null, 'global panel has no floating resize handle')
 
   await app.act(async () => stage.querySelector('.dsh-an-scopePicker button').click())
   await app.act(async () => [...stage.querySelectorAll('[role="menuitem"]')].find(row => row.textContent === 'Beta').click())
@@ -1248,7 +1246,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.deepEqual(openedWorkspaces, [])
   stage.querySelector('[data-scope-mode="global"]').focus()
   await app.act(async () => stage.querySelector('[data-scope-mode="global"]').click())
-  assert.equal(app.document.activeElement, stage.querySelector('.dsh-an-scopePicker button'))
+  assert.ok(app.document.activeElement === stage.querySelector('.dsh-an-scopePicker button'))
   assert.equal(stage.querySelector('.dsh-an-input').placeholder, '随手记一条')
 
   // Escape does not dismiss the Global Panel.
@@ -1262,7 +1260,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   // Open notes use the destination links instead of a disabled leading action.
   const rows = [...stage.querySelectorAll('.dsh-an-row')]
   assert.equal(rows.length, 3)
-  assert.equal(stage.querySelector('.dsh-an-leading, .dsh-an-insert'), null)
+  assert.ok((stage.querySelector('.dsh-an-leading, .dsh-an-insert')) == null)
   assert.equal(stage.querySelectorAll('.dsh-an-rowContext [data-test-icon="insert"]').length, 5)
   assert.equal(stage.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), '写入 Alpha 的新会话草稿并归档')
 
@@ -1294,7 +1292,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   })
   assert.equal(sidebarHost.querySelector('#trail-wide > span[aria-hidden="true"]')?.textContent, '4')
 
-  assert.equal(rowByText(stage, '全局面板新草稿').querySelector('.dsh-an-rowContext button'), null)
+  assert.ok((rowByText(stage, '全局面板新草稿').querySelector('.dsh-an-rowContext button')) == null)
 
   // Recalling a workspace note preserves its original workspace on re-submit.
   const alphaRow = [...stage.querySelectorAll('.dsh-an-row')].find(row => row.textContent.includes('工作区 Alpha 第二条'))
@@ -1321,7 +1319,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.equal(archivedInStage.done, true, 'archiving from the global view writes the note\'s own workspace')
   if (!stage.querySelector('.dsh-an-rowArchived')) await app.act(async () => stage.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click())
   const archivedRow = rowByText(stage, '工作区 Alpha 第二条')
-  assert.equal(archivedRow.querySelector('[data-test-icon="insert"]'), null)
+  assert.ok((archivedRow.querySelector('[data-test-icon="insert"]')) == null)
   assert.match(archivedRow.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), /打开新会话/)
 
   await app.act(async () => {
@@ -1372,7 +1370,7 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
         session.focus()
         await app.act(async () => session.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
         assert.equal(readNotes()[1].id, 'a')
-        assert.equal(app.document.activeElement, session)
+        assert.ok(app.document.activeElement === session)
         assert.deepEqual(calls, [])
       }
       await app.act(async () => { selected.click(); selected.click() })

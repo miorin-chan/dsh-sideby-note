@@ -23,7 +23,7 @@ test('glossary edits use the actual note owner, allow over-long drafts, and reje
   })
   const panel = await app.open()
   const field = panel.querySelector('.dsh-an-input')
-  assert.equal(panel.querySelector('[data-voice-action]'), null)
+  assert.ok(panel.querySelector('[data-voice-action]') == null)
   const original = current
   assert.equal(original.workspaceId, 'target')
   assert.equal(original.read(), stored.add)

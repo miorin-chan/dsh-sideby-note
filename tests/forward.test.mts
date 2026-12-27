@@ -118,7 +118,7 @@ test('mixed forwarding keeps the old draft and adds the ordered original files b
   ])
   assert.equal(chat.state.getSnapshot().draft, 'existing\nFrom the note')
   assert.deepEqual(chat.state.getSnapshot().attachmentIds, ['existing', 'first-new', 'second-new'])
-  assert.equal(chat.window.document.activeElement, chat.editor)
+  assert.ok(chat.window.document.activeElement === chat.editor)
   assert.deepEqual(chat.removed, [])
 })
 
@@ -317,7 +317,7 @@ test('a recognized textarea still appends and focuses with no Session store', as
   assert.equal(inputs, 1)
   assert.equal(chat.editor.value, 'old\nline 1\nline 2')
   assert.equal(chat.editor.selectionStart, chat.editor.value.length)
-  assert.equal(chat.window.document.activeElement, chat.editor)
+  assert.ok(chat.window.document.activeElement === chat.editor)
 })
 
 test('a recognized contenteditable without native paste can use the legacy text fallback', async t => {

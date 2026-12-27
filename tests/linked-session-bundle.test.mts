@@ -408,7 +408,7 @@ test('绑定便笺只在目标会话填入且返回本身不写草稿', async t 
     assert.equal(f.items()[0].done, false)
     await f.selectSession(f.navigation!)
     assert.ok(f.panel(), 'opening the linked session preserves the panel')
-    assert.equal(f.app.document.activeElement, f.row('旧便笺'), 'keyboard return moves focus to the revealed note')
+    assert.ok(f.app.document.activeElement === f.row('旧便笺'), 'keyboard return moves focus to the revealed note')
     assert.notEqual(insert().getAttribute('aria-disabled'), 'true')
     await f.click(insert())
     assert.equal(f.chat('session-1').value, '旧便笺')

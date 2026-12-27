@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
+import { extname } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
@@ -427,4 +428,44 @@ test('unloading the plugin revokes the active summary tool', async () => {
   f.settle()
   assert.deepEqual(await request, { outcome: 'not-saved' })
   assert.deepEqual(f.counts(), { follows: 1, ends: 0, attempt: 0 })
+})
+
+test('createSummaryRequest prefers globalThis.__DSH_TRANSPORT__.fetch over globalThis.fetch', async t => {
+  const clientSource = new URL('../src/client/', import.meta.url).href
+  const resolver = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL?.startsWith(clientSource) && /^\.{1,2}\//.test(specifier) && !extname(specifier)) {
+        return next(`${specifier}.ts`, context)
+      }
+      return next(specifier, context)
+    },
+  })
+  let createSummaryRequest: typeof import('../src/client/ui/summaryRequest.ts').createSummaryRequest
+  try {
+    ;({ createSummaryRequest } = await import('../src/client/ui/summaryRequest.ts'))
+  } finally {
+    resolver.deregister()
+  }
+  const prevTransport = (globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__
+  const prevFetch = globalThis.fetch
+  const calls: string[] = []
+  ;(globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = {
+    fetch: async (input: string) => {
+      calls.push(`transport:${input}`)
+      return new Response(JSON.stringify({ outcome: 'saved' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    },
+  }
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(`global:${String(input)}`)
+    return new Response(JSON.stringify({ outcome: 'saved' }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+  t.after(() => {
+    if (prevTransport === undefined) delete (globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__
+    else (globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = prevTransport
+    globalThis.fetch = prevFetch
+  })
+  const req = createSummaryRequest(() => true)
+  const res = await req.send('s1', 'short', new AbortController().signal)
+  assert.equal(res, undefined)
+  assert.deepEqual(calls, ['transport:/api/dsh-sideby-note/summary'])
 })

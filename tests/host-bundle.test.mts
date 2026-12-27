@@ -329,11 +329,11 @@ test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t 
   assert.deepEqual(snapshot.data.sessions, {}, 'standalone writes leave the legacy host table empty')
   const legacy = JSON.parse(ctx.window.localStorage.getItem(SESSION_KEY))
   assert.equal(legacy.sessions['session-1'].items.length, 1, 'host mode never writes the legacy browser store')
-  assert.equal(popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle'), null)
+  assert.ok((popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle')) == null)
   const migratedRow = [...popover.querySelectorAll('.dsh-an-row')]
     .find(row => row.querySelector('.dsh-an-text').textContent === '旧便笺')
   assert.ok(migratedRow.querySelector('.dsh-an-insert'), 'compatibility marks do not disable the fork insert action')
-  assert.equal(migratedRow.querySelector('[data-forwarded]'), null)
+  assert.ok(migratedRow.querySelector('[data-forwarded]') == null)
 })
 
 test('Cordis 命令服务挂载、卸载和重载时两条边记部动作同步注册与清理', async t => {
@@ -1016,7 +1016,7 @@ test('save_sideby_summary 通过 tool.call.toolview 渲染本地化边记部工�
   })
   assert.equal(host.querySelector('[data-tool="save_sideby_summary"]')?.getAttribute('data-state'), 'ok')
   assert.equal(host.querySelector('.dsh-an-toolSummary')?.textContent, '修复订单 CSV 乱码')
-  assert.equal(host.querySelector('.dsh-an-toolCard'), null, 'expanded card stays closed until clicked')
+  assert.ok(host.querySelector('.dsh-an-toolCard') == null, 'expanded card stays closed until clicked')
   await app.act(async () => {
     host.querySelector('[data-test-disclosure-row]').click()
   })
@@ -1182,13 +1182,13 @@ test('已切换后宿主不可用进入错误态且不改写浏览器', async t 
   await ctx.settle(400)
 
   const { button } = await ctx.openPanel()
-  assert.equal(button.querySelector('.dsh-an-headerCount'), null, 'legacy notes are not shown once the host is authoritative')
+  assert.ok(button.querySelector('.dsh-an-headerCount') == null, 'legacy notes are not shown once the host is authoritative')
   await ctx.act(async () => { button.click() })
   const popover = ctx.window.document.querySelector('.dsh-an-popover')
   const status = popover.querySelector('.dsh-an-storageStatus')
   assert.match(status.textContent, /便笺存储暂不可用/)
   assert.match(status.textContent, /STORE_OPEN_FAILED/)
-  assert.equal(popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails'), null)
+  assert.ok((popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails')) == null)
   assert.doesNotMatch(popover.textContent, /旧便笺/)
   const reconnect = status.querySelector('button.dsh-an-reconnect')
   assert.ok(reconnect, 'reconnection is available directly in the panel')
@@ -1213,8 +1213,8 @@ test('已切换后宿主不可用进入错误态且不改写浏览器', async t 
   await ctx.act(async () => { reconnect.click() })
   await ctx.settle()
   assert.ok(ctx.calls.slice(count).some(call => call.url === STORE_PATH && call.method === 'GET'))
-  assert.equal(popover.querySelector('.dsh-an-storageStatus, .dsh-an-reconnect'), null)
-  assert.equal(popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails'), null)
+  assert.ok((popover.querySelector('.dsh-an-storageStatus, .dsh-an-reconnect')) == null)
+  assert.ok((popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails')) == null)
   assert.deepEqual([...popover.querySelectorAll('.dsh-an-text')].map(row => row.textContent), ['宿主便笺'])
   assert.equal(field.value, '不应写入', 'the failed draft stays available after reconnection')
   assert.equal(ctx.window.localStorage.getItem(MODE_KEY), 'host')
@@ -1234,7 +1234,7 @@ test('已连接宿主写入失败后可重新连接', async t => {
   const { button } = await ctx.openPanel()
   await ctx.act(async () => { button.click() })
   const popover = ctx.window.document.querySelector('.dsh-an-popover')
-  assert.equal(popover.querySelector('.dsh-an-storageStatus'), null)
+  assert.ok(popover.querySelector('.dsh-an-storageStatus') == null)
   const legacy = ctx.window.localStorage.getItem(SESSION_KEY)
 
   options.storeDown = true
@@ -1257,8 +1257,8 @@ test('已连接宿主写入失败后可重新连接', async t => {
   await ctx.act(async () => { reconnect.click() })
   await ctx.settle()
   assert.ok(ctx.calls.slice(count).some(call => call.url === STORE_PATH && call.method === 'GET'))
-  assert.equal(popover.querySelector('.dsh-an-storageStatus'), null)
-  assert.equal(ctx.window.document.activeElement, input, 'reconnection returns focus to the preserved draft')
+  assert.ok(popover.querySelector('.dsh-an-storageStatus') == null)
+  assert.ok(ctx.window.document.activeElement === input, 'reconnection returns focus to the preserved draft')
   assert.equal(input.value, '连接中断期间的草稿')
 
   await ctx.act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
@@ -1311,7 +1311,7 @@ test('面板正常连接宿主时不显示页脚存储按钮且不请求路径�
   const { button } = await ctx.openPanel()
   await ctx.act(async () => { button.click() })
   const popover = ctx.window.document.querySelector('.dsh-an-popover')
-  assert.equal(popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle'), null)
+  assert.ok((popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle')) == null)
   assert.ok(ctx.calls.every(call => call.url === STORE_PATH))
 })
 
@@ -1323,7 +1323,7 @@ test('共用宿主文件已被占用时停止写入', async t => {
   assert.equal(ctx.window.localStorage.getItem(MODE_KEY), null)
   const legacy = ctx.window.localStorage.getItem(SESSION_KEY)
   const { button } = await ctx.openPanel()
-  assert.equal(button.querySelector('.dsh-an-headerCount'), null)
+  assert.ok(button.querySelector('.dsh-an-headerCount') == null)
   await ctx.act(async () => { button.click() })
   const popover = ctx.window.document.querySelector('.dsh-an-popover')
   const status = () => popover.querySelector('.dsh-an-storageStatus')
@@ -1338,7 +1338,7 @@ test('共用宿主文件已被占用时停止写入', async t => {
   assert.ok(ctx.calls.slice(count).some(call => call.url === STORE_PATH && call.method === 'GET'))
   assert.match(status().textContent, /STORE_IN_USE/, 'the status stays visible if reconnection fails')
   assert.equal(popover.querySelector('.dsh-an-addBtn').disabled, true)
-  assert.equal(popover.querySelector('.dsh-an-empty, .dsh-an-row'), null)
+  assert.ok((popover.querySelector('.dsh-an-empty, .dsh-an-row')) == null)
   assert.equal(ctx.window.localStorage.getItem(SESSION_KEY), legacy)
   assert.equal(ctx.window.localStorage.getItem(MODE_KEY), null)
   assert.equal(ctx.calls.some(call => call.url === STORE_PATH && call.method === 'POST'), false)
@@ -1439,7 +1439,7 @@ for (const platform of ['desktop', 'web']) {
     await settle(10)
     assert.deepEqual(labels(), expected)
     assert.equal(menu.state().point.x, 12)
-    assert.equal(window.document.activeElement, thumb)
+    assert.ok(window.document.activeElement === thumb)
     if (desktop) {
       const popup = window.document.createElement('div')
       popup.setAttribute('role', 'menu')
@@ -1528,7 +1528,7 @@ for (const platform of ['desktop', 'web']) {
     assert.deepEqual(labels(), expected)
     assert.equal(menu.state().point.x, 18)
     assert.equal(menu.state().point.y, 26)
-    assert.equal(window.document.activeElement, mdCard)
+    assert.ok(window.document.activeElement === mdCard)
 
     const popup = window.document.createElement('div')
     popup.setAttribute('role', 'menu')
@@ -1573,7 +1573,7 @@ for (const platform of ['desktop', 'web']) {
     assert.equal(wavButton.dispatchEvent(contextKey()), false)
     await settle(10)
     assert.deepEqual(labels(), expected)
-    assert.equal(window.document.activeElement, wavButton)
+    assert.ok(window.document.activeElement === wavButton)
     menus.close()
 
     // Saved notes preserve the same native file menu, including extensionless files and failed reads.
@@ -1826,7 +1826,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   const toggle = () => act(async () => { button.click() })
   await toggle()
   assert.equal(panel().querySelector('.dsh-an-input').placeholder, '随手记一条')
-  assert.equal(panel().querySelector('.dsh-an-destination'), null)
+  assert.ok(panel().querySelector('.dsh-an-destination') == null)
 
   const select = (name, type) => {
     const picker = panel().querySelector('input[type=file]')
@@ -1841,7 +1841,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await act(async () => select('数据.csv', 'text/csv'))
   const draftRail = () => panel().querySelector('form [role="group"][aria-label="附件"]')
   const attachmentNames = container => {
-    assert.equal(container.querySelector('[download], [aria-label^="下载 "]'), null)
+    assert.ok((container.querySelector('[download], [aria-label^="下载 "]')) == null)
     return [...container.querySelectorAll('.dsh-an-imageItem img, .dsh-an-fileCardName')]
       .map(node => node.alt ?? node.textContent)
   }
@@ -1860,12 +1860,12 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   assert.equal(mouseDialog.querySelector('img').src, image.src)
   assert.equal(panel().contains(mouseDialog), false, 'the native viewer is portaled outside the panel DOM')
   await mouseClick(mouseDialog.querySelector('img'))
-  assert.equal(previewDialog(), mouseDialog)
+  assert.ok(previewDialog() === mouseDialog)
   assert.ok(panel())
   await mouseClick(mouseDialog.querySelector('button'))
-  assert.equal(previewDialog(), null)
+  assert.ok(previewDialog() == null)
   assert.ok(panel(), 'closing the viewer with a mouse click leaves the panel open')
-  assert.equal(window.document.activeElement, thumbnail)
+  assert.ok(window.document.activeElement === thumbnail)
   await act(async () => { thumbnail.click() })
   const dialog = previewDialog()
   await act(async () => {
@@ -1874,7 +1874,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   })
   assert.equal(dialog.isConnected, false)
   assert.ok(panel())
-  assert.equal(window.document.activeElement, thumbnail)
+  assert.ok(window.document.activeElement === thumbnail)
   const rail = draftRail()
   Object.defineProperties(rail, { clientWidth: { value: 240 }, scrollWidth: { value: 990 } })
   let page
@@ -1891,7 +1891,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   await toggle()
   assert.deepEqual(draftNames(), ['截图.png', '语音.wav', '录屏.mp4', '数据.csv'])
   await act(async () => { draftRail().querySelector('img').dispatchEvent(new window.Event('error')) })
-  assert.equal(draftRail().querySelector('button[aria-label="预览 截图.png"]'), null)
+  assert.ok((draftRail().querySelector('button[aria-label="预览 截图.png"]')) == null)
   assert.ok(draftRail().querySelector('[data-file-type-path="截图.png"]'))
   assert.equal(draftRail().querySelector('[role="status"]').textContent, '无法预览')
   assert.deepEqual(draftNames(), ['截图.png', '语音.wav', '录屏.mp4', '数据.csv'])
@@ -1904,7 +1904,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
   assert.deepEqual(note.attachments.map(attachment => attachment.name), ['截图.png', '语音.wav', '录屏.mp4'])
   const checkSavedImage = async row => {
     assert.deepEqual(attachmentNames(row), ['截图.png', '语音.wav', '录屏.mp4'])
-    assert.equal(row.querySelector('[aria-label="移除 截图.png"]'), null)
+    assert.ok((row.querySelector('[aria-label="移除 截图.png"]')) == null)
     const thumb = row.querySelector('button[aria-label="预览 截图.png"]')
     assert.equal(thumb.hasAttribute('data-test-native-gallery'), true)
     const original = thumb.querySelector('img')
@@ -1916,7 +1916,7 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
       lightbox.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
     assert.equal(lightbox.isConnected, false)
-    assert.equal(window.document.activeElement, thumb)
+    assert.ok(window.document.activeElement === thumb)
     return original.src
   }
   const row = panel().querySelector('.dsh-an-row')
@@ -1928,11 +1928,11 @@ test('附件可选择粘贴拖放并随便笺恢复', async t => {
     assert.deepEqual(previews.filter(button => button.getAttribute('aria-expanded') === 'true'), [trigger])
     assert.equal(row.querySelectorAll('.dsh-an-attachmentPreview').length, 1)
     const preview = window.document.getElementById(trigger.getAttribute('aria-controls'))
-    assert.equal(preview.closest('li'), trigger.closest('li').nextElementSibling)
+    assert.ok(preview.closest('li') === trigger.closest('li').nextElementSibling)
     assert.ok(preview.querySelector(media))
   }
   await act(async () => { previews[1].click() })
-  assert.equal(row.querySelector('.dsh-an-attachmentPreview'), null)
+  assert.ok(row.querySelector('.dsh-an-attachmentPreview') == null)
   assert.deepEqual(ctx.previewUrls.slice(-3), ['image/png', 'audio/wav', 'video/mp4'])
   const reads = ctx.calls.filter(call => call.url.startsWith('/dsh-sideby-note/attachments?'))
   assert.deepEqual(reads.slice(-3).map(call => call.url), note.attachments.map(({ id }) => `/dsh-sideby-note/attachments?id=${id}`))
@@ -2125,7 +2125,7 @@ test('拒绝无效附件并保留上传失败前的草稿', async t => {
   assert.equal(requests[2].file, requests[0].file)
   await act(async () => requests[2].finish())
   assert.deepEqual([...reopened.querySelectorAll('.dsh-an-fileCard[data-state="ready"]')].map(card => card.getAttribute('aria-label')), ['读不到.txt'])
-  assert.equal(reopened.querySelector('[download]'), null)
+  assert.ok(reopened.querySelector('[download]') == null)
   assert.equal(reopened.querySelector('.dsh-an-addBtn').disabled, false)
 })
 
@@ -2215,7 +2215,7 @@ test('上传中的附件在无正文时也会隐藏占位并在移除后恢复',
   const textarea = window.document.querySelector('.dsh-an-input')
   const form = textarea.closest('form')
   assert.equal(textarea.placeholder, '随手记一条')
-  assert.equal(form.querySelector('.dsh-an-destination'), null)
+  assert.ok(form.querySelector('.dsh-an-destination') == null)
 
   await act(async () => transferFiles(window, form, 'drop', [new window.File(['pending'], '上传中.txt')]))
   assert.equal(textarea.value, '')

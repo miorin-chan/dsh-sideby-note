@@ -65,7 +65,7 @@ test('长便笺默认折叠，逐条展开和收起，重开面板后恢复折�
 
   await toggle('many')
   assert.deepEqual(state('many'), EXPANDED)
-  assert.equal(row('many').querySelector('.dsh-an-foldToggle'), button, 'focus stays on the same button')
+  assert.ok(row('many').querySelector('.dsh-an-foldToggle') === button, 'focus stays on the same button')
   assert.equal(button.getAttribute('aria-expanded'), 'true')
   assert.deepEqual(state('eight'), FOLDED, 'each note opens on its own')
   await toggle('many')

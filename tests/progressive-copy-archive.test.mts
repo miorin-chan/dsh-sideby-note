@@ -201,7 +201,7 @@ test('本机桌面端：混合便笺先复制正文再一次复制全部附件�
   assert.equal(attachmentCount(row), 2)
   assert.equal(row.getAttribute('data-consuming'), null)
   assert.equal(rowButton(row, '撤销'), undefined)
-  assert.equal(app.window.document.activeElement, row.querySelector('.dsh-an-archive'))
+  assert.ok(app.window.document.activeElement === row.querySelector('.dsh-an-archive'))
 
   // Re-run step 1, then test host clipboard failure on step 2 (must keep note open).
   await pressRowButton(app.act, openRows(app.popover)[0], '复制正文')

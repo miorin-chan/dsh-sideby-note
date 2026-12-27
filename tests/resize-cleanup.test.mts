@@ -216,7 +216,7 @@ test('usePanelGeometry uses targeted observers instead of polling intervals and 
   assert.ok(roTargets.includes(button))
   assert.ok(roTargets.includes(rightbar))
   assert.equal(moCalls.length, 1)
-  assert.equal(moCalls[0].target, rightbar)
+  assert.ok(moCalls[0].target === rightbar)
   assert.equal(moCalls[0].options.subtree, false)
 
   unmount()

@@ -45,7 +45,7 @@ async function setup(t, { archived = false, removed = false, viewer = undefined,
 test('未启用查看器时归档会话只显示状态，恢复后可打开，点击前再归档也不会跳转', async t => {
   const f = await setup(t, { archived: true })
   assert.match(f.stage.querySelector('.dsh-an-sessionLabel').textContent, /会话已归档.*Target/)
-  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
   assert.ok(f.stage.querySelector('.dsh-an-workspaceJump'))
   f.workspaces.archivedSessionIds = []
   await f.render()
@@ -87,13 +87,13 @@ test('真实 Cordis 上查看器启停即时更新已打开的浮窗', async t =
   await close()
   const panel = await app.open()
   const link = () => panel.querySelector('.dsh-an-sessionJump')
-  assert.equal(link(), null)
+  assert.ok(link() == null)
   const open = t.mock.fn(() => true)
   let withdraw
   await app.act(async () => { withdraw = root.provide('miorinArchivedSessionViewer', { open }) })
   assert.ok(link())
   await app.act(async () => { withdraw() })
-  assert.equal(link(), null)
+  assert.ok(link() == null)
   await app.act(async () => { root.provide('miorinArchivedSessionViewer', { open }) })
   await app.act(async () => link().click())
   assert.deepEqual(open.mock.calls.map(call => call.arguments[0]), ['s'])
@@ -126,7 +126,7 @@ test('仅可读的有效归档目标提供链接，点击前状态改变不会�
   for (const grant of [...f.grants]) {
     f.grants.delete(grant)
     await f.render()
-    assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+    assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
     assert.match(f.stage.textContent, /会话已归档/)
     f.grants.add(grant)
   }
@@ -134,7 +134,7 @@ test('仅可读的有效归档目标提供链接，点击前状态改变不会�
   for (const target of [undefined, { ...saved, blank: true }, { ...saved, origin: 'side' }, { ...saved, id: 'other' }]) {
     f.sessions.byId = target ? { s: target } : {}
     await f.render()
-    assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+    assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
   }
   f.sessions.byId = { s: saved }
   await f.render()
@@ -154,7 +154,7 @@ test('空白会话旧链接不可用，工作区入口保留，实时空白状�
   f.sessions.byId.s.blank = true
   await f.render()
   assert.match(f.stage.querySelector('.dsh-an-sessionLabel').textContent, /空白会话/)
-  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
   assert.ok(f.stage.querySelector('.dsh-an-workspaceJump'))
   await f.close()
   f.sessions.byId.s.blank = false
@@ -165,7 +165,7 @@ test('空白会话旧链接不可用，工作区入口保留，实时空白状�
     assert.equal(link.dataset.binding, level)
     await f.app.act(async () => link.click())
   }
-  assert.equal(panel.querySelector('[data-binding-action="session"]'), null)
+  assert.ok((panel.querySelector('[data-binding-action="session"]')) == null)
   assert.deepEqual(f.stored().w.items, [note])
 })
 
@@ -177,7 +177,7 @@ test('任一目录加载时暂停跳转，加载完成后区分失效与恢复',
     assert.deepEqual(f.calls, [])
     await f.render()
     assert.match(f.stage.textContent, /正在确认会话/)
-    assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+    assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
     catalog.phase = 'ready'
     await f.render()
   }
@@ -185,7 +185,7 @@ test('任一目录加载时暂停跳转，加载完成后区分失效与恢复',
   f.sessions.byId = {}
   await f.render()
   assert.match(f.stage.textContent, /会话已失效/)
-  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
   assert.deepEqual(f.stored().w.items, [note])
   f.sessions.byId = saved
   await f.render()
@@ -198,7 +198,7 @@ test('工作区移除后显示状态，原会话仍可打开，用户可退回�
   const name = f.stage.querySelector('.dsh-an-workspaceName')
   assert.equal(name.textContent, '工作区已移除 · w')
   assert.match(name.title, / · w$/)
-  assert.equal(f.stage.querySelector('.dsh-an-workspaceJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-workspaceJump') == null)
   assert.ok(f.stage.querySelector('.dsh-an-sessionJump'))
   assert.deepEqual(f.stored().w.items, [note])
   await f.click('.dsh-an-rewind')
@@ -220,7 +220,7 @@ test('退回编辑显示原会话的归档状态，保留原关联直到用户�
   assert.match(binding.getAttribute('aria-label'), /会话已归档.*Target/)
   await f.click('.dsh-an-addBtn')
   assert.equal(f.stored().w.items[0].linkedSessionId, 's')
-  assert.equal(f.stage.querySelector('.dsh-an-sessionJump'), null)
+  assert.ok(f.stage.querySelector('.dsh-an-sessionJump') == null)
 })
 
 test('目录缺失、检查失败或目录检查期间被移除时不创建会话，恢复后才跳转', async t => {

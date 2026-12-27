@@ -4,6 +4,13 @@ import { requestHostRefresh, storageMode } from '../storage/state'
 
 export type SummaryRequest = ReturnType<typeof createSummaryRequest>
 
+function resolveSummaryFetch(): typeof fetch {
+  const transport = (globalThis as { __DSH_TRANSPORT__?: { fetch?: typeof fetch } }).__DSH_TRANSPORT__
+  return transport && typeof transport.fetch === 'function'
+    ? transport.fetch.bind(transport)
+    : globalThis.fetch.bind(globalThis)
+}
+
 /** Asks the host to summarize a session. The slash command and the reply button share
  * one instance, so either can finish a save that the other left behind. */
 export function createSummaryRequest(canSummarize: (sessionId: string) => boolean) {
@@ -19,7 +26,7 @@ export function createSummaryRequest(canSummarize: (sessionId: string) => boolea
       const retryOnly = previous !== undefined && (!instruction || instruction === previous)
       let outcome: unknown
       try {
-        const response = await fetch('/api/dsh-sideby-note/summary', {
+        const response = await resolveSummaryFetch()('/api/dsh-sideby-note/summary', {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ sessionId, instruction, retryOnly }),
           signal,

@@ -192,8 +192,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const addField = popover.querySelector('.dsh-an-input')
     assert.ok(addField, 'the panel must render the add field')
     assert.equal(addField.getAttribute('placeholder'), '随手记一条')
-    assert.equal(addField.form.querySelector('.dsh-an-destination'), null,
-      'the composer never renders a visible second hint line above the textarea')
+    assert.ok(addField.form.querySelector('.dsh-an-destination') == null, 'the composer never renders a visible second hint line above the textarea')
     const standaloneDestination = document.getElementById(addField.getAttribute('aria-describedby'))
     assert.equal(standaloneDestination?.hidden, true)
     assert.equal(standaloneDestination?.textContent, '记到 未归属',
@@ -229,15 +228,15 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   })
 
   await t.test('正常面板底部不渲染存储按钮与说明', async () => {
-    assert.equal(popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle, .dsh-an-storageBlock'), null)
-    assert.equal(popover.querySelector('.dsh-an-settingsBtn, .dsh-an-settings, .dsh-an-settingsViewport'), null)
+    assert.ok((popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle, .dsh-an-storageBlock')) == null)
+    assert.ok((popover.querySelector('.dsh-an-settingsBtn, .dsh-an-settings, .dsh-an-settingsViewport')) == null)
     assert.equal(popover.hasAttribute('data-settings'), false)
-    assert.equal(popover.querySelector('.dsh-an-updateDetails, .dsh-an-updateCheck'), null)
-    assert.equal(popover.querySelector('#dsh-an-forward-prefix, input[type="radio"]'), null)
+    assert.ok((popover.querySelector('.dsh-an-updateDetails, .dsh-an-updateCheck')) == null)
+    assert.ok((popover.querySelector('#dsh-an-forward-prefix, input[type="radio"]')) == null)
   })
 
   await t.test('使用面板不会上报统计', async () => {
-    assert.equal(popover.querySelector('#dsh-an-analytics-hint, input[role="switch"]'), null)
+    assert.ok((popover.querySelector('#dsh-an-analytics-hint, input[role="switch"]')) == null)
     assert.equal(window.localStorage.getItem('dsh.aside-note.analytics'), null)
     const allowed = new Set(['/dsh-sideby-note/store'])
     assert.deepEqual(calls.filter(call => call.method !== 'GET' || !allowed.has(call.url)), [],
@@ -250,12 +249,12 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   const storedTexts = () => browserWorkspaceItems(window).map(item => item.text)
 
   await t.test('键盘调整待续排序并保留焦点', async () => {
-    assert.equal(popover.querySelector('.dsh-an-check'), null, 'notes are no longer completed by hand')
+    assert.ok(popover.querySelector('.dsh-an-check') == null, 'notes are no longer completed by hand')
     assert.deepEqual(openTexts(), ['新的一条', '旧便笺'])
     const firstInsert = openRows()[0].querySelector('.dsh-an-leading .dsh-an-insert')
     assert.ok(firstInsert, 'Insert leads the note content')
     assert.equal(openRows()[0].querySelector('.dsh-an-workspaceName').textContent, '未归属')
-    assert.equal(openRows()[0].querySelector('.dsh-an-workspaceJump'), null)
+    assert.ok(openRows()[0].querySelector('.dsh-an-workspaceJump') == null)
     assert.equal(firstInsert.getAttribute('aria-label'), '填入')
     assert.equal(firstInsert.getAttribute('aria-keyshortcuts'), null, 'automatic sorting does not offer manual moves')
     await chooseOrder(act, popover, 'open', 'manual')
@@ -269,7 +268,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     await press(firstInsert, 'ArrowDown')
     assert.deepEqual(openTexts(), ['旧便笺', '新的一条'], 'ArrowDown moves the note down')
     assert.deepEqual(storedTexts(), ['旧便笺', '新的一条'], 'the new order is stored')
-    assert.equal(document.activeElement, firstInsert, 'the moved note keeps focus on Insert')
+    assert.ok(document.activeElement === firstInsert, 'the moved note keeps focus on Insert')
     await press(firstInsert, 'ArrowDown')
     assert.deepEqual(storedTexts(), ['旧便笺', '新的一条'], 'the last note cannot move further down')
     await press(firstInsert, 'ArrowUp')
@@ -308,8 +307,8 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     assert.ok(archivedRow, 'the archived note renders in the archive')
     assert.equal(archivedRow.hasAttribute('data-sortable'), false, 'archived rows retain archive order')
     assert.ok(archivedRow.querySelector('.dsh-an-leading'), 'the text keeps the shared edge')
-    assert.equal(archivedRow.querySelector('.dsh-an-insert'), null, 'an archived note cannot be inserted again')
-    assert.equal(archivedRow.querySelector('.dsh-an-more'), null, 'rows no longer carry a 更多 menu')
+    assert.ok(archivedRow.querySelector('.dsh-an-insert') == null, 'an archived note cannot be inserted again')
+    assert.ok(archivedRow.querySelector('.dsh-an-more') == null, 'rows no longer carry a 更多 menu')
     assert.ok(rowButton(archivedRow, '退回'), 'an archived note can still be taken back')
     assert.ok(rowButton(archivedRow, '取消归档'), 'an archived note can be reopened inline')
     const actionLabels = [...archivedRow.querySelectorAll('.dsh-an-actions button')].map(node => node.getAttribute('aria-label'))
@@ -328,7 +327,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     assert.equal(reopened.done, false, 'unarchiving moves the note back to the open list')
     assert.equal('completedAt' in reopened, false, 'the archive stamp goes with it')
     assert.deepEqual(openTexts(), ['新的一条', '旧便笺'], 'a manually ordered note returns to its slot')
-    assert.equal(popover.querySelector('.dsh-an-rowArchived'), null)
+    assert.ok(popover.querySelector('.dsh-an-rowArchived') == null)
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     assert.equal(document.querySelector('.dsh-an-headerCount').textContent, '2')
     const archiveByHand = openRows().find(node => node.querySelector('.dsh-an-text').textContent === '新的一条')
@@ -373,7 +372,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const afterRecall = browserWorkspaceItems(window)
     assert.equal(afterRecall.length, 0, '退回 removes the row')
     assert.equal(addField.value, '旧便笺', 'the note text lands in the top composer')
-    assert.equal(popover.querySelector('.dsh-an-editInput'), null, 'there is no inline editor')
+    assert.ok(popover.querySelector('.dsh-an-editInput') == null, 'there is no inline editor')
     const empty = popover.querySelector('.dsh-an-empty')
     assert.ok(empty, 'the list falls back to the empty state')
     assert.match(empty.textContent, /边记摸鱼中\.\./)
@@ -394,7 +393,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   await t.test('左下角把手支持键盘调整宽高并双击复位', async () => {
     const resizeHandle = popover.querySelector('.dsh-an-resizeHandle')
     assert.ok(resizeHandle, 'a right-side panel exposes the bottom-left resize handle')
-    assert.equal(popover.querySelector('.dsh-an-resizeHandleBottom'), null)
+    assert.ok(popover.querySelector('.dsh-an-resizeHandleBottom') == null)
     const widthBefore = Number(window.localStorage.getItem('dsh.aside-note.panel-width')) || 360
     await act(async () => { resizeHandle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
     assert.ok(Number(window.localStorage.getItem('dsh.aside-note.panel-width')) > widthBefore)
@@ -462,7 +461,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     assert.equal(browserWorkspaceItems(window).length, viaChord.length)
     await new Promise(resolve => window.setTimeout(resolve, 12))
     await act(async () => { assert.equal(keyDown('Escape').defaultPrevented, true) })
-    assert.equal(document.activeElement, button)
+    assert.ok(document.activeElement === button)
     await act(async () => { button.click() })
     popover = document.querySelector('.dsh-an-popover')
     addField = popover.querySelector('.dsh-an-input')
@@ -481,7 +480,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     for (const text of ['组合键提交', '回车提交', '改过的便笺']) {
       const row = openRows().find(node => node.querySelector('.dsh-an-text').textContent === text)
       await pressRowButton(act, row, '退回')
-      assert.equal(addField.value, text)
+      assert.ok(addField.value === text)
       await clearDraft()
     }
     assert.deepEqual(storedTexts(), [])
@@ -500,18 +499,18 @@ test('the built bundle boots, applies, and seats its slots', async t => {
 
   await t.test('Escape returns focus from the resize handle to the panel entry', async () => {
     await act(async () => { popover.querySelector('.dsh-an-popClose').click() })
-    assert.equal(document.querySelector('.dsh-an-popover'), null, 'the close button removes the panel')
+    assert.ok(document.querySelector('.dsh-an-popover') == null, 'the close button removes the panel')
     await act(async () => { button.click() })
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 20)) })
     assert.equal(document.querySelector('.dsh-an-popover .dsh-an-sectionHead .dsh-an-doneToggle').getAttribute('aria-expanded'), 'false')
     const handle = document.querySelector('.dsh-an-popover .dsh-an-resizeHandle')
     handle.focus()
-    assert.equal(document.activeElement, handle)
+    assert.ok(document.activeElement === handle)
     await act(async () => {
       handle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), null)
-    assert.equal(document.activeElement, button)
+    assert.ok(document.querySelector('.dsh-an-popover') == null)
+    assert.ok(document.activeElement === button)
   })
 
   await t.test('点击面板外收起且保留目标操作与草稿', async () => {
@@ -529,14 +528,14 @@ test('the built bundle boots, applies, and seats its slots', async t => {
       mouseClick(field)
       await finishClick()
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), panel, 'an inside click leaves the panel open')
+    assert.ok(document.querySelector('.dsh-an-popover') === panel, 'an inside click leaves the panel open')
 
     await act(async () => {
       field.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }))
       mouseClick(document.body)
       await finishClick()
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), panel, 'a gesture that started inside does not dismiss')
+    assert.ok(document.querySelector('.dsh-an-popover') === panel, 'a gesture that started inside does not dismiss')
 
     let targetClicks = 0
     outside.addEventListener('click', event => {
@@ -550,8 +549,8 @@ test('the built bundle boots, applies, and seats its slots', async t => {
       await finishClick()
     })
     assert.equal(targetClicks, 1)
-    assert.equal(document.activeElement, outside)
-    assert.equal(document.querySelector('.dsh-an-popover'), null)
+    assert.ok(document.activeElement === outside)
+    assert.ok(document.querySelector('.dsh-an-popover') == null)
     assert.equal(button.getAttribute('aria-expanded'), 'false')
 
     await act(async () => { mouseClick(button) })
@@ -560,7 +559,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
       mouseClick(button.querySelector('svg') ?? button)
       await finishClick()
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), null, 'the opener still toggles the panel closed')
+    assert.ok(document.querySelector('.dsh-an-popover') == null, 'the opener still toggles the panel closed')
   })
 
   await t.test('卸载时移除注入的样式', async () => {
@@ -661,10 +660,10 @@ test('workspace notes share a list and global actions preserve ownership', async
     const button = document.querySelector('.dsh-an-headerBtn')
     await act(async () => { button.click() })
     const pendingPanel = document.querySelector('.dsh-an-popover')
-    assert.equal(pendingPanel.querySelector('.dsh-an-destination'), null)
+    assert.ok(pendingPanel.querySelector('.dsh-an-destination') == null)
     assert.equal(pendingPanel.querySelector('.dsh-an-scopePending .dsh-an-scopeCount').textContent, '—')
-    assert.equal(pendingPanel.querySelector('[data-scope-mode="workspace"]'), null)
-    assert.equal(button.querySelector('.dsh-an-headerCount'), null, 'pending membership hides the badge')
+    assert.ok((pendingPanel.querySelector('[data-scope-mode="workspace"]')) == null)
+    assert.ok(button.querySelector('.dsh-an-headerCount') == null, 'pending membership hides the badge')
     const pendingField = pendingPanel.querySelector('textarea')
     assert.equal(pendingField.value, '会话一的旧草稿')
     assert.equal(pendingField.placeholder, '', 'pending membership still hides the placeholder when a draft has content')
@@ -675,8 +674,8 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => {
       firstRoot.render(React.createElement(capture, { sessionId: 'session-1', useWorkspaces }))
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), pendingPanel, 'workspace resolution keeps the open panel')
-    assert.equal(pendingPanel.querySelector('.dsh-an-scopePending'), null)
+    assert.ok(document.querySelector('.dsh-an-popover') === pendingPanel, 'workspace resolution keeps the open panel')
+    assert.ok(pendingPanel.querySelector('.dsh-an-scopePending') == null)
 
     const sessionStore = JSON.parse(window.localStorage.getItem('dsh.aside-note'))
     assert.equal(sessionStore.version, 1, 'the session key keeps its original shape')
@@ -703,10 +702,10 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(scopeButtons()[1].querySelector('.dsh-an-scopeName').textContent, '共享工作区')
     assert.equal(scopeButtons()[1].getAttribute('aria-label'), '当前工作区：共享工作区 · 2 条待续')
     assert.ok(scopeButtons()[1].querySelector('.dsh-an-scopeIcon'))
-    assert.equal(popover.querySelector('.dsh-an-popMeta'), null)
+    assert.ok(popover.querySelector('.dsh-an-popMeta') == null)
     assert.equal(popover.querySelector('[data-scope-mode="workspace"]').getAttribute('aria-pressed'), 'true',
       'the workspace list is the default scope')
-    assert.equal(popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle'), null)
+    assert.ok((popover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails, summary.dsh-an-storageToggle')) == null)
   })
 
   const inputOf = root => root.querySelector('.dsh-an-input')
@@ -758,7 +757,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.deepEqual([...archiveSort.options].map(option => option.value), ['time', 'workspace'])
     openSort.focus()
     await chooseOrder(act, popover, 'open', 'workspace')
-    assert.equal(document.activeElement, openSort)
+    assert.ok(document.activeElement === openSort)
     assert.deepEqual(openTexts(), ['会话一的事项', '会话二的事项', '先前未并入的事项', '另一工作区的旧事项'])
     assert.equal(archiveSort.value, 'time', 'the two sections select their orders independently')
     assert.equal(openToggle.getAttribute('aria-expanded'), 'true')
@@ -790,7 +789,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     const workspaceRows = [...popover.querySelectorAll('.dsh-an-row')]
     const workspaceRow = workspaceRows.find(row => row.querySelector('.dsh-an-text').textContent === '会话二的事项')
     assert.equal(workspaceRow.dataset.rowId, 'seed-2')
-    assert.equal(workspaceRow.querySelector('.dsh-an-workspaceJump'), null)
+    assert.ok(workspaceRow.querySelector('.dsh-an-workspaceJump') == null)
     await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
     const rows = [...popover.querySelectorAll('.dsh-an-row')]
     assert.deepEqual(rows.map(row => row.querySelector('.dsh-an-text').textContent), [
@@ -815,7 +814,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.ok(body.previousElementSibling.querySelector('.dsh-an-insert'))
     await act(async () => { currentJump.querySelector('.dsh-an-workspaceName').click() })
     assert.deepEqual(workspaceStarts, ['ws-1'], 'clicking the current workspace starts a session there')
-    assert.equal(document.querySelector('.dsh-an-popover'), popover)
+    assert.ok(document.querySelector('.dsh-an-popover') === popover)
     await act(async () => { otherName.click() })
     assert.deepEqual(workspaceStarts, ['ws-1', 'ws-2'], 'clicking the workspace name starts a session in the target')
     await act(async () => { otherJump.querySelector('.dsh-an-workspaceGlyph').click() })
@@ -925,7 +924,7 @@ test('workspace notes share a list and global actions preserve ownership', async
       'the global draft stays visible in Global too')
     assert.equal(window.localStorage.getItem('dsh.aside-note.scope-mode'), 'global')
     await act(async () => { secondPopover.querySelector('[data-scope-mode="workspace"]').click() })
-    assert.equal(secondPopover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails'), null)
+    assert.ok((secondPopover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails')) == null)
   })
 
   const workspaceItems = () => JSON.parse(window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces['ws-1'].items
@@ -992,7 +991,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.deepEqual(openOrder(), after, 'the drop reorders the rendered list')
     assert.deepEqual(storedOpen(), after, 'the drop is stored')
     assert.equal(openList().dataset.dragging, undefined, 'the drag mark is cleared')
-    assert.equal(secondPopover.querySelector('.dsh-an-row[data-dragging]'), null)
+    assert.ok(secondPopover.querySelector('.dsh-an-row[data-dragging]') == null)
 
     // Escape cancels a drag in flight without closing the panel or moving anything.
     text = openList().querySelector('.dsh-an-text')
@@ -1047,13 +1046,13 @@ test('workspace notes share a list and global actions preserve ownership', async
       ['新增的共享事项', otherText], 'the current workspace archive appears before a newer archive from another workspace')
     const archivedRow = rowByText(otherText)
     assert.ok(archivedRow.querySelector('button[aria-label="在 另一工作区 打开新会话"]'))
-    assert.equal(archivedRow.querySelector('.dsh-an-insert'), null)
+    assert.ok(archivedRow.querySelector('.dsh-an-insert') == null)
     await act(async () => { secondPopover.querySelector('.dsh-an-clear').click() })
     assert.match(secondPopover.querySelector('.dsh-an-clearConfirm').textContent, /清空所有工作区中这 2 条归档便笺/)
     await act(async () => { secondPopover.querySelector('.dsh-an-clearConfirmActions button').click() })
     await pressRowButton(act, rowByText(otherText), '退回')
     assert.equal(inputOf(secondPopover).value, otherText)
-    assert.equal(secondPopover.querySelector('.dsh-an-destination'), null)
+    assert.ok(secondPopover.querySelector('.dsh-an-destination') == null)
     assert.equal(inputOf(secondPopover).placeholder, '')
     const recalledDestination = document.getElementById(inputOf(secondPopover).getAttribute('aria-describedby'))
     assert.equal(recalledDestination?.hidden, true)
@@ -1124,7 +1123,7 @@ test('workspace notes share a list and global actions preserve ownership', async
       jump.focus()
       jump.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 0 }))
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), secondPopover)
+    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover)
     assert.equal(fieldBeforeJump.value, originalDraft)
     assert.deepEqual(highlightedRows(), [])
     assert.equal(list.scrollTop, 32, 'the source list stays in place until the target session appears')
@@ -1144,18 +1143,18 @@ test('workspace notes share a list and global actions preserve ownership', async
       utilities.remove()
       secondRoot.render(React.createElement(capture, { sessionId: 'session-4', useWorkspaces, useSessions: useBlankSessions }))
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), secondPopover, 'the same panel stays open while the header is absent')
-    assert.equal(secondPopover.querySelector('.dsh-an-listArea'), list)
+    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'the same panel stays open while the header is absent')
+    assert.ok(secondPopover.querySelector('.dsh-an-listArea') === list)
     assert.equal(list.scrollTop, 252, 'the note is centered in the space left after the draft grows')
     assert.equal(inputOf(secondPopover).value, originalDraft,
       'the global draft follows the panel across the workspace jump')
-    assert.equal(document.activeElement, targetRow, 'keyboard activation moves focus to the revealed note')
+    assert.ok(document.activeElement === targetRow, 'keyboard activation moves focus to the revealed note')
     assert.equal(document.getElementById(inputOf(secondPopover).getAttribute('aria-describedby'))?.textContent,
       '记到 共享工作区', 'the draft keeps the destination from when typing started')
     assert.equal(jump.getAttribute('aria-current'), 'location')
     assert.equal(openList().firstElementChild.querySelector('.dsh-an-workspaceJump').getAttribute('aria-current'), 'location',
       'the target workspace moves to the front as soon as the panel follows the jump')
-    assert.notEqual(openList().firstElementChild, targetRow, 'the selected note is not the first note in the workspace')
+    assert.ok(openList().firstElementChild !== targetRow, 'the selected note is not the first note in the workspace')
     assert.deepEqual(highlightedRows(), [targetRow], 'only the clicked note is outlined, even with a duplicate ID in another workspace')
     await act(async () => { pointer(draggedText, 'pointerup', 60) })
     assert.deepEqual(workspaceItems(), itemsBeforeJump, 'the old drop position must not reorder the workspace after the jump')
@@ -1173,7 +1172,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     })
     const newEntry = corner.querySelector('.dsh-an-headerBtn')
     assert.equal(newEntry.getAttribute('aria-expanded'), 'true')
-    assert.equal(document.querySelector('.dsh-an-popover'), secondPopover)
+    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover)
     const targetInput = inputOf(secondPopover)
     await typeInto(targetInput, '')
     assert.equal(targetInput.value, '')
@@ -1207,14 +1206,14 @@ test('workspace notes share a list and global actions preserve ownership', async
 
     const sameWorkspaceJump = secondPopover.querySelector('button[aria-label="当前工作区：共享工作区"]')
     const sameWorkspaceRow = sameWorkspaceJump.closest('.dsh-an-row')
-    assert.notEqual(sameWorkspaceRow, rowByText(archivedTarget.text))
+    assert.ok(sameWorkspaceRow !== rowByText(archivedTarget.text))
     await act(async () => { sameWorkspaceJump.querySelector('.dsh-an-workspaceGlyph').click() })
     assert.equal(workspaceStarts.at(-1), 'ws-1')
     await act(async () => {
       finishWorkspaceOpen('session-5')
       secondRoot.render(React.createElement(capture, { sessionId: 'session-5', useWorkspaces: confirmedWorkspaces }))
     })
-    assert.equal(document.querySelector('.dsh-an-popover'), secondPopover, 'a new session in the same workspace keeps the panel open')
+    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'a new session in the same workspace keeps the panel open')
     assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
     assert.deepEqual(highlightedRows(), [sameWorkspaceRow])
 
@@ -1234,18 +1233,17 @@ test('workspace notes share a list and global actions preserve ownership', async
     }
     finishWorkspaceOpen()
     await selectSession('session-4')
-    assert.equal(document.querySelector('.dsh-an-popover'), secondPopover,
-      'keyboard activation of a different session keeps the same panel open')
+    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'keyboard activation of a different session keeps the same panel open')
     assert.equal(document.querySelector('.dsh-an-headerBtn').getAttribute('aria-expanded'), 'true')
     assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
-    assert.equal(document.activeElement, sessionEntry, 'switching sessions does not pull focus into the panel')
+    assert.ok(document.activeElement === sessionEntry, 'switching sessions does not pull focus into the panel')
     assert.deepEqual(highlightedRows(), [], 'an unrelated switch clears the previous note reveal')
     await selectSession('session-2')
     assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
 
     await selectSession('session-4', 1)
-    assert.equal(document.querySelector('.dsh-an-popover'), null, 'clicking a session outside the panel dismisses it')
-    assert.equal(document.activeElement, sessionEntry)
+    assert.ok(document.querySelector('.dsh-an-popover') == null, 'clicking a session outside the panel dismisses it')
+    assert.ok(document.activeElement === sessionEntry)
     const entry = document.querySelector('.dsh-an-headerBtn')
     assert.equal(entry.getAttribute('aria-expanded'), 'false')
     await act(async () => { entry.click() })
@@ -1320,8 +1318,8 @@ test('a blank new session opens a usable notes panel from the header corner', as
     button = document.querySelector('.dsh-an-headerBtn')
     assert.ok(button, 'the blank new session must show the notes entry')
     const corner = document.querySelector('[class*="_headerCorner"]')
-    assert.equal(button.parentElement, corner, 'the entry uses the header corner when there are no utilities')
-    assert.equal(corner.firstElementChild, button, 'the host right-sidebar button stays rightmost')
+    assert.ok(button.parentElement === corner, 'the entry uses the header corner when there are no utilities')
+    assert.ok(corner.firstElementChild === button, 'the host right-sidebar button stays rightmost')
     assert.equal(button.dataset.anchor, 'corner')
     assert.equal(button.dataset.scope, 'workspace')
     assert.equal(button.querySelector('.dsh-an-headerCount').textContent, '1',
@@ -1392,7 +1390,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     assert.equal(unlinkedRow.text, '新会话前的事项')
     assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').disabled, false)
     assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').dataset.bindingAction, 'none')
-    assert.equal(document.activeElement, rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding'))
+    assert.ok(document.activeElement === rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding'))
 
     const recalledRow = rowFor('新会话里记一条')
     await pressRowButton(act, recalledRow, '退回')
@@ -1401,7 +1399,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     assert.equal(composerBinding.disabled, false)
     composerBinding.focus()
     await act(async () => { composerBinding.click() })
-    assert.equal(document.activeElement, composerBinding)
+    assert.ok(document.activeElement === composerBinding)
     assert.equal(input.value, '新会话里记一条')
     assert.equal(composerBinding.dataset.binding, 'workspace')
     assert.equal(composerBinding.disabled, false)
@@ -1424,7 +1422,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     assert.ok(document.querySelector('.dsh-an-popover'), 'the open panel survives the first turn')
     button = document.querySelector('._headerUtilities > .dsh-an-headerBtn')
     assert.ok(button, 'the entry moves into the conversation utilities row once the session starts')
-    assert.equal(document.querySelector('._headerCorner > .dsh-an-headerBtn'), null)
+    assert.ok(document.querySelector('._headerCorner > .dsh-an-headerBtn') == null)
     assert.equal(button.dataset.anchor, 'utilities')
     const composerBinding = popover.querySelector('form .dsh-an-sessionBinding')
     assert.equal(composerBinding.disabled, false)
