@@ -142,7 +142,8 @@ src/client/
 index.ts                 # 宿主入口，注册便笺存储、附件与会话总结端点
 host/                    # TypeScript 宿主模块（构建产物与源码同目录，Git 忽略）
 scripts/                 # 客户端构建、DSH 类型钉住与截图场景脚本
-client/client.js         # esbuild 生成的浏览器产物（Git 忽略，随 npm 包发布）
+client/client.js         # esbuild 生成并压缩的浏览器产物（Git 忽略，随 npm 包发布）
+client/client.js.map     # 它的源码映射，只供 DevTools 使用（Git 忽略，不随包发布）
 index.js                 # tsc 生成的宿主入口（Git 忽略，随 npm 包发布）
 cordis.patch.yml         # profile 组合里的一行
 atlas/settings.json      # Atlas Profile 只读详情声明
@@ -316,10 +317,10 @@ docs/assets/screenshots/ # README、详情页与市场截图
 
 - `tsc` 按 `tsconfig.host.json` 校验宿主源码并就地生成 ESM 的 `index.js` 和 `host/*.js`。
   `.js` 相对导入在类型检查时解析到 TypeScript 文件，在 npm 包内解析到同名 JavaScript 模块。
-- `scripts/build.mts` 使用 `esbuild` 打包 `src/client/index.ts`，产物为单个 `client/client.js`，
-  包装在 DSH 的 `window.__ModuleLoader__.load(...)` 经典脚本壳内（CJS、`target: es2022`、
-  无压缩、无 sourcemap）；React 与 `@deepseek-ai/*` 外置，其余依赖内联，`.css?inline` 由自定义插件按文本内联。
-- Git 跟踪源码与构建配置，忽略生成的 `.js` / `.mjs`；npm 包发布全部运行文件（`index.js`、
+- `scripts/build.mts` 使用 `esbuild` 打包 `src/client/index.ts`，产物为压缩后的单个 `client/client.js` 和它的源码映射，
+  包装在 DSH 的 `window.__ModuleLoader__.load(...)` 经典脚本壳内（CJS、`target: es2022`）；
+  React 与 `@deepseek-ai/*` 外置，其余依赖内联，`.css?inline` 由自定义插件按文本内联。
+- Git 跟踪源码与构建配置，忽略生成的 `.js` / `.js.map` / `.mjs`；npm 包发布全部运行文件（`index.js`、
   `host/*.js`、`client/client.js`），不包含 `.ts` / `.mts` 源码。
 - Node 按 `engines.node` 的版本范围直接执行 `.test.mts` 测试。
   `tsconfig.tools.json` 将 `scripts/build.mts` 与 `scripts/sync-types.mts` 编译为同目录 `.mjs`。

@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = name => fs.readFileSync(path.join(root, name), 'utf8')
 const exists = name => fs.existsSync(path.join(root, name))
+/** Path and source of every module in the browser bundle. The minified bundle itself keeps neither. */
+const bundledModules = () => {
+  const { sources, sourcesContent } = JSON.parse(read('client/client.js.map')) as { sources: string[], sourcesContent: string[] }
+  return [...sources, ...sourcesContent].join('\n')
+}
 
 /** The locale ids the DSH client ships; the plugin follows them one for one. */
 const LOCALE_IDS = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
@@ -50,7 +55,7 @@ test('in-app update logic and custom release scripts are removed', () => {
   assert.equal(exists('tools/release.mts'), false)
   assert.doesNotMatch(client, /registry\.npmjs\.org|registry\.npmmirror\.com|api\.github\.com|\/dsh-sideby-note\/update\//)
   assert.doesNotMatch(css, /\.dsh-an-update|\.dsh-an-versionRow/)
-  assert.doesNotMatch(read('client/client.js'), /createUpdateProbe|applyHostUpdate|extractUpdateNotes/)
+  assert.doesNotMatch(bundledModules(), /createUpdateProbe|applyHostUpdate|extractUpdateNotes/)
 })
 
 test('patch inserts exactly the package host row', () => {
@@ -648,8 +653,7 @@ test('notes stay behind one host-owned domain file', () => {
     assert.match(identity, new RegExp(`${table}: '${table}'`), `missing table ${table}`)
   }
   // The browser bundle must not reach into the host side or its schema library.
-  const built = fs.readFileSync(path.join(root, 'client', 'client.js'), 'utf8')
-  assert.doesNotMatch(built, /storageDomain|store-spec|zod/, 'host storage code must not ship in the browser bundle')
+  assert.doesNotMatch(bundledModules(), /storageDomain|store-spec|zod/, 'host storage code must not ship in the browser bundle')
 })
 
 test('icon-only controls use the shared tooltip', () => {

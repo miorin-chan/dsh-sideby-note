@@ -4,6 +4,7 @@ node_modules/
 /index.js
 /host/*.js
 /client/client.js
+/client/client.js.map
 /scripts/build.mjs
 /scripts/sync-types.mjs
 
