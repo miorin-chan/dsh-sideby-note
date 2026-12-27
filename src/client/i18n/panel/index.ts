@@ -3,7 +3,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { MESSAGES, type Dictionaries } from '..'
 import type { MessageKey } from '../zh'
 import { de } from './de'
-import { en } from './en'
+import { en as panelEnglish } from './en'
 import { es } from './es'
 import { fr } from './fr'
 import { ja } from './ja'
@@ -19,9 +19,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
+const baseEnglish = MESSAGES.en
+
 export const PANEL_DICT: Dictionaries<PanelMessageKey> = {
   zh: { ...MESSAGES.zh, ...zh },
-  en: { ...MESSAGES.en, ...en },
+  en: { ...baseEnglish, ...panelEnglish },
   ja: { ...MESSAGES.ja, ...ja },
   es: { ...MESSAGES.es, ...es },
   fr: { ...MESSAGES.fr, ...fr },

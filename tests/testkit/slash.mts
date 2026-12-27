@@ -17,8 +17,9 @@ export function slashMenu(window, React, jsx, locale, composerScopes) {
     },
   }
   const load = id => loadClientBundle(require.resolve(id), { modules }).plugin
+  modules['@deepseek-ai/dsh-client-commands/client'] = load('@deepseek-ai/dsh-client-commands/client')
   const { CommandUiRuntime } = load('@deepseek-ai/dsh-client-ui-commands/client')
-  const { InputTriggerController } = load('@deepseek-ai/dsh-client-ui-input-trigger/client')
+  const { InputTriggerController } = load('@deepseek-ai/dsh-client-input-trigger/client')
   const sources = []
   const binding = { session: { getSnapshot: () => ({ openState: 'open' }) } }
   const inputTriggers = {

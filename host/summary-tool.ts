@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types'
 import { z } from 'zod'
 
 export const SUMMARY_TOOL = 'save_sideby_summary' as const
@@ -17,7 +17,7 @@ export interface SidebySummaryMessageSource {
   readonly summary: string
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'sideby-note-summary': SidebySummaryMessageSource
   }
