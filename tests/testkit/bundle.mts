@@ -141,6 +141,7 @@ export async function bootBundle(t, options = {}) {
 
   const loaded = loadClientBundle(BUNDLE_URL, {
     expectedId: '@miorin/dsh-sideby-note',
+    chunks: options.chunks,
     react: React,
     jsxRuntime: ReactJSXRuntime,
     modules: {
@@ -226,6 +227,7 @@ export async function bootBundle(t, options = {}) {
       services: rawServices,
     })
     ctx.serial = options.serial ?? (async () => undefined)
+    if (options.sharedTexts) ctx.effect(() => ctx.locale.register('common', options.sharedTexts), "test: DSH's shared texts")
     const rawSlots = Object.getPrototypeOf(ctx.slots)
     const rawRegister = rawSlots.register.bind(rawSlots)
     rawSlots.register = (meta, component) => {
@@ -283,6 +285,8 @@ export async function bootBundle(t, options = {}) {
     ReactDOMClient,
     act,
     registered,
+    ctx,
+    loadedChunks: loaded.loadedChunks,
     get button() { return button },
     open,
     render,

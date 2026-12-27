@@ -6,6 +6,8 @@
  */
 /** Locale namespace of this plugin's copy (also binds the renderer's `t` prop). */
 export const NS = 'dsh-sideby-note'
+/** Locale namespace of the texts that load with the panel. */
+export const PANEL_NS = 'dsh-sideby-note.panel'
 /** Sidebar launcher id and the main panel key it addresses. */
 export const PANEL_ID = 'dsh-sideby-note'
 /** Session-scoped memo store used by the popover and the session-header entry. */

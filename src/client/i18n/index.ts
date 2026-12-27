@@ -1,8 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import { withKnobsLabels } from '@miorin/dsh-plugin-knobs-ui'
-import { NS } from '../constants'
+import { withKnobsLabels, type KnobsLabelKey, type KnobsLocale } from '@miorin/dsh-plugin-knobs-ui'
+import type { NS, PANEL_NS } from '../constants'
 import { de } from './de'
 import { en } from './en'
 import { es } from './es'
@@ -12,9 +12,15 @@ import { pt } from './pt'
 import { ru } from './ru'
 import { zh, type MessageKey } from './zh'
 
+/** Every text that shows without the panel. `./panel` adds those that load with it. */
+export type StartupKey = MessageKey | KnobsLabelKey
+
+/** The texts of one namespace in every DSH-official locale, in the shape `locale.register` expects. */
+export type Dictionaries<Key extends string> = Readonly<Record<KnobsLocale, Readonly<Record<Key, string>>>>
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    'dsh-sideby-note': MessageKey | 'localOnly'
+    'dsh-sideby-note': StartupKey
   }
 }
 
@@ -28,14 +34,14 @@ export interface LocaleSnapshotLike extends Partial<Pick<LocaleSnapshot, 'revisi
 /** Structural contract shared by `LocaleRuntime` and standalone locale test doubles. */
 export interface LocaleLike {
   bind?(namespace: string): (key: string) => unknown
-  register?(namespace: typeof NS, dictionary: typeof DICT): (() => void) | void
+  register?(namespace: typeof NS | typeof PANEL_NS, dictionaries: Dictionaries<string>): (() => void) | void
   getLocale?(): LocaleSnapshotLike | string | null
   getSnapshot?(): LocaleSnapshotLike | null
   subscribe?(listener: () => void): () => void
 }
 
-/** Every DSH-official locale, in the shape `locale.register` expects. */
-export const DICT = withKnobsLabels({ zh, en, ja, es, fr, de, ru, pt })
+export const MESSAGES: Dictionaries<MessageKey> = { zh, en, ja, es, fr, de, ru, pt }
+export const DICT: Dictionaries<StartupKey> = withKnobsLabels(MESSAGES)
 
 /** Interpolate `{name}` placeholders; an absent value leaves the placeholder alone. */
 export function fill(template: string, vars?: Record<string, string | number | undefined>): string {
@@ -45,12 +51,16 @@ export function fill(template: string, vars?: Record<string, string | number | u
 }
 
 /**
- * Translate through the locale service, falling back to the bundled copy.
- *
- * `say` stays string-keyed for now: the panel passes keys through props and
- * literal objects, so a stricter key type waits until those call sites settle.
+ * Translate one namespace through the locale service, falling back to its bundled copy.
+ * The key type covers exactly what `dictionaries` holds, so a part that loads at startup
+ * cannot name a text that only arrives with the panel.
  */
-export function makeSay(ctx: Pick<Context, 'get'>, getLocaleId: () => string) {
+export function makeSay<Key extends string>(
+  ctx: Pick<Context, 'get'>,
+  getLocaleId: () => string,
+  namespace: string,
+  dictionaries?: Dictionaries<Key>,
+) {
   let boundService: LocaleLike | undefined
   let bound: ((key: string) => unknown) | null = null
   let hasSynced = false
@@ -71,10 +81,10 @@ export function makeSay(ctx: Pick<Context, 'get'>, getLocaleId: () => string) {
     if (hasSynced && locale === boundService) return bound
     hasSynced = true
     boundService = locale
-    bound = locale && typeof locale.bind === 'function' ? locale.bind(NS) : null
+    bound = locale && typeof locale.bind === 'function' ? locale.bind(namespace) : null
     return bound
   }
-  return (key: string) => {
+  return (key: Key): string => {
     const boundTranslate = translate()
     if (boundTranslate) {
       try {
@@ -85,9 +95,8 @@ export function makeSay(ctx: Pick<Context, 'get'>, getLocaleId: () => string) {
       }
     }
     const language = String(getLocaleId()).split('-')[0].toLowerCase()
-    const dict = (DICT as Record<string, Record<string, string>>)[language] || DICT.en
     // English is the complete bundle, so it is the last resort before the raw key:
     // a drifted dictionary shows English, never Chinese, to a non-Chinese reader.
-    return dict[key] || DICT.en[key as MessageKey] || key
+    return dictionaries?.[language as KnobsLocale]?.[key] || dictionaries?.en[key] || key
   }
 }

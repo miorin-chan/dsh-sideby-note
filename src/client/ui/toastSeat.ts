@@ -1,5 +1,6 @@
 /** Frame-wide toast seat: one notice at a time, dismissed when it fades. */
 import React from 'react'
+import type { MessageKey } from '../i18n/zh'
 import { icon, Toast } from './primitives'
 
 const h = React.createElement
@@ -39,7 +40,7 @@ const TOAST_COPY = {
   saved: { key: 'composer.saved', tone: 'success' },
   archiveFailed: { key: 'toast.archiveFailed' },
   saveFailed: { key: 'toast.saveFailed' },
-}
+} satisfies Record<string, { key: MessageKey; tone?: 'success' }>
 
 const WarningIcon = icon('IconWarningOutlineRegular')
 
@@ -47,7 +48,7 @@ const WarningIcon = icon('IconWarningOutlineRegular')
  * Settled outcomes (copy, insert, recall, write failure) live in the frame,
  * not inside the panel: the panel unmounts on close, the banner must not.
  */
-export function createToastSeat(tr) {
+export function createToastSeat(tr: (key: MessageKey, vars?: Record<string, string>) => string) {
   const source = (() => {
     let notice = null
     let sequence = 0

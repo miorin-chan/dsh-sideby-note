@@ -1,0 +1,73 @@
+/*
+ * Styles of what shows without the panel: the header entry, the summary tool row, the reply action
+ * and the frame that the popover opens in. They also define the scale that `panel.css` builds on.
+ *
+ * Only DSH semantic aliases and the shared scale are used here — no palette of its own.
+ */
+/* ── 1 令牌 · 只映射 DSH 语义别名与共享尺度，不新建调色板 ─────────── */
+body{--an-space-1:4px;--an-space-2:8px;--an-space-3:12px;--an-space-4:16px;--an-space-5:24px;--an-space-6:32px;--an-radius-pill:999px;--an-fs-caption:12px;--an-lh-caption:20px;--an-fs-row:13px;--an-lh-row:20px;--an-fs-title:14px;--an-lh-title:20px;--an-fs-heading:20px;--an-lh-heading:28px;--an-hover:var(--dsw-alias-interactive-bg-hover);--an-active:var(--dsw-alias-interactive-bg-active);--an-field:var(--dsw-alias-bg-layer-1);--an-divider:var(--dsw-alias-border-l2);--an-dur-fast:var(--ds-transition-duration-fast);--an-dur-base:var(--ds-transition-duration);--an-dur-spin:700ms;--an-ease:var(--ds-ease-in-out);--an-transition:background-color var(--an-dur-fast) var(--an-ease),border-color var(--an-dur-fast) var(--an-ease),color var(--an-dur-fast) var(--an-ease),opacity var(--an-dur-fast) var(--an-ease),transform var(--an-dur-fast) var(--an-ease),box-shadow var(--an-dur-fast) var(--an-ease)}
+
+/* ── 2 浮层 · 菜单材质 + 三层阴影，边框为 0（发丝线在阴影第一层） ── */
+.dsh-an-popover{position:fixed;z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;gap:var(--an-space-3);min-height:0;padding:var(--an-space-4);border:0;border-radius:var(--dsw-radius-panel);background:var(--dsh-an-panelSurface);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);font-size:var(--an-fs-row);line-height:var(--an-lh-row);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,var(--an-divider));--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2,var(--dsw-alias-scrollbar-bg-l2,var(--an-divider)));--dsh-an-panelSurface:var(--dsw-alias-bg-layer-2);--dsh-an-listGutter:var(--an-space-4);--dsh-an-scrollRail:9px;--dsh-an-scrollInset:2px;overflow:hidden;animation:dsh-an-pop-in var(--an-dur-base) var(--an-ease) both}
+/* The fixed panel has its own box. The portal wrapper's no-drag region does not cover it. */
+html[data-platform="darwin"] .dsh-an-popover{-webkit-app-region:no-drag}
+/* While the panel loads, its place shows only once the wait is long enough to notice. */
+.dsh-an-popoverWait{animation-delay:300ms;outline:0}
+
+/* ── 3 只给读屏软件的文字 ─────────────────────────────────────── */
+.dsh-an-srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ── 4 会话顶部入口 · H28/R8，计数徽标为胶囊 ──────────────────────── */
+.dsh-an-headerBtn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;cursor:pointer;transition:var(--an-transition)}
+.dsh-an-headerBtn:active{background:var(--an-active);color:var(--dsw-alias-label-primary)}
+.dsh-an-headerBtn[data-active="true"]{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
+.dsh-an-headerBtn[data-disabled="true"]{color:var(--dsw-alias-label-tertiary);cursor:not-allowed;pointer-events:none}
+.dsh-an-headerIcon{display:flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;color:currentColor}
+.dsh-an-headerCount{position:absolute;top:-2px;right:-2px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 var(--an-space-1);border:0.5px solid var(--dsw-alias-bg-base);border-radius:var(--an-radius-pill);corner-shape:round;background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:14px;font-weight:500;font-variant-numeric:tabular-nums}
+
+/* ── 5 紧凑文字按钮 ───────────────────────────────────────────── */
+.dsh-an-mini{display:inline-flex;align-items:center;justify-content:center;flex:none;height:24px;padding:0 var(--an-space-2);border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);font-weight:500;cursor:pointer;transition:var(--an-transition)}
+.dsh-an-mini:active{background:var(--an-active)}
+.dsh-an-mini[disabled]{color:var(--dsw-alias-label-tertiary);cursor:not-allowed;pointer-events:none}
+
+/* ── 6 总结工具行 · 复用宿主 DisclosureRow，配色与层级对齐原生工具行 ── */
+.dsh-an-toolRow{display:flex;flex-direction:column;min-width:0}
+.dsh-an-toolSep{flex:none;width:2px;height:2px;border-radius:var(--an-radius-pill);corner-shape:round;margin:0 var(--an-space-2);background:var(--dsw-alias-label-caption)}
+.dsh-an-toolSummary{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--an-fs-row);line-height:24px}
+.dsh-an-toolSummary[data-state="error"]{color:var(--dsw-alias-state-error-primary)}
+.dsh-an-toolSummary[data-state="stopped"],.dsh-an-toolSummary[data-state="retry"]{color:var(--dsw-alias-state-warn-label)}
+.dsh-an-toolBody{display:flex;flex-direction:column;gap:var(--an-space-1)}
+.dsh-an-toolCard{display:flex;flex-direction:column;gap:var(--an-space-2);max-height:240px;margin:var(--an-space-1) 0 var(--an-space-1) var(--an-space-1);padding:var(--an-space-2) var(--an-space-3);overflow:auto;border:0.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-markdown-code-block)}
+.dsh-an-toolSection{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dsh-an-toolLabel{font-size:var(--an-fs-caption);line-height:16px;font-weight:500;color:var(--dsw-alias-label-caption)}
+.dsh-an-toolValue{margin:0;font-size:var(--an-fs-row);line-height:var(--an-lh-row);color:var(--dsw-alias-label-primary);white-space:pre-wrap;overflow-wrap:anywhere}
+.dsh-an-toolValue[data-tone="muted"]{color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption)}
+.dsh-an-toolValue[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
+.dsh-an-toolValue[data-tone="warn"]{color:var(--dsw-alias-state-warn-label)}
+.dsh-an-toolFallback{display:flex;align-items:center;gap:var(--an-space-2);min-width:0;min-height:24px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--an-fs-row);line-height:24px;text-align:left}
+button.dsh-an-toolFallback{cursor:pointer}
+
+/* ── 7 回复操作栏按钮 · 尺寸与状态对齐原生 MessageIconActions ── */
+.dsh-an-replyAction{display:inline-flex;align-items:center;justify-content:center;width:calc(28px + var(--dsh-content-font-delta,0px));height:calc(28px + var(--dsh-content-font-delta,0px));padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
+.dsh-an-replyAction svg{flex:none;width:calc(16px + var(--dsh-content-font-delta,0px));height:calc(16px + var(--dsh-content-font-delta,0px))}
+.dsh-an-replyAction:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-label-primary));outline-offset:1px}
+.dsh-an-replyAction[aria-busy]{cursor:progress;opacity:.5}
+.dsh-an-replyAction[data-unavailable]{cursor:default;opacity:.4}
+
+/* ── 8 悬停 · 只在支持 hover 的设备上启用 ─────────────────────── */
+@media (hover:hover){
+.dsh-an-replyAction:not([aria-disabled]):hover{background:var(--an-hover);color:var(--dsw-alias-label-secondary)}
+.dsh-an-mini:hover:not([disabled]){background:var(--an-hover)}
+.dsh-an-headerBtn:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
+}
+
+/* ── 9 动效与窄视口 ───────────────────────────────────────────── */
+@keyframes dsh-an-pop-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+.dsh-an-popover{animation:none}
+.dsh-an-popover{transition-duration:1ms}
+.dsh-an-popoverWait{animation:dsh-an-pop-in 1ms 300ms both}
+}
+@media (max-width:480px){
+.dsh-an-popover{padding:var(--an-space-3);--dsh-an-listGutter:var(--an-space-3)}
+}

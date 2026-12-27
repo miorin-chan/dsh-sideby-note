@@ -2,7 +2,7 @@
 import React from 'react'
 import type { SegmentedControlOption } from '@deepseek-ai/dsh-client-ui-primitives'
 import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
-import type { LocaleLike } from '../i18n'
+import type { LocaleLike, StartupKey } from '../i18n'
 import type { EntryPreference, PopoverPlacement, PopoverPlacementPreference } from '../storage/prefs'
 import { Glyph, icon, SegmentedControl, Switch } from './primitives'
 
@@ -12,7 +12,7 @@ export interface BundleSettingsProps {
   view: 'summary' | 'page'
   headerPreference: EntryPreference
   placementPreference: PopoverPlacementPreference
-  say: (key: string) => string
+  say: (key: StartupKey) => string
   locale?: LocaleLike
 }
 

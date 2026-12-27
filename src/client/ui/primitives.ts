@@ -27,8 +27,8 @@ export const SegmentedControl = isComponent(PRIMITIVES.SegmentedControl) ? PRIMI
 export const DisclosureRow = isComponent(PRIMITIVES.DisclosureRow) ? PRIMITIVES.DisclosureRow : null
 export const InspectButton = isComponent(PRIMITIVES.InspectButton) ? PRIMITIVES.InspectButton : null
 export const TextShimmer = isComponent(PRIMITIVES.TextShimmer) ? PRIMITIVES.TextShimmer : null
-/** Shared menu primitive for workspace pickers. */
-export const { Menu } = PRIMITIVES
+/** The menu of the workspace pickers, and the button that loads the panel again after a failure. */
+export const { Button, Menu } = PRIMITIVES
 export const icon = (name: string): IconComponent | null => {
   const candidate = PRIMITIVE_TABLE[name]
   return typeof candidate === 'function' ? (candidate as IconComponent) : null

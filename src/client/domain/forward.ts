@@ -1,5 +1,6 @@
 import type { DraftAttachmentId, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { readAttachment, type NoteAttachment } from './attachments.ts'
+import { findEditor, frozen, SESSION_MARKER } from './editor.ts'
 
 export interface ComposerInputSource {
   state: Pick<SessionInput['state'], 'getSnapshot'>
@@ -25,41 +26,10 @@ export type ForwardResult =
 type DraftSnapshot = Pick<InputState, 'draft' | 'attachmentIds'>
   & Partial<Pick<InputState, 'draftRev' | 'occurrences' | 'claim'>>
 
-const SESSION_MARKER = '[data-conversation-session]'
 const pendingInsertions = new WeakMap<ComposerInputSource['state'] | HTMLElement, Promise<ForwardResult>>()
 
 // Match the paste projection in DSH 0.2.2-rc.5, ui-conversation/src/client/input/editor/runtime.ts.
 const REFERENCE_PLACEHOLDER = /[\uE100-\uE11D\uFFFC]/gu
-
-function frozen(phase: string | null | undefined): boolean {
-  return phase === 'adjudicating' || phase === 'submitting' || phase === 'sending'
-}
-
-function findEditor(sessionId: string, requireSessionMarker: boolean): HTMLElement | undefined {
-  if (!sessionId) return undefined
-  const checkMarker = requireSessionMarker || document.querySelector(SESSION_MARKER) !== null
-  const inSession = (editor: HTMLElement) => !checkMarker
-    || editor.closest(SESSION_MARKER)?.getAttribute('data-conversation-session') === sessionId
-  const available = (editor: HTMLElement) => {
-    if (editor.closest('[hidden], [inert], [aria-hidden="true"], [data-composer-composing]')
-      || editor.matches('[aria-disabled="true"], [aria-readonly="true"]') || frozen(editor.getAttribute('data-phase'))) return false
-    const editable = editor instanceof HTMLTextAreaElement
-      ? !editor.disabled && !editor.readOnly
-      : editor.getAttribute('contenteditable') === 'true'
-    if (!editable) return false
-    const { width, height } = editor.getBoundingClientRect()
-    return width > 0 && height > 0 && editor.ownerDocument.defaultView?.getComputedStyle(editor).visibility === 'visible'
-  }
-  const editors = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter(inSession)
-  const marked = editors('[data-composer-input]')
-  const candidates = (marked.length ? marked : editors('[contenteditable="true"][role="textbox"], textarea[role="textbox"]'))
-    .filter(available)
-  return candidates.length === 1 ? candidates[0] : undefined
-}
-
-export function hasVisibleSessionEditor(sessionId: string): boolean {
-  return Boolean(findEditor(sessionId, true))
-}
 
 function snapshotOf(editor: HTMLElement, input: ComposerInputSource | undefined): DraftSnapshot {
   return input?.state.getSnapshot() ?? {

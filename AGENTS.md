@@ -20,7 +20,8 @@ Before starting, read the one for the task:
 | Test organization, coverage, and CI gates | [Testing](docs/testing.md) |
 | Local installation and acceptance | [Local acceptance SOP](docs/auto-test-sop.md) |
 
-- `locale/*.json` holds the plugin list text and `src/client/i18n/` the UI text.
+- `locale/*.json` holds the plugin list text and `src/client/i18n/` the UI text;
+  its `panel/` directory holds the texts that only the panel shows.
   Maintain all eight DSH locales in both, and keep the UI dictionaries' keys and placeholders identical.
 
 ## Structure and boundaries

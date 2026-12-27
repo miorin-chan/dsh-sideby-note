@@ -8,6 +8,7 @@
 import React from 'react'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { SESSION_STORAGE_KEY, WORKSPACE_STORAGE_KEY } from '../constants'
+import type { MessageKey } from '../i18n/zh'
 import { sessionReadyFor, workspaceCatalogReady, workspaceForSession } from '../scope'
 import { storageMode } from '../storage/state'
 import { readVisibleNotes } from '../storage/workspace'
@@ -40,7 +41,7 @@ interface HeaderEntryOptions {
   getActiveSessionId: () => string | null
   getLocaleId: () => string
   getShortcut: () => ShortcutCatalogEntry | undefined
-  tr: (key: string, vars?: Record<string, string | number>) => string
+  tr: (key: MessageKey, vars?: Record<string, string | number>) => string
   onOpen: (sessionId: string, anchor: HTMLButtonElement) => void
   onAnchor: (sessionId: string, anchor: HTMLButtonElement) => void
 }

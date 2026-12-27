@@ -1,11 +1,14 @@
 /**
- * Build the Sideby Note browser bundle from `src/client/index.ts`.
+ * Build the Sideby Note browser bundle in the classic-script envelopes that DSH loads, while
+ * keeping React and `@deepseek-ai/*` external:
  *
- * Emits `client/client.js` wrapped in DSH's `window.__ModuleLoader__.load(...)`
- * classic-script envelope while keeping React and `@deepseek-ai/*` external.
+ * | Source | Output |
+ * | --- | --- |
+ * | `src/client/index.ts` | `client/client.js`, which every page loads |
+ * | `src/client/panel-chunk.ts` | `client/client.panel.js`, which a page loads with the panel |
  *
  * Every page parses the whole of every plugin's Client script, so it is minified.
- * DSH serves the map beside it only when DevTools asks for one.
+ * DSH serves the maps beside them only when DevTools asks for one.
  */
 import type { Plugin } from 'esbuild'
 import { createRequire } from 'node:module'
@@ -13,6 +16,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildClient } from './client-panel.mjs'
 
 const require = createRequire(import.meta.url)
 const { build } = require('esbuild') as typeof import('esbuild')
@@ -43,28 +47,16 @@ const inlineCss: Plugin = {
   },
 }
 
-const { outputFiles } = await build({
-  entryPoints: [resolve(ROOT, 'src/client/index.ts')],
+const outputFiles = await buildClient(build, {
+  id: pkg.name,
+  entry: resolve(ROOT, 'src/client/index.ts'),
+  panel: resolve(ROOT, 'src/client/panel-chunk.ts'),
   outfile: resolve(ROOT, 'client/client.js'),
-  bundle: true,
-  write: false,
-  format: 'cjs',
-  platform: 'browser',
+}, {
   target: 'es2022',
-  jsx: 'automatic',
   legalComments: 'none',
-  logLevel: 'warning',
   external: CLIENT_EXTERNAL,
   plugins: [inlineCss],
-  // esbuild writes the module-loader envelope itself, so the source map counts its lines.
-  banner: {
-    js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => {
-var module = { exports: {} }; var exports = module.exports;`,
-  },
-  footer: { js: 'return module.exports; } });' },
-  minify: true,
-  charset: 'utf8',
-  sourcemap: 'linked',
 })
 
 let stale = false

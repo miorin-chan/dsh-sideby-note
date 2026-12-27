@@ -1,5 +1,5 @@
 /** Three-state note binding model: session -> workspace -> none. */
-import type { MessageKey } from '../i18n/zh'
+import type { PanelKey } from '../i18n/panel/zh'
 import { UNASSIGNED_WORKSPACE } from '../scope'
 import { normalizeLinkedSessionId } from './id'
 
@@ -113,13 +113,13 @@ export function draftStorageForBinding(
   }
 }
 
-export function bindingStateKey(level: BindingLevel): MessageKey {
+export function bindingStateKey(level: BindingLevel): PanelKey {
   if (level === 'session') return 'binding.session'
   if (level === 'workspace') return 'binding.workspace'
   return 'binding.none'
 }
 
-export function bindingActionKey(current: NoteBinding, next: NoteBinding): MessageKey {
+export function bindingActionKey(current: NoteBinding, next: NoteBinding): PanelKey {
   if (next.level === 'session') return 'binding.toSession'
   if (next.level === 'workspace') {
     return current.level === 'session' ? 'binding.toWorkspaceOnly' : 'binding.toWorkspace'
@@ -132,7 +132,7 @@ export function describeComposerBinding(
   current: NoteBinding,
   next: NoteBinding | null,
   targetName: string | undefined,
-  say: (key: MessageKey) => string,
+  say: (key: PanelKey) => string,
 ): { label: string; actionLabel?: string; tooltip: string } {
   const base = say(bindingStateKey(current.level))
   const label = current.level !== 'none' && targetName ? `${base} · ${targetName}` : base

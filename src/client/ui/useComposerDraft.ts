@@ -10,7 +10,7 @@ import {
 import { NOTE_BUDGET, textWeight } from '../domain/budget'
 import { notifyDraftAttachments, readDraft, RESET_DRAFT_SESSION_LINK, saveDraft, subscribeDraftAttachments } from '../storage/drafts'
 import { uid } from '../domain/id'
-import { PRIMITIVES } from './primitives'
+import { focusOnDesktop } from './focusOnDesktop'
 import { insertTranscript, type DraftRange, type InsertResult } from '@miorin/dsh-voice-dictation'
 import {
   acceptDraftUploadBinding, acceptDraftUploadText, addDraftUploads, attachedItems, hasDraftUploads, readDraftUploadView,
@@ -22,13 +22,6 @@ let activeAction: 'submit' | 'recall' | undefined
 type DraftCleanup = { saved: ReturnType<typeof readDraft>; remainingText: string }
 let pendingCleanup: DraftCleanup | undefined
 let savedSelection: { text: string; from: number; to: number; direction: 'forward' | 'backward' | 'none' } | undefined
-
-const focusOnDesktop = (node: HTMLTextAreaElement) => {
-  if (PRIMITIVES.isMobileDevice?.()) return false
-  if (typeof window.matchMedia === 'function' && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return false
-  node.focus({ preventScroll: true })
-  return true
-}
 
 type Draft = ReturnType<typeof readDraft>
 const sameDraftLocation = (a: Draft, b: Draft) => a.workspaceId === b.workspaceId && a.linkedSessionId === b.linkedSessionId

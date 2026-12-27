@@ -7,11 +7,10 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = name => fs.readFileSync(path.join(root, name), 'utf8')
 const exists = name => fs.existsSync(path.join(root, name))
-/** Path and source of every module in the browser bundle. The minified bundle itself keeps neither. */
-const bundledModules = () => {
-  const { sources, sourcesContent } = JSON.parse(read('client/client.js.map')) as { sources: string[], sourcesContent: string[] }
-  return [...sources, ...sourcesContent].join('\n')
-}
+const readMap = file => JSON.parse(read(`client/${file}.map`)) as { sources: string[], sourcesContent: string[] }
+/** Path and source of every module in the browser files. The minified files themselves keep neither. */
+const bundledModules = () => ['client.js', 'client.panel.js'].map(readMap)
+  .flatMap(({ sources, sourcesContent }) => [...sources, ...sourcesContent]).join('\n')
 
 /** The locale ids the DSH client ships; the plugin follows them one for one. */
 const LOCALE_IDS = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
@@ -39,8 +38,16 @@ test('package declares the DSH bundle and web client halves', () => {
   ]) {
     assert.ok(manifest.dsh.client.inject.includes(dependency), `missing inject ${dependency}`)
   }
-  for (const file of ['client/client.js', 'index.js', 'cordis.patch.yml', 'icon.svg', 'docs/assets/screenshots', 'README.md', 'README.zh.md', 'DESIGN.md', 'LICENSE', 'CHANGELOG.md']) {
+  for (const file of ['client/client.js', 'client/client.panel.js', 'index.js', 'cordis.patch.yml', 'icon.svg', 'docs/assets/screenshots', 'README.md', 'README.zh.md', 'DESIGN.md', 'LICENSE', 'CHANGELOG.md']) {
     assert.ok(manifest.files.includes(file), `missing files entry ${file}`)
+  }
+})
+
+test('the file that every page loads leaves the panel to its own file', () => {
+  const holds = (file, source) => readMap(file).sources.some(path => path.endsWith(`src/client/${source}`))
+  for (const source of ['ui/MemoPopover.ts', 'ui/AttachmentList.tsx', 'ui/voice.ts', 'i18n/panel/zh.ts', 'styles/panel.css']) {
+    assert.ok(holds('client.panel.js', source), `client.panel.js must hold ${source}`)
+    assert.ok(!holds('client.js', source), `client.js must not hold ${source}; import its types only`)
   }
 })
 
@@ -83,8 +90,7 @@ test('host and browser entries use the package identity', () => {
   const client = readClientTree()
   // The loader shell is now emitted by scripts/build.mjs, not hand-written in the source.
   const bundle = read('client/client.js')
-  assert.match(bundle, /^window\.__ModuleLoader__\.load\(/)
-  assert.match(bundle, /id: "@miorin\/dsh-sideby-note"/)
+  assert.match(bundle, /^window\.__ModuleLoader__\.load\(\{ id: "@miorin\/dsh-sideby-note"/m)
   assert.match(bundle, /return module\.exports; \} \}\);/)
   assert.doesNotMatch(client, /__ModuleLoader__/, 'the source must not carry a hand-written shell')
   // The blank new-session page renders hero options but not the composer
@@ -279,8 +285,7 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
 test('runtime fallbacks land on English, never Chinese', () => {
   const i18n = read('src/client/i18n/index.ts')
   // Selected dictionary first, then the complete English bundle, then the raw key.
-  assert.match(i18n, /return dict\[key\] \|\| DICT\.en\[key as MessageKey\] \|\| key/)
-  assert.doesNotMatch(i18n, /DICT\.zh\[key/, 'a drifted dictionary must not fall back to Chinese')
+  assert.match(i18n, /return dictionaries\?\.\[language as KnobsLocale\]\?\.\[key\] \|\| dictionaries\?\.en\[key\] \|\| key/)
 
   const client = read('src/client/index.ts')
   // The live LocaleSnapshot exposes `active`; `id`/string are legacy shapes.
@@ -363,9 +368,9 @@ function readClientTree() {
   return files.join('\n')
 }
 
-/** The panel stylesheet is a plain .css file now. */
+/** Both sheets, in the order the page adds them. */
 function readCss() {
-  return read('src/client/styles/panel.css')
+  return read('src/client/styles/entry.css') + read('src/client/styles/panel.css')
 }
 
 /** Split the stylesheet into whole rules, keeping their at-rule context. */
@@ -394,9 +399,12 @@ function cssRules() {
   return rules
 }
 
-/** The bundled dictionary, evaluated straight from the module sources. */
+/** Every bundled text, evaluated straight from the module sources: those shown at startup, then the panel's. */
 function readDict() {
-  return Object.fromEntries(LOCALE_IDS.map(id => [id, readLiteral(`src/client/i18n/${id}.ts`, id)]))
+  return Object.fromEntries(LOCALE_IDS.map(id => [id, {
+    ...readLiteral(`src/client/i18n/${id}.ts`, id),
+    ...readLiteral(`src/client/i18n/panel/${id}.ts`, id),
+  }]))
 }
 
 /** Pull one JSON-compatible object literal out of a TypeScript module. */
@@ -575,9 +583,7 @@ test('the bottom edge fades only while notes sit below the fold', () => {
 
 test('hover styling is gated on hover capability', () => {
   const css = readCss().replace(/\/\*[\s\S]*?\*\//g, '')
-  const block = css.match(/@media \(hover:hover\)\{([\s\S]*?)\n\}/)
-  assert.ok(block, 'missing @media (hover:hover) block')
-  const outside = css.replace(block[0], '')
+  const outside = css.replace(/@media \(hover:hover\)\{[\s\S]*?\n\}/g, '')
   assert.doesNotMatch(outside, /:hover/, 'hover rules must live inside @media (hover:hover)')
   assert.doesNotMatch(outside, /@media \(hover:none\)/, 'hover support is detected by capability, not by a negative fallback')
   assert.doesNotMatch(outside, /:hover[^{]*\{[^}]*opacity:0/)
@@ -775,8 +781,8 @@ test('scope hover tints the shared track beneath the inset selection pill', () =
 })
 
 test('the panel never raises the soft keyboard on touch devices', () => {
-  const client = read('src/client/index.ts') + read('src/client/ui/MemoPopover.ts') + read('src/client/ui/useComposerDraft.ts')
-  assert.match(client, /\(hover: hover\) and \(pointer: fine\)/)
+  assert.match(read('src/client/ui/focusOnDesktop.ts'), /\(hover: hover\) and \(pointer: fine\)/)
+  for (const file of ['useComposerDraft.ts', 'PopoverFrame.tsx']) assert.match(read(`src/client/ui/${file}`), /focusOnDesktop\(/)
 })
 
 test('archived notes sort by newest archive', () => {
@@ -993,7 +999,7 @@ test('the open panel follows a live locale switch', () => {
   const popover = read('src/client/ui/MemoPopover.ts')
   assert.match(popover, /React\.useSyncExternalStore\(subscribeLocale, readLocaleRevision/)
   assert.match(popover, /const localeId = typeof props\.getLocaleId === 'function'/)
-  assert.match(read('src/client/index.ts'), /h\(MemoPopover, \{\n\s+sessionId: panel\.sessionId,\n\s+say: tr,\n\s+locale,/)
+  assert.match(read('src/client/index.ts'), /h\(MemoPopover, \{\n\s+sessionId: panel\.sessionId,\n\s+say,\n\s+locale,/)
 })
 
 

@@ -22,8 +22,8 @@ const {
   resolveDraftBinding,
 } = await import('../src/client/domain/binding.ts')
 const { UNASSIGNED_WORKSPACE } = await import('../src/client/scope.ts')
-const { zh } = await import('../src/client/i18n/zh.ts')
-const { en } = await import('../src/client/i18n/en.ts')
+const { zh } = await import('../src/client/i18n/panel/zh.ts')
+const { en } = await import('../src/client/i18n/panel/en.ts')
 resolver.deregister()
 
 test('classifyBinding normalizes workspace ownership and optional session links', () => {

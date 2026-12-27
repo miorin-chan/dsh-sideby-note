@@ -17,7 +17,7 @@ import {
   nextBinding,
 } from '../domain/binding'
 import type { LocaleLike } from '../i18n'
-import type { MessageKey } from '../i18n/zh'
+import type { PanelMessageKey } from '../i18n/panel'
 import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceChoices, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
 import { STORE_READY_LISTENERS, TODO_LISTENERS, notifyTodoChange } from '../storage/events'
 import { retryStorage } from '../storage/boot'
@@ -94,7 +94,7 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   localeId: string
   sessionId: string
   nameOfWorkspace: (id: string) => string
-  say: (key: MessageKey, vars?: Record<string, string>) => string
+  say: (key: PanelMessageKey, vars?: Record<string, string>) => string
   renderFactorySlot?: RenderFactorySlot
   readFileDrag: FileDragService['read']
   showBinding: boolean
@@ -258,7 +258,7 @@ interface MemoPopoverProps {
   getComposerInput: ComposerInputForSession
   renderFactorySlot?: RenderFactorySlot
   readFileDrag: FileDragService['read']
-  say: (key: string, vars?: Record<string, string | number>) => string
+  say: (key: PanelMessageKey, vars?: Record<string, string | number>) => string
   locale?: LocaleLike
   getLocaleId?: () => string
   localeId?: string

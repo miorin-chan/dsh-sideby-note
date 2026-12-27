@@ -3,7 +3,8 @@
  *
  * The plugin entry: injects the stylesheet, binds the locale namespace and
  * seats the session capture, slash actions and frame overlay alongside
- * the host-owned header entry.
+ * the host-owned header entry. The notes panel itself is `panel-chunk.ts`,
+ * which runs when the panel is first shown.
  */
 import React from 'react'
 import { createPortal } from 'react-dom'
@@ -25,14 +26,14 @@ import type { IConversation } from '@deepseek-ai/dsh-client-ui-conversation/clie
 import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcuts } from '@deepseek-ai/dsh-client-shortcuts/client'
 
-import CSS from './styles/panel.css?inline'
-import { attachmentCSS } from './ui/AttachmentList'
+import CSS from './styles/entry.css?inline'
+import { createLazyPart, LazyPanel, type LazyPanelProps, type PanelFile } from './lazy-panel'
 import { FileDragActionsContext, registerFileDragActions } from './ui/attachmentDrag'
 import { AttachmentMenuContext, isAttachmentMenuClick, registerAttachmentMenus } from './ui/attachmentMenu'
-import { NS, PANEL_ID, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
-import { DICT, fill, makeSay, type LocaleLike } from './i18n'
+import { NS, PANEL_ID, PANEL_NS, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
+import { DICT, fill, makeSay, type Dictionaries, type LocaleLike, type StartupKey } from './i18n'
 import { probeHostFileClipboard, resetHostFileClipboard } from './domain/clipboard'
-import { hasVisibleSessionEditor } from './domain/forward'
+import { hasVisibleSessionEditor } from './domain/editor'
 import { bindWorkspace, sessionReadyFor, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
 import { bootStorage, retryStorage } from './storage/boot'
 import { clearAllCopyProgress } from './storage/copyProgress'
@@ -51,14 +52,19 @@ import { migrateWorkspaceNotes, readVisibleNotes } from './storage/workspace'
 import { BundleSettings, PACKAGE_NAME } from './ui/BundleSettings'
 import { createToastSeat } from './ui/toastSeat'
 import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry'
-import { MemoPopover, type InsertTarget, type NoteJump } from './ui/MemoPopover'
+import type { InsertTarget, NoteJump } from './ui/MemoPopover'
+import { PopoverFrame } from './ui/PopoverFrame'
+import { Button } from './ui/primitives'
 import { registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
 import { REPLY_ACTIONS_SLOT, SummaryAction, useSummarizable } from './ui/SummaryAction'
 import { createSummaryRequest } from './ui/summaryRequest'
 import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolSlotProps } from './ui/SummaryToolRow'
 import { ARCHIVE_VIEWER_SERVICE, getArchiveOpener, requestArchive } from '@miorin/dsh-session-list/archive'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
-import { connectVoice } from '@miorin/dsh-voice-dictation'
+
+/** `panel-chunk.ts`, which the build writes to `client.panel.js`. */
+declare const __DSH_LOAD_PANEL__: PanelFile<typeof import('./panel-chunk')>
+type Panel = ReturnType<typeof import('./panel-chunk')['createPanel']>
 
 const h = React.createElement
 const toggleCommandId = `${NS}.toggle` as ShortcutCommandId
@@ -119,23 +125,22 @@ export function apply(ctx: Context): void {
     if (workspaces?.archivedSessionIds?.includes(id as SessionIdOf)) return 'session.archived' as const
   }
 
-  // One document-level sheet covers both the panel and the composer dock;
-  // the dock mounts outside the panel tree, so a panel-local <style> would
-  // leave it unstyled until the panel had been opened once.
-  ctx.effect(() => {
+  // Styles are document-level, because the parts they cover mount in several
+  // of the host's slots. The panel adds its own sheet when it loads.
+  const addStyles = (css: string) => {
     const style = document.createElement('style')
     style.dataset.dshPlugin = 'dsh-sideby-note'
-    style.textContent = `${attachmentCSS}\n${CSS}`
+    style.textContent = css
     document.head.appendChild(style)
     return () => { style.remove() }
-  }, 'dsh-sideby-note: styles')
-
-  if (locale && typeof locale.register === 'function') {
-    ctx.effect(() => {
-      const dispose = locale.register?.(NS, DICT)
-      return typeof dispose === 'function' ? dispose : () => {}
-    }, 'dsh-sideby-note: dictionaries')
   }
+  ctx.effect(() => addStyles(CSS), 'dsh-sideby-note: styles')
+
+  const registerTexts = (namespace: typeof NS | typeof PANEL_NS, dictionaries: Dictionaries<string>) => {
+    const dispose = locale?.register?.(namespace, dictionaries)
+    return typeof dispose === 'function' ? dispose : () => {}
+  }
+  ctx.effect(() => registerTexts(NS, DICT), 'dsh-sideby-note: dictionaries')
 
   const localeId = () => {
     try {
@@ -157,11 +162,20 @@ export function apply(ctx: Context): void {
     }
   }
 
-  const say = makeSay(ctx, localeId)
+  const say = makeSay(ctx, localeId, NS, DICT)
+  const tr = (key: StartupKey, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
 
-  const voiceRuntime = connectVoice(ctx)
-
-  const tr = (key: string, vars?: Record<string, string | number | undefined>) => fill(say(key), vars)
+  const panelPart = createLazyPart(__DSH_LOAD_PANEL__, ({ createPanel }) => {
+    const panel = createPanel(ctx, localeId)
+    const removeTexts = registerTexts(PANEL_NS, panel.dictionaries)
+    const removeStyles = addStyles(panel.styles)
+    return [panel, () => { removeStyles(); removeTexts() }]
+  })
+  ctx.effect(() => () => { panelPart.dispose() }, 'dsh-sideby-note: panel')
+  // The panel's namespace is empty until then, so it answers with DSH's shared vocabulary.
+  const sayWhileLoading: LazyPanelProps<Panel>['t'] = makeSay(ctx, localeId, PANEL_NS)
+  const showPanel = (children: (panel: Panel) => React.ReactNode) =>
+    h(LazyPanel<Panel>, { part: panelPart, t: sayWhileLoading, Button, children })
   const hideHeaderPref = createEntryPreference()
   const popoverPlacementPref = createPopoverPlacementPreference()
   let panelSequence = 0
@@ -464,7 +478,8 @@ export function apply(ctx: Context): void {
       if (!closing) return
       // The filled entrance animation stays on the panel. Reversing it also
       // handles closing mid-fade without a jump back to full opacity.
-      const fade = panel.containerRef.current?.firstElementChild?.getAnimations?.()
+      // A panel that has not loaded goes at once, or it could arrive while it fades and take the focus.
+      const fade = panelPart.getSnapshot().status === 'ready' && panel.containerRef.current?.firstElementChild?.getAnimations?.()
         .find(animation => 'animationName' in animation && animation.animationName === 'dsh-an-pop-in')
       if (!fade || !fade.currentTime || fade.playState === 'paused') {
         setPanel(null)
@@ -571,9 +586,16 @@ export function apply(ctx: Context): void {
         inert: closing,
         onClickCapture: (event: React.MouseEvent) => panelClicks.add(event.nativeEvent),
         'data-dsh-memo-popover-root': 'true',
-      }, h(FileDragActionsContext.Provider, { value: fileDragActions }, h(AttachmentMenuContext.Provider, { value: attachmentMenus }, h(MemoPopover, {
+      }, h(FileDragActionsContext.Provider, { value: fileDragActions }, h(AttachmentMenuContext.Provider, { value: attachmentMenus }, h(PopoverFrame, {
+        part: panelPart,
+        label: tr('title'),
+        anchor: panel.anchorRef.current,
+        placement: panel.placement,
+        focusOnMount: panel.focusComposerOnMount,
+        onClose: closeMemoPopover,
+      }, showPanel(({ MemoPopover, say, voiceRuntime }) => h(MemoPopover, {
         sessionId: panel.sessionId,
-        say: tr,
+        say,
         locale,
         closing,
         noteToReveal: panel.noteToReveal,
@@ -596,7 +618,7 @@ export function apply(ctx: Context): void {
           : undefined,
         onToast: toastSeat.show,
         voiceRuntime,
-      })))), document.body, String(panel.id)),
+      })))))), document.body, String(panel.id)),
     )
   }
 
@@ -907,10 +929,10 @@ export function apply(ctx: Context): void {
       if (catalog) void migrateWorkspaceNotes(catalog)
       notifyTodoChange()
     }, [hasWorkspaceHook, catalog, workspaceSnapshot])
-    return h(FileDragActionsContext.Provider, { value: fileDragActions }, h(AttachmentMenuContext.Provider, { value: attachmentMenus }, h(MemoPopover, {
+    return h(FileDragActionsContext.Provider, { value: fileDragActions }, h(AttachmentMenuContext.Provider, { value: attachmentMenus }, showPanel(({ MemoPopover, say, voiceRuntime }) => h(MemoPopover, {
       sessionId: '',
       surface: 'main',
-      say: tr,
+      say,
       locale,
       getComposerInput,
       renderFactorySlot: props.renderFactorySlot,
@@ -931,7 +953,7 @@ export function apply(ctx: Context): void {
         : undefined,
       onToast: toastSeat.show,
       voiceRuntime,
-    })))
+    }))))
   }
 
   function SidebyNoteSidebarIcon({ size }: PropsRuntime<'sidebar.panellist'>) {

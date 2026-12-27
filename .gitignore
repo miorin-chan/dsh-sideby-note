@@ -5,7 +5,10 @@ node_modules/
 /host/*.js
 /client/client.js
 /client/client.js.map
+/client/client.panel.js
+/client/client.panel.js.map
 /scripts/build.mjs
+/scripts/client-panel.mjs
 /scripts/sync-types.mjs
 
 coverage/

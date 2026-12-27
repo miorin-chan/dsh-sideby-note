@@ -49,7 +49,7 @@ jobs:
             .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
             .map(file => `host/${file.slice(0, -3)}.js`)
           const paths = files.map(file => file.path)
-          assert.deepEqual(paths.filter(path => path.endsWith('.js')).sort(), ['index.js', 'client/client.js', ...hostModules].sort())
+          assert.deepEqual(paths.filter(path => path.endsWith('.js')).sort(), ['index.js', 'client/client.js', 'client/client.panel.js', ...hostModules].sort())
           assert.deepEqual(paths.filter(path => path.endsWith('.ts')), [])
           assert.deepEqual(paths.filter(path => path.endsWith('.mjs')), [])
           assert.ok(!paths.some(path => path.endsWith('.mts')))

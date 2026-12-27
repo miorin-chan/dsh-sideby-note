@@ -15,9 +15,10 @@
 - 壳把 `./client`（即 `client/client.js`）当 classic script 加载：`window.__ModuleLoader__.load({ id, factory })`。
   `factory(require)` 里的 `require` 绑定到冻结的模块表，只认 `react`、`react/jsx-runtime`、`react-dom`、
   `react-dom/client`、`@deepseek-ai/dsh-client-ui-primitives`；其余依赖全部内联。
-- 样式是 `import css from './styles/panel.css?inline'`，
-  由入口在 `apply()` 里插入**一张** `<style data-dsh-plugin="dsh-sideby-note">`，dispose 时移除。
-  面板与输入框 dock 不在同一棵 React 树里，所以不能做面板级 `<style>`。
+- 样式以 `import css from './styles/*.css?inline'` 内联，由入口插入 `<style data-dsh-plugin="dsh-sideby-note">`，
+  dispose 时移除。
+  启动时插入 `entry.css`，面板加载后再插入 `panel.css`，见[面板按需加载](#面板按需加载)。
+  各部分挂在宿主的不同插槽，不在同一棵 React 树里，所以样式都放在文档级。
 - 浏览器侧用 `slots`（`main` 与 `sidebar.panellist` / `sidebar.panellist.trailing` 提供左侧栏全局面板入口、
   展开态行尾待续数与主列全局视图、`plugins.bundle.config` 渲染插件详情页设置、
   `conversation.composer.dock` 捕获当前会话、`conversation.hero.options` 捕获空白新会话、
@@ -107,7 +108,7 @@
 
 语音输入复用 DSH 可选「语音输入」Bundle 挂载的 `remote.speech` Cordis 服务，不新增 Host 路由。
 构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、草稿插入与润色操作。
-`index.ts` 调用其中的 `connectVoice(ctx)`，由它跟随语音服务、语音设置页和润色计划的挂载与卸载。
+`panel-chunk.ts` 调用其中的 `connectVoice(ctx)`，由它跟随语音服务、语音设置页和润色计划的挂载与卸载。
 源码通过 `link:../../packages/dsh-voice-dictation` 使用工作区版本。
 先在共享包执行 `npm run build`，再安装并构建便笺插件。
 音频仅发送给 `remote.speech`。完整插入后，共享包通过 `miorin/dictation-refine/plan` 查询可选润色计划。
@@ -131,19 +132,23 @@
 ```text
 src/client/
 ├─ index.ts              # apply(ctx)：样式、locale、slot 注册、入口与 Toast 座位
+├─ panel-chunk.ts        # 面板的组件、文案、样式与语音接入，首次显示面板时执行
+├─ lazy-panel.tsx        # 在后台下载面板文件，打开时执行，并显示等待与失败（共享模板）
 ├─ constants.ts          # 包身份、存储键与上限常量
 ├─ scope.ts              # 会话 → 工作区绑定与筛选/写入目标解析
 ├─ env.d.ts              # 客户端环境类型声明
-├─ i18n/                 # zh.ts（键定义源）、其余 7 种 DSH 语言与英文回退
+├─ i18n/                 # 启动时用到的文案：zh.ts（键定义源）、其余 7 种 DSH 语言与英文回退
+│  └─ panel/             # 只有面板用到的文案，结构相同
 ├─ domain/               # 纯领域逻辑（不 import React）：三态关联、清洗、排序、递入与剪贴板
 ├─ storage/              # 浏览器本地草稿/偏好/回退存储与宿主 HTTP 同步层
 ├─ ui/                   # 面板组件、详情页设置、总结按钮与工具行、斜杠命令、语音/术语接入与 hooks
-└─ styles/panel.css      # 全局 .dsh-an-* 规则与 --an-* 尺度
+└─ styles/               # 全局 .dsh-an-* 规则：entry.css 含 --an-* 尺度与启动时用到的部分，panel.css 只管面板
 index.ts                 # 宿主入口，注册便笺存储、附件与会话总结端点
 host/                    # TypeScript 宿主模块（构建产物与源码同目录，Git 忽略）
 scripts/                 # 客户端构建、DSH 类型钉住与截图场景脚本
-client/client.js         # esbuild 生成并压缩的浏览器产物（Git 忽略，随 npm 包发布）
-client/client.js.map     # 它的源码映射，只供 DevTools 使用（Git 忽略，不随包发布）
+client/client.js         # esbuild 生成并压缩的浏览器产物，每个页面都加载（Git 忽略，随 npm 包发布）
+client/client.panel.js   # 同上，首次显示面板时执行
+client/*.js.map          # 两者的源码映射，只供 DevTools 使用（Git 忽略，不随包发布）
 index.js                 # tsc 生成的宿主入口（Git 忽略，随 npm 包发布）
 cordis.patch.yml         # profile 组合里的一行
 atlas/settings.json      # Atlas Profile 只读详情声明
@@ -155,14 +160,15 @@ docs/assets/screenshots/ # README、详情页与市场截图
 
 | 层 | 模块 | 职责 |
 | --- | --- | --- |
-| 入口 | `index.ts` | 注入样式 → 注册字典 → 座位入口/Toast/slot |
+| 入口 | `index.ts` | 注入样式 → 注册字典 → 座位入口/Toast/slot，首次显示面板时执行 `panel-chunk.ts` |
 | 身份 | `constants.ts` | 包与插件的 id、`dsh-an-*` 相关的键与上限 |
-| 文案 | `i18n/` | `zh.ts` 定义键集合与 `MessageKey`；其余 7 种 DSH 官方语言用 `Record<MessageKey, string>`，缺键编译失败；运行时未知语言或缺键一律回退英文 |
+| 文案 | `i18n/`、`i18n/panel/` | 两处的 `zh.ts` 分别定义 `MessageKey` 与 `PanelKey`；其余 7 种 DSH 官方语言用 `Record<…, string>`，缺键编译失败；`makeSay` 的键类型只含对应字典，启动部分误用面板文案也编译失败；运行时未知语言或缺键一律回退英文 |
 | 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、循环状态迁移、草稿落盘映射与提示文案拼装 |
 | 领域 | `domain/budget.ts` | 按文字密度计算长度的 `textWeight` 与两个长度 budget |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
 | 领域 | `domain/clipboard.ts` | 纯文本复制、浏览器单图转 PNG 写入，以及本机多附件剪贴板探测与调用 |
 | 领域 | `domain/takeout.ts` | 逐件复制并归档的纯步骤规划（`planCopyArchiveStep`）与剩余内容投影 |
+| 领域 | `domain/editor.ts` | 找到页面上属于某个会话且可编辑的输入框 |
 | 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，并核对提交到草稿后的结果 |
 | 存储 | `storage/copyProgress.ts` | 页内内存态消费进度（按 `noteContentKey` 索引，支持订阅、推进与一键撤销） |
 | 存储 | `storage/draftUploads.ts` | 按草稿跟踪上传状态和顺序，逐个保存成功的原件引用 |
@@ -317,16 +323,34 @@ docs/assets/screenshots/ # README、详情页与市场截图
 
 - `tsc` 按 `tsconfig.host.json` 校验宿主源码并就地生成 ESM 的 `index.js` 和 `host/*.js`。
   `.js` 相对导入在类型检查时解析到 TypeScript 文件，在 npm 包内解析到同名 JavaScript 模块。
-- `scripts/build.mts` 使用 `esbuild` 打包 `src/client/index.ts`，产物为压缩后的单个 `client/client.js` 和它的源码映射，
+- `scripts/build.mts` 使用 `esbuild` 打包 `src/client/index.ts` 与 `src/client/panel-chunk.ts`，
+  产物为压缩后的 `client/client.js`、`client/client.panel.js` 和各自的源码映射，
   包装在 DSH 的 `window.__ModuleLoader__.load(...)` 经典脚本壳内（CJS、`target: es2022`）；
   React 与 `@deepseek-ai/*` 外置，其余依赖内联，`.css?inline` 由自定义插件按文本内联。
 - Git 跟踪源码与构建配置，忽略生成的 `.js` / `.js.map` / `.mjs`；npm 包发布全部运行文件（`index.js`、
-  `host/*.js`、`client/client.js`），不包含 `.ts` / `.mts` 源码。
+  `host/*.js`、`client/client.js`、`client/client.panel.js`），不包含 `.ts` / `.mts` 源码。
 - Node 按 `engines.node` 的版本范围直接执行 `.test.mts` 测试。
   `tsconfig.tools.json` 将 `scripts/build.mts` 与 `scripts/sync-types.mts` 编译为同目录 `.mjs`。
 - `npm run check` 串起类型检查、构建与测试、产物校验和 DSH 类型钉住校验。
   `pnpm install --frozen-lockfile`、`npm test`、`npm pack` 与 `npm publish` 均会重建运行产物。
   CI 门禁见[测试工程](./testing.md#ci-门禁)。
+
+### 面板按需加载
+
+每个页面都会加载所有插件的 `client.js`，而多数访问不打开边记部。
+因此 `client.js` 只含面板之外的部分：入口按钮与计数、快捷键、斜杠命令、总结按钮与工具行、
+Toast、详情页设置，以及它们共用的存储。
+面板的组件、语音、文案与样式由 `panel-chunk.ts` 汇总，构建为 `client.panel.js`，启动后在后台下载，
+浮窗或主列全局面板首次显示时才执行，之后一直保留到插件停用。
+
+- `lazy-panel.tsx` 决定何时下载，并在文件到达前显示等待、失败与重试，原因写在文件开头。
+- 浮窗的等待由 `ui/PopoverFrame.tsx` 占住面板的位置，超过 300 毫秒才显现。
+  它像面板一样取得焦点并响应 `Escape`，否则等待期间输入的文字会落进会话输入框。
+  面板加载完成前关闭浮窗时不播放淡出，避免面板迟到后抢走焦点。
+- 面板文案注册在 `dsh-sideby-note.panel`，内容是 `i18n/panel/` 加上启动时的文案。
+- 两个文件都用到的模块只打包进 `client.js`，面板从那里读取它们的导出，因此存储与订阅只有一份。
+  拆分方法写在 `scripts/client-panel.mts`。
+- 入口只能从面板的模块导入类型。导入值会把整个面板带回 `client.js`，契约测试会报错。
 
 ## 6. 测试
 
@@ -335,12 +359,12 @@ docs/assets/screenshots/ # README、详情页与市场截图
 ## 7. 扩展时先看这里
 
 - 改变用户可见行为时，先更新[产品设计](../DESIGN.md)，再改实现和测试。
-- 新增文案：改 `src/client/i18n/*.ts` 的 8 种语言，键与占位符必须一致；插件列表文案同步改 `locale/*.json`；
-  中文提示不加句号。
+- 新增文案：只有面板用到的改 `src/client/i18n/panel/*.ts`，其余改 `src/client/i18n/*.ts`；
+  8 种语言的键与占位符必须一致；插件列表文案同步改 `locale/*.json`；中文提示不加句号。
 - 新增便笺字段（宿主数据）：`host/store-spec.ts` 扩 zod schema（必要时升 `version` 并声明 `compatibleVersions`）→
   `host/store.ts`/`host/normalize.ts` 处理 → 浏览器 `storage/` 模块 → 补宿主与集成测试。
 - 新增设备状态：`constants.ts` 加键 → `storage/prefs.ts`/`drafts.ts` 读写 → 补契约测试；不要放进宿主领域。
 - 新增面板状态：优先放 `ui/use*.ts`；纯逻辑放 `domain/`，不要 import React。
-- 改样式：只动 `src/client/styles/panel.css`，遵守[面板 UI 规则](./panel-ui-rules.md)（语义别名、三档字号、
-  0.5px 发丝线、hover 门控）。
+- 改样式：面板的规则在 `src/client/styles/panel.css`，面板之外和共用的规则在 `entry.css`，
+  都遵守[面板 UI 规则](./panel-ui-rules.md)（语义别名、三档字号、0.5px 发丝线、hover 门控）。
 - 改完源码后运行 `npm run check` 验证类型、构建、测试与类型钉住，只提交源码变更（生成产物由 Git 忽略）。
