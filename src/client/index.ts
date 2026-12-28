@@ -7,7 +7,7 @@
  * which runs when the panel is first shown.
  */
 import React from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -28,6 +28,7 @@ import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcut
 
 import CSS from './styles/entry.css?inline'
 import { createLazyPart, LazyPanel, type LazyPanelProps, type PanelFile } from '@miorin/dsh-client-micro-ui/lazy-panel'
+import { mountPluginStyle } from '@miorin/dsh-client-micro-ui/style'
 import { FileDragActionsContext, registerFileDragActions } from './ui/attachmentDrag'
 import { AttachmentMenuContext, isAttachmentMenuClick, registerAttachmentMenus } from './ui/attachmentMenu'
 import { NS, PANEL_ID, PANEL_NS, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'
@@ -127,14 +128,11 @@ export function apply(ctx: Context): void {
 
   // Styles are document-level, because the parts they cover mount in several
   // of the host's slots. The panel adds its own sheet when it loads.
-  const addStyles = (css: string) => {
-    const style = document.createElement('style')
-    style.dataset.dshPlugin = 'dsh-sideby-note'
-    style.textContent = css
-    document.head.appendChild(style)
-    return () => { style.remove() }
-  }
-  ctx.effect(() => addStyles(CSS), 'dsh-sideby-note: styles')
+  const addStyles = (key: string, css: string) => mountPluginStyle('dsh-sideby-note', css, {
+    key,
+    attributes: { 'data-dsh-plugin': 'dsh-sideby-note' },
+  })
+  ctx.effect(() => addStyles('dsh-sideby-note:entry', CSS), 'dsh-sideby-note: styles')
 
   const registerTexts = (namespace: typeof NS | typeof PANEL_NS, dictionaries: Dictionaries<string>) => {
     const dispose = locale?.register?.(namespace, dictionaries)
@@ -168,7 +166,7 @@ export function apply(ctx: Context): void {
   const panelPart = createLazyPart(__DSH_LOAD_PANEL__, ({ createPanel }) => {
     const panel = createPanel(ctx, localeId)
     const removeTexts = registerTexts(PANEL_NS, panel.dictionaries)
-    const removeStyles = addStyles(panel.styles)
+    const removeStyles = addStyles('dsh-sideby-note:panel', panel.styles)
     return [panel, () => { removeStyles(); removeTexts() }]
   })
   ctx.effect(() => () => { panelPart.dispose() }, 'dsh-sideby-note: panel')

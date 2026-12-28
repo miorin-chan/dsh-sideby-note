@@ -181,7 +181,7 @@ test('host and browser entries use the package identity', () => {
   assert.ok(!exists('src/client/storage/migrate.ts'), 'legacy storage migration must stay removed')
   assert.doesNotMatch(client, /dsh\.session-memos\.v1|dsh\.memo\./, 'legacy keys must not be read or copied')
   assert.doesNotMatch(client, /selectPanel/)
-  assert.match(client, /document\.head\.appendChild\(style\)/)
+  assert.match(client, /mountPluginStyle\('dsh-sideby-note', css, \{/)
   assert.doesNotMatch(client, /h\('style'/)
   assert.match(client, /export const inject = \['slots'\]/)
   assert.match(client, /export function apply\(ctx: Context\)/)
