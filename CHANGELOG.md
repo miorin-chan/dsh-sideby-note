@@ -10,6 +10,11 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
+## 0.1.9 — 2026-12-28
+
+- Load the notes panel and its translations the first time you open it to reduce startup work.
+- Use DSH’s built-in connection for session summaries when available.
+
 ## 0.1.8 — 2026-12-26
 
 - Support the DSH 0.4.0 release line.
