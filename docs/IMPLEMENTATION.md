@@ -133,7 +133,6 @@
 src/client/
 ├─ index.ts              # apply(ctx)：样式、locale、slot 注册、入口与 Toast 座位
 ├─ panel-chunk.ts        # 面板的组件、文案、样式与语音接入，首次显示面板时执行
-├─ lazy-panel.tsx        # 在后台下载面板文件，打开时执行，并显示等待与失败（共享模板）
 ├─ constants.ts          # 包身份、存储键与上限常量
 ├─ scope.ts              # 会话 → 工作区绑定与筛选/写入目标解析
 ├─ env.d.ts              # 客户端环境类型声明
@@ -343,13 +342,13 @@ Toast、详情页设置，以及它们共用的存储。
 面板的组件、语音、文案与样式由 `panel-chunk.ts` 汇总，构建为 `client.panel.js`，启动后在后台下载，
 浮窗或主列全局面板首次显示时才执行，之后一直保留到插件停用。
 
-- `lazy-panel.tsx` 决定何时下载，并在文件到达前显示等待、失败与重试，原因写在文件开头。
+- `@miorin/dsh-client-micro-ui/lazy-panel` 决定何时下载，并在文件到达前显示等待、失败与重试。
 - 浮窗的等待由 `ui/PopoverFrame.tsx` 占住面板的位置，超过 300 毫秒才显现。
   它像面板一样取得焦点并响应 `Escape`，否则等待期间输入的文字会落进会话输入框。
   面板加载完成前关闭浮窗时不播放淡出，避免面板迟到后抢走焦点。
 - 面板文案注册在 `dsh-sideby-note.panel`，内容是 `i18n/panel/` 加上启动时的文案。
 - 两个文件都用到的模块只打包进 `client.js`，面板从那里读取它们的导出，因此存储与订阅只有一份。
-  拆分方法写在 `scripts/client-panel.mts`。
+  拆分方法写在 `scripts/build.mts`。
 - 入口只能从面板的模块导入类型。导入值会把整个面板带回 `client.js`，契约测试会报错。
 
 ## 6. 测试

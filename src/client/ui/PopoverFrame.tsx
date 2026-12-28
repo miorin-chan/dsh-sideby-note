@@ -1,6 +1,6 @@
 /** Hold the popover's place on the page until the panel has loaded into it. */
 import React from 'react'
-import type { LazyPart } from '../lazy-panel'
+import type { LazyPart } from '@miorin/dsh-client-micro-ui/lazy-panel'
 import { readPanelHeight, readPanelWidth } from '../storage/prefs'
 import { focusOnDesktop } from './focusOnDesktop'
 import { memoPopoverStyle } from './position'

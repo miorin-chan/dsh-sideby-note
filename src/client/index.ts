@@ -27,7 +27,7 @@ import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcuts } from '@deepseek-ai/dsh-client-shortcuts/client'
 
 import CSS from './styles/entry.css?inline'
-import { createLazyPart, LazyPanel, type LazyPanelProps, type PanelFile } from './lazy-panel'
+import { createLazyPart, LazyPanel, type LazyPanelProps, type PanelFile } from '@miorin/dsh-client-micro-ui/lazy-panel'
 import { FileDragActionsContext, registerFileDragActions } from './ui/attachmentDrag'
 import { AttachmentMenuContext, isAttachmentMenuClick, registerAttachmentMenus } from './ui/attachmentMenu'
 import { NS, PANEL_ID, PANEL_NS, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'

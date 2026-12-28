@@ -1,7 +1,7 @@
 /**
  * What only the notes panel needs: its component, texts, styles and voice input.
  *
- * `scripts/client-panel.mts` builds this module into `client/client.panel.js`, which runs when the
+ * `scripts/build.mts` builds this module into `client/client.panel.js`, which runs when the
  * panel is first shown.
  */
 import type { Context } from '@deepseek-ai/cordis'
