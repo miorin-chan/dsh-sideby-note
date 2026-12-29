@@ -17,7 +17,7 @@ import {
 } from '@miorin/dsh-plugin-test-kit'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 import { captureWithFrame } from './testkit/slots.mts'
-import { mirrorWindowGlobals } from './testkit/bundle.mts'
+import { bootBundle, mirrorWindowGlobals } from './testkit/bundle.mts'
 
 const BUNDLE_URL = new URL('../client/client.js', import.meta.url)
 
@@ -1740,4 +1740,127 @@ test('note text rules', async t => {
   })
 
   await dispose()
+})
+
+test('录入区内按钮聚焦时按 Enter 直接提交草稿，菜单与录入区外保持常规键位', async t => {
+  const draftKey = 'dsh.aside-note.drafts'
+  const props = {
+    useWorkspaces: select => select({
+      phase: 'ready',
+      items: [
+        { workspaceId: 'ws-1', title: '工作区一', sessionIds: ['session-1'] },
+        { workspaceId: 'ws-2', title: '工作区二', sessionIds: [] },
+      ],
+    }),
+  }
+  const app = await bootBundle(t, { props })
+  const { window, document, act } = app
+  const press = (target, key, init = {}) => {
+    const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    target.dispatchEvent(event)
+    return event
+  }
+  const typeInto = async (field, text) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(field, text)
+      field.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+  }
+  const mouseDown = target => {
+    const event = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  let popover = await app.open()
+  let field = popover.querySelector('.dsh-an-input')
+  const bindingBtn = popover.querySelector('form .dsh-an-sessionBinding')
+  const attachBtn = popover.querySelector('form .dsh-an-attachBtn:not(.dsh-an-sessionBinding)')
+  const addBtn = popover.querySelector('form .dsh-an-addBtn')
+  assert.equal(mouseDown(bindingBtn).defaultPrevented, true, 'clicking binding button keeps textarea focus')
+  assert.equal(mouseDown(attachBtn).defaultPrevented, true, 'clicking attach button keeps textarea focus')
+
+  assert.equal(bindingBtn.dataset.binding, 'session')
+  await typeInto(field, '按钮聚焦回车提交')
+  assert.equal(mouseDown(addBtn).defaultPrevented, true, 'clicking submit button keeps textarea focus')
+  let event
+  await act(async () => {
+    bindingBtn.focus()
+    event = press(bindingBtn, 'Enter')
+  })
+  assert.equal(event.defaultPrevented, true, 'Enter on a composer button must not activate it')
+  assert.equal(bindingBtn.dataset.binding, 'session', 'binding level stays unchanged')
+  assert.equal(field.value, '')
+  assert.equal(browserWorkspaceItems(window, 'ws-1')[0].text, '按钮聚焦回车提交')
+
+  await act(async () => {
+    bindingBtn.focus()
+    assert.equal(press(bindingBtn, 'Enter').defaultPrevented, true, 'empty Enter still suppresses button activation')
+    assert.equal(press(bindingBtn, 'Enter', { shiftKey: true }).defaultPrevented, true, 'Shift+Enter on a button does not activate it')
+  })
+  assert.equal(bindingBtn.dataset.binding, 'session')
+  assert.equal(browserWorkspaceItems(window, 'ws-1').length, 1)
+
+  await typeInto(field, '范围按钮不提交')
+  const scopeBtn = popover.querySelector('.dsh-an-scopeBtn')
+  await act(async () => {
+    scopeBtn.focus()
+    event = press(scopeBtn, 'Enter')
+  })
+  assert.equal(event.defaultPrevented, false, 'controls outside the composer keep normal Enter behavior')
+  assert.equal(field.value, '范围按钮不提交')
+  assert.equal(browserWorkspaceItems(window, 'ws-1').length, 1)
+
+  await app.dispose()
+
+  const withPinnedDraft = async (text, run) => {
+    const pinnedApp = await bootBundle(t, {
+      props,
+      prepare: win => win.localStorage.setItem(draftKey, JSON.stringify({
+        version: 1, add: text, workspaceId: 'ws-2', linkedSessionId: null,
+      })),
+    })
+    const pressPinned = (target, key, init = {}) => {
+      const ev = new pinnedApp.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+      target.dispatchEvent(ev)
+      return ev
+    }
+    const pinnedPopover = await pinnedApp.open()
+    const pinnedField = pinnedPopover.querySelector('.dsh-an-input')
+    const pickerBtn = pinnedPopover.querySelector('form .dsh-an-draftPicker .dsh-an-pickerBtn')
+    try {
+      await run({ app: pinnedApp, popover: pinnedPopover, field: pinnedField, pickerBtn, press: pressPinned })
+    } finally {
+      await pinnedApp.dispose()
+    }
+  }
+
+  await withPinnedDraft('跨区草稿回车提交', async ({ app: a, popover: p, field: f, pickerBtn, press: pr }) => {
+    assert.equal(pickerBtn.getAttribute('aria-expanded'), 'false')
+    let ev
+    await a.act(async () => {
+      pickerBtn.focus()
+      ev = pr(pickerBtn, 'Enter')
+    })
+    assert.equal(ev.defaultPrevented, true, 'Enter on closed draft picker submits instead of opening the menu')
+    assert.ok(!p.querySelector('[role="menu"]'))
+    assert.equal(f.value, '')
+    assert.equal(browserWorkspaceItems(a.window, 'ws-2')[0].text, '跨区草稿回车提交')
+  })
+
+  await withPinnedDraft('菜单展开不提交', async ({ app: a, popover: p, field: f, pickerBtn, press: pr }) => {
+    await a.act(async () => { pickerBtn.click() })
+    assert.equal(pickerBtn.getAttribute('aria-expanded'), 'true')
+    const menuItem = p.querySelector('[role="menuitem"]')
+    assert.ok(menuItem)
+    await a.act(async () => {
+      pickerBtn.focus()
+      assert.equal(pr(pickerBtn, 'Enter').defaultPrevented, false, 'Enter on open popup trigger stays with the trigger')
+      menuItem.focus()
+      assert.equal(pr(menuItem, 'Enter').defaultPrevented, false, 'Enter inside open menu stays with the menu')
+    })
+    assert.equal(f.value, '菜单展开不提交')
+    assert.equal(browserWorkspaceItems(a.window, 'ws-2').length, 0)
+    assert.ok(a.document.querySelector('[role="menu"]'))
+  })
 })

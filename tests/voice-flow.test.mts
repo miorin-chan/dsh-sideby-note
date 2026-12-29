@@ -497,6 +497,9 @@ test('native voice controls and labels stay in the toolbar and Escape rejects a 
   assert.ok(mic.querySelector('[data-test-icon="mic"]'))
   assert.equal(stop.getAttribute('aria-label'), 'Stop and transcribe')
   assert.ok(app.document.activeElement === stop)
+  const stopEnter = new app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  stop.dispatchEvent(stopEnter)
+  assert.equal(stopEnter.defaultPrevented, false, 'Enter inside the active voice row is not intercepted by the composer')
   await click(stop)
   const tools = app.document.querySelector('.dsh-an-composerTools')
   assert.ok(tools.querySelector('[data-test-dot="ongoing"]'))
@@ -507,7 +510,62 @@ test('native voice controls and labels stay in the toolbar and Escape rejects a 
   await app.settle()
   assert.equal(textarea.value, '原文')
   assert.ok(app.document.activeElement === tools.querySelector('[data-voice-action="start"]'))
+  let micEnter
+  await app.act(async () => {
+    micEnter = new app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    app.document.activeElement.dispatchEvent(micEnter)
+  })
+  assert.equal(micEnter.defaultPrevented, true, 'Enter on the focused mic submits the draft instead of recording')
+  assert.ok(!app.document.querySelector('[data-voice-activity]'))
+  assert.equal(textarea.value, '')
+  assert.equal(app.document.querySelector('.dsh-an-text')?.textContent, '原文')
   assert.ok(app.document.querySelector('.dsh-an-popover'))
+})
+
+test('in-place comparison toggles with Space while Enter submits the displayed draft', async t => {
+  const { app, textarea, stop, click } = await startDictation(t, {
+    draft: '记得稍后开会',
+    selection: [2, 4],
+    transcribe: tomorrow,
+    plan: planFor(async () => ({ status: 'polished', text: '今天下午' })),
+  })
+  await click(stop)
+  await click(refinement(app))
+  const chip = review(app)?.querySelector('[data-voice-edit]')
+  assert.ok(chip)
+  assert.equal(textarea.value, '记得今天下午开会')
+  const prevInner = {
+    innerWidth: Object.getOwnPropertyDescriptor(globalThis, 'innerWidth'),
+    innerHeight: Object.getOwnPropertyDescriptor(globalThis, 'innerHeight'),
+  }
+  Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: app.window.innerWidth })
+  Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: app.window.innerHeight })
+  t.after(() => {
+    for (const [key, descriptor] of Object.entries(prevInner)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  })
+  await app.act(async () => {
+    chip.focus()
+    chip.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+  })
+  assert.equal(textarea.value, '记得明天开会')
+  assert.equal(chip.getAttribute('aria-pressed'), 'false')
+  await app.act(async () => {
+    chip.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+  })
+  assert.equal(textarea.value, '记得今天下午开会')
+  assert.equal(chip.getAttribute('aria-pressed'), 'true')
+  let chipEnter
+  await app.act(async () => {
+    chipEnter = new app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    chip.dispatchEvent(chipEnter)
+  })
+  assert.equal(chipEnter.defaultPrevented, true, 'Enter on a diff chip submits the draft instead of toggling it')
+  assert.equal(textarea.value, '')
+  assert.equal(app.document.querySelector('.dsh-an-text')?.textContent, '记得今天下午开会')
+  assert.ok(!review(app))
 })
 
 test('selecting text after the microphone is denied replaces the notice with selection refinement', async t => {

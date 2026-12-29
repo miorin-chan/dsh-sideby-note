@@ -391,14 +391,21 @@ export function useComposerDraft({
   }
 
   /**
-   * Match the main composer: Enter adds the note, Shift+Enter keeps the
-   * textarea's native line break, and Enter that belongs to an IME candidate
-   * pick is left to the browser. A held Enter must not add note after note.
+   * Match the main composer: anywhere in the composer area, Enter adds the note
+   * instead of activating a focused control (which uses Space); on the textarea,
+   * Shift+Enter keeps the native line break, and Enter that belongs to an IME
+   * candidate pick is left to the browser. A held Enter must not add note after note.
    */
-  const onDraftKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>, blockSubmit: boolean) => {
+  const onDraftKeyDown = (event: React.KeyboardEvent<HTMLElement>, blockSubmit: boolean) => {
+    const onInput = event.target === addRef.current
     const composing = isComposing() || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
     if (event.key === 'Escape' && composing) event.stopPropagation()
     if (event.key !== 'Enter' || event.defaultPrevented) return
+    if (!onInput && !composing) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.shiftKey) return
+    }
     const accelerated = event.ctrlKey || event.metaKey
     if (event.altKey || event.getModifierState('AltGraph')
       || (event.ctrlKey && event.metaKey) || (accelerated && event.shiftKey)) {

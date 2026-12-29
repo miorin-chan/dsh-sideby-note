@@ -3,6 +3,7 @@ import React from 'react'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type { BindingLevel } from '../domain/binding'
 import { AttachmentList } from './AttachmentList'
+import { AttachmentMenuContext } from './attachmentMenu'
 import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
 import { VoiceControls } from './voice'
 import type { VoiceView } from '@miorin/dsh-voice-dictation/react'
@@ -39,7 +40,7 @@ interface ComposerFormProps {
   onDraftChange: React.ChangeEventHandler<HTMLTextAreaElement>
   onCompositionStart: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionEnd: React.CompositionEventHandler<HTMLTextAreaElement>
-  onKeyDown: React.KeyboardEventHandler<HTMLTextAreaElement>
+  onKeyDown: React.KeyboardEventHandler<HTMLElement>
   onSubmit: (event: Pick<React.SyntheticEvent, 'preventDefault'>) => void
   onFiles: (files: File[]) => void
   onRemove: (index: number) => void
@@ -55,6 +56,8 @@ interface ComposerFormProps {
 
 // @deepseek-ai/dsh-util-file-drag 0.2.2-rc.5, src/index.ts, FILE_DRAG_TOKEN_TYPE (MIT).
 const FILE_DRAG_TOKEN_TYPE = 'application/x-dsh-file'
+const SUB_OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [popover], [data-voice-activity], audio, video'
+const keepFocus = (event: React.MouseEvent) => event.preventDefault()
 
 export function ComposerForm(props: ComposerFormProps) {
   const {
@@ -63,6 +66,7 @@ export function ComposerForm(props: ComposerFormProps) {
     inputRef, onDraftChange, onCompositionStart, onCompositionEnd, onKeyDown, onSubmit,
     onFiles, onRemove, onRemoveUpload, onRetryUpload, onReadFailed, onUnavailable, onBusy, voice,
   } = props
+  const attachmentMenus = React.useContext(AttachmentMenuContext)
   const pickerRef = React.useRef<HTMLInputElement>(null)
   const attachRef = React.useRef<HTMLButtonElement>(null)
   const dragDepth = React.useRef(0)
@@ -88,6 +92,17 @@ export function ComposerForm(props: ComposerFormProps) {
     {
       className: 'dsh-an-add',
       'data-file-drag': dropping ? 'true' : undefined,
+      onKeyDownCapture: (event: React.KeyboardEvent<HTMLFormElement>) => {
+        const form = event.currentTarget
+        const target = event.target as Element | null
+        if (!target || typeof target.closest !== 'function') return
+        if (!form.contains(target) && !target.closest('[data-voice-review]')) return
+        if (attachmentMenus.getMenus()?.active.getSnapshot()) return
+        const overlay = target.closest(SUB_OVERLAY_SELECTOR)
+        if (overlay && form.contains(overlay)) return
+        if (target.closest('[aria-haspopup][aria-expanded="true"]')) return
+        onKeyDown(event)
+      },
       onSubmit: event => {
         if (voiceBusy) { event.preventDefault(); return }
         onSubmit(event)
@@ -152,7 +167,6 @@ export function ComposerForm(props: ComposerFormProps) {
       onChange: onDraftChange,
       onCompositionStart,
       onCompositionEnd,
-      onKeyDown,
       onPaste: (event: React.ClipboardEvent) => {
         const transfer = event.clipboardData
         const files = Array.from(transfer.files)
@@ -183,6 +197,7 @@ export function ComposerForm(props: ComposerFormProps) {
       'data-binding': noteBinding.level,
       title: Tooltip ? undefined : noteBinding.tooltip,
       disabled: noteBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
+      onMouseDown: keepFocus,
       onClick: noteBinding.onCycle,
     }, h(BindingGlyph, { size: 16, level: noteBinding.level }))),
     !voice?.expanded && withTooltip(attachLabel, h('button', {
@@ -191,6 +206,7 @@ export function ComposerForm(props: ComposerFormProps) {
       className: 'dsh-an-attachBtn',
       'aria-label': attachLabel,
       disabled: busy || destinationPending,
+      onMouseDown: keepFocus,
       onClick: () => canUpload ? pickerRef.current?.click() : onUnavailable(),
     }, icon('IconPaperclipOutlineRegular')
       ? h(Glyph, { name: 'IconPaperclipOutlineRegular', size: 16 })
@@ -205,6 +221,7 @@ export function ComposerForm(props: ComposerFormProps) {
         className: 'dsh-an-addBtn',
         'aria-label': addLabel,
         disabled: destinationPending || storageInUse || busy || voiceBusy || hasUnresolvedAttachments || (!draft.trim() && !attachments.length),
+        onMouseDown: keepFocus,
       },
       h('svg', {
         width: 16,
