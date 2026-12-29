@@ -10,6 +10,11 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
+## 0.1.11 — 2026-12-29
+
+- Submit composer draft on enter across focused composer controls.
+- Add full-window showcase scene for organization profile.
+
 ## 0.1.10 — 2026-12-29
 
 - Rename `/note` to `/sideby-note` and `/note-summary` to `/summarize-note`,
