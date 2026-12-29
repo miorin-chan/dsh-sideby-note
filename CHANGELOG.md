@@ -10,6 +10,23 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
+## 0.1.10 — 2026-12-29
+
+- Rename `/note` to `/sideby-note` and `/note-summary` to `/summarize-note`,
+  and switch both to standard leading slash-command syntax (`/sideby-note Check orders tomorrow`,
+  `/summarize-note`, or `/summarize-note Include next steps`).
+- Old `/note`, `/note-summary`, and trailing `<text> /command` forms are no longer recognized
+  and will be sent as normal chat messages if submitted unchanged.
+  Rewrite saved drafts such as `Check orders tomorrow /note` to `/sideby-note Check orders tomorrow`
+  before pressing `Enter`.
+- Expose the plugin switch in Atlas settings.
+- 将 `/note` 改名为 `/sideby-note`、`/note-summary` 改名为 `/summarize-note`，
+  并统一改为前置斜杠命令写法（如 `/sideby-note 明天核对订单`、
+  `/summarize-note` 或 `/summarize-note 带上结论和下一步`）。
+- 旧的 `/note`、`/note-summary` 与 `正文 /命令` 末尾写法不再识别，未修改直接按 `Enter` 会作为普通消息发出；
+  升级后请先把旧草稿（如 `明天核对订单 /note`）改为 `/sideby-note 明天核对订单`。
+- 向 Atlas 设置公开插件启用开关。
+
 ## 0.1.9 — 2026-12-28
 
 - Load the notes panel and its translations the first time you open it to reduce startup work.
