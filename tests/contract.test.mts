@@ -27,7 +27,6 @@ test('package declares the DSH bundle and web client halves', () => {
   for (const dependency of [
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-chat',
-    '@deepseek-ai/dsh-client-ui-commands',
     '@deepseek-ai/dsh-client-ui-context-menu',
     '@deepseek-ai/dsh-client-ui-conversation',
     '@deepseek-ai/dsh-client-ui-input-trigger',
@@ -219,8 +218,12 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
   assert.match(dict.en['popover.empty.body'], /while the agent is working/)
   assert.equal(dict.zh['composer.noteDescription'], '把已输入文本存为待续便笺')
   assert.equal(dict.en['composer.noteDescription'], 'Save the text as an open note')
-  assert.equal(dict.zh['composer.textAfterCommand'], '请把文字写在 {command} 前面，再选择该指令')
-  assert.match(dict.en['composer.textAfterCommand'], /before \{command\}/)
+  assert.equal(dict.zh['composer.noteInputHint'], '输入待续便笺内容')
+  assert.equal(dict.zh['composer.summaryInputHint'], '可选：输入总结要求')
+  assert.match(dict.zh['composer.noteHint'], /\/sideby-note/)
+  assert.match(dict.en['composer.noteHint'], /\/sideby-note/)
+  assert.match(dict.zh['composer.summaryPending'], /\/summarize-note/)
+  assert.match(dict.en['composer.summaryPending'], /\/summarize-note/)
   assert.equal(dict.zh['tool.summary.title'], '保存至边记部')
   assert.equal(dict.en['tool.summary.title'], 'Save to Sideby Note')
   for (const id of LOCALE_IDS) {
@@ -274,6 +277,9 @@ test('locale files carry metadata and the dictionary stays in sync', () => {
     'item.copy',
     'item.more',
     'voice.refinement.overflow',
+    'composer.textAfterCommand',
+    'composer.summaryHintWithText',
+    'composer.savedDraftKept',
   ]
   for (const id of LOCALE_IDS) {
     for (const gone of retiredKeys) {

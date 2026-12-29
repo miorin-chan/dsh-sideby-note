@@ -1,6 +1,10 @@
-import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type {
+  InputTriggerCandidate,
+  InputTriggerServiceContract,
+  InputTriggerSource,
+} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import { createSlashCommandSource, type SlashCommandOutcome } from '@miorin/dsh-client-micro-ui/slash-command'
 import { NOTE_BUDGET, SUMMARY_INSTRUCTION_BUDGET, textWeight } from '../domain/budget'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
@@ -14,39 +18,39 @@ interface NoteCommands {
   getComposerInput(sessionId: string): SessionInput | undefined
   /** The composer of any live session, including one the user has left. */
   getSessionInput(sessionId: string): SessionInput | undefined
-  getActiveSessionId(): string
   readonly summary: SummaryRequest
   say(key: MessageKey, vars?: Record<string, string | number>): string
   showToast(text: string, tone: 'success' | null): void
 }
 
-const COMMAND_NAMES = ['note', 'note-summary'] as const
+const COMMAND_NAMES = ['sideby-note', 'summarize-note'] as const
 type CommandName = (typeof COMMAND_NAMES)[number]
 
-/** What one command does with the text typed before it. Menu rows, Enter, body
- * extraction, repeat protection and draft handling are shared by every command. */
+/** What one leading command does with the content typed after it. */
 interface DraftCommand {
   readonly name: CommandName
-  readonly icon: CommandContribution['icon']
+  readonly icon: () => InputTriggerCandidate['icon']
   readonly label: MessageKey
-  description(text: string): MessageKey
+  readonly description: MessageKey
+  readonly hint: MessageKey
   /** Text weight above which Enter has to be pressed twice. */
   readonly budget: number
   readonly overBudget: MessageKey
-  /** Refusal for a missing text. Absent when the text is optional. */
+  /** Refusal for missing content. Absent when content is optional. */
   readonly emptyHint?: MessageKey
-  /** Why the command cannot run now, regardless of its text. */
+  readonly refuseAttachments: MessageKey
+  /** Why the command cannot run now, regardless of its content. */
   refuse(sessionId: string, input: InputState): MessageKey | undefined
-  /** Settles with nothing once a note is saved, otherwise with the notice to show. */
+  /** Settles with nothing once saved, otherwise with the notice key to show. */
   submit(sessionId: string, input: SessionInput, text: string): Promise<MessageKey | undefined>
 }
 
-/** A long text waiting for the user to confirm it with another Enter. */
+/** A long payload waiting for the user to confirm it with another Enter. */
 interface LengthQuestion {
   readonly command: CommandName
   readonly text: string
-  readonly draft: string
   readonly draftRev: number
+  readonly failed: boolean
 }
 
 interface SaveAttempt {
@@ -59,13 +63,15 @@ interface SaveAttempt {
 function saveCommand(): DraftCommand {
   const attempts = new WeakMap<SessionInput['state'], SaveAttempt>()
   return {
-    name: 'note',
-    icon: icon('IconListPenOutlineRegular') ?? undefined,
+    name: 'sideby-note',
+    icon: () => icon('IconListPenOutlineRegular') ?? undefined,
     label: 'composer.sendToNotes',
-    description: () => 'composer.noteDescription',
+    description: 'composer.noteDescription',
+    hint: 'composer.noteInputHint',
     budget: NOTE_BUDGET,
     overBudget: 'composer.overBudget',
     emptyHint: 'composer.noteHint',
+    refuseAttachments: 'composer.attachments',
     refuse(_sessionId, input) {
       if (input.attachmentIds.length) return 'composer.attachments'
       return workspaceCatalogReady() ? undefined : 'scope.loading'
@@ -73,8 +79,8 @@ function saveCommand(): DraftCommand {
     async submit(sessionId, input, text) {
       const workspaceId = workspaceForSession(sessionId)?.workspaceId ?? UNASSIGNED_WORKSPACE
       const linkedSessionId = bindableSessionId(sessionId)
-      // Retyping /note advances draftRev. Reuse the id for the same failed
-      // payload in case the host committed it before the response timed out.
+      // Retrying after editing keeps the id for the same failed payload in case
+      // the host committed it before the response timed out.
       const previous = attempts.get(input.state)
       const attempt = previous?.text === text && previous.workspaceId === workspaceId
         ? previous : { workspaceId, text, id: uid(), writtenAt: Date.now() }
@@ -95,12 +101,14 @@ function saveCommand(): DraftCommand {
 
 function summaryCommand(summary: SummaryRequest, signal: AbortSignal): DraftCommand {
   return {
-    name: 'note-summary',
-    icon: icon('IconSparkleRegular') ?? undefined,
+    name: 'summarize-note',
+    icon: () => icon('IconSparkleRegular') ?? undefined,
     label: 'composer.summarize',
-    description: text => text ? 'composer.summaryHintWithText' : 'composer.summaryHint',
+    description: 'composer.summaryHint',
+    hint: 'composer.summaryInputHint',
     budget: SUMMARY_INSTRUCTION_BUDGET,
     overBudget: 'composer.summaryInstructionOverBudget',
+    refuseAttachments: 'composer.summaryUnavailable',
     refuse(sessionId, input) {
       return !input.attachmentIds.length && summary.available(sessionId, input) ? undefined : 'composer.summaryUnavailable'
     },
@@ -108,183 +116,79 @@ function summaryCommand(summary: SummaryRequest, signal: AbortSignal): DraftComm
   }
 }
 
-// DSH checks availability with the trigger still in the draft. After a pick
-// it consumes only the slash token, leaving the user's separator in place.
-function commandPrefix(draft: string) {
-  const slash = draft.lastIndexOf('/')
-  if (slash < 0 || /\s/u.test(draft.slice(slash))) return undefined
-  return draft.slice(0, slash)
-}
-
-const WORD_CHAR = /[\p{L}\p{N}_]/u
-const WHITESPACE = /\s/u
-
-/** A trailing command that DSH's trigger detector skips after a word character.
- * Direct adjacency still runs on Enter; other boundaries use the native menu. */
-function directCommand(draft: string): { name: CommandName; body: string } | undefined {
-  const name = COMMAND_NAMES.find(candidate => draft.endsWith(`/${candidate}`))
-  if (!name) return undefined
-  const slash = draft.length - name.length - 1
-  if (slash === 0) return undefined
-  const previous = draft.charAt(slash - 1)
-  const blocked = WORD_CHAR.test(previous)
-    || previous === '/'
-    || (previous === ':' && slash >= 2 && !WHITESPACE.test(draft.charAt(slash - 2)))
-  return blocked ? { name, body: draft.slice(0, slash) } : undefined
-}
-
-export function registerNoteCommands(commands: CommandUiContract, {
-  getComposerInput, getSessionInput, getActiveSessionId, summary, say, showToast,
-}: NoteCommands) {
+/** Register `/sideby-note` and `/summarize-note` as leading claimed slash commands. */
+export function registerNoteCommands(
+  inputTriggers: InputTriggerServiceContract,
+  { getComposerInput, getSessionInput, summary, say, showToast }: NoteCommands,
+) {
   const lifetime = new AbortController()
-  const timers = new Set<ReturnType<typeof setTimeout>>()
   const live = () => !lifetime.signal.aborted
-  type Execute = (sessionId: string, input: SessionInput, before: InputState, body?: string) => Promise<void>
-  const executors = new Map<CommandName, Execute>()
   const questions = new WeakMap<SessionInput['state'], LengthQuestion>()
+  const commands: readonly DraftCommand[] = [saveCommand(), summaryCommand(summary, lifetime.signal)]
 
-  /** A menu pick consumes the command, leaving only the text. Until the draft
-   * changes, Enter answers the length question instead of sending the text as chat. */
-  function confirmedCommand(input: SessionInput, before: InputState): { name: CommandName; body: string } | undefined {
+  async function execute(
+    command: DraftCommand,
+    pending: WeakSet<SessionInput['state']>,
+    sessionId: string,
+    args: string,
+    attachments: readonly unknown[],
+  ): Promise<SlashCommandOutcome> {
+    if (!live()) return { kind: 'error', text: '' }
+    const input = getSessionInput(sessionId) ?? getComposerInput(sessionId)
+    const before = input?.state.getSnapshot()
+    if (!input || !before) return { kind: 'error', text: say('scope.loading') }
+    if (attachments.length > 0) return { kind: 'error', text: say(command.refuseAttachments) }
+    const text = args.trim()
+    const refusal = command.refuse(sessionId, before) ?? (text ? undefined : command.emptyHint)
+    if (refusal) return { kind: 'error', text: say(refusal) }
+    if (pending.has(input.state)) return { kind: 'error', text: say('attachment.busy') }
     const question = questions.get(input.state)
-    return question?.draftRev === before.draftRev && question.draft === before.draft
-      ? { name: question.command, body: before.draft } : undefined
-  }
-
-  /** Only discard a plain draft or its one optional command separator.
-   * Quotes have a Markdown projection and cannot be reconstructed from text. */
-  function clearUnchangedDraft(sessionId: string, input: SessionInput, before: InputState, body: string, text: string) {
-    const current = input.state.getSnapshot()
-    if (before.occurrences.length || (body !== text && body !== `${text} `) || />[ \n]/u.test(text)
-      || getSessionInput(sessionId)?.state !== input.state || current.phase !== 'plain'
-      || current.draftRev !== before.draftRev || current.draft !== before.draft || current.attachmentIds.length
-      || document.querySelector('[data-composer-composing]')) return false
-    input.setDraft('')
-    return input.state.getSnapshot().draft === ''
-  }
-
-  function register(command: DraftCommand) {
-    const pending = new WeakSet<SessionInput['state']>()
-
-    const execute: Execute = async (sessionId, input, before, body = before.draft) => {
-      if (!live()) return
-      const text = body.trim()
-      const refusal = command.refuse(sessionId, before) ?? (text ? undefined : command.emptyHint)
-      if (refusal) return showToast(say(refusal), null)
-      if (pending.has(input.state)) return
-      const question = questions.get(input.state)
-      const confirmed = question?.command === command.name && question.text === text
-      if (!confirmed && textWeight(text) > command.budget) {
-        questions.set(input.state, { command: command.name, text, draft: before.draft, draftRev: before.draftRev })
-        return showToast(say(command.overBudget), null)
-      }
-      pending.add(input.state)
-      try {
-        const notice = await command.submit(sessionId, input, text)
-        if (!live()) return
-        if (notice) return showToast(say(notice), null)
-        questions.delete(input.state)
-        const cleared = !text || clearUnchangedDraft(sessionId, input, before, body, text)
-        showToast(say(cleared ? 'composer.saved' : 'composer.savedDraftKept'), 'success')
-      } finally {
-        pending.delete(input.state)
-      }
+    const confirmed = question?.command === command.name
+      && question.text === text
+      && (question.failed || question.draftRev === before.draftRev)
+    if (!confirmed && textWeight(text) > command.budget) {
+      questions.set(input.state, { command: command.name, text, draftRev: before.draftRev, failed: false })
+      return { kind: 'error', text: say(command.overBudget) }
     }
-    executors.set(command.name, execute)
-
-    // Keyboard picks can run inside an editor transaction. Wait for its commit
-    // when the old token is still visible. Never act on a subsequent edit.
-    function pick(sessionId: string) {
-      if (!live()) return
-      const input = getComposerInput(sessionId)
-      if (!input) return
-      const initial = input.state.getSnapshot()
-      const expected = commandPrefix(initial.draft) ?? initial.draft
-      const settle = () => {
-        if (!live()) return
-        const current = input.state.getSnapshot()
-        if (getComposerInput(sessionId)?.state !== input.state || current.phase !== 'plain'
-          || current.draft !== expected || document.querySelector('[data-composer-composing]')) return
-        void execute(sessionId, input, current)
+    pending.add(input.state)
+    try {
+      const notice = await command.submit(sessionId, input, text)
+      if (!live()) return { kind: 'error', text: '' }
+      if (notice) {
+        if (textWeight(text) > command.budget) {
+          questions.set(input.state, { command: command.name, text, draftRev: before.draftRev, failed: true })
+        }
+        return { kind: 'error', text: say(notice) }
       }
-      if (initial.draft === expected && initial.phase === 'plain') settle()
-      else {
-        const timer = setTimeout(() => {
-          timers.delete(timer)
-          settle()
-        }, 0)
-        timers.add(timer)
-      }
+      questions.delete(input.state)
+      showToast(say('composer.saved'), 'success')
+      return { kind: 'success' }
+    } finally {
+      pending.delete(input.state)
     }
-
-    commands.register({
-      name: command.name, label: () => say(command.label), icon: command.icon,
-      description: () => {
-        const draft = getComposerInput(getActiveSessionId())?.state.getSnapshot().draft ?? ''
-        return say(command.description(commandPrefix(draft)?.trim() ?? ''))
-      },
-      // Stay listed when the command cannot run: a hidden command falls through
-      // to chat on Enter, while a listed one explains the refusal.
-      available: ({ sessionId }) => {
-        const input = getComposerInput(sessionId)?.state.getSnapshot()
-        return !!input && (input.phase === 'adjudicating' && input.draft.trim() === `/${command.name}`
-          || input.phase === 'plain' && (input.draft === '' || commandPrefix(input.draft) !== undefined))
-      },
-      ui: { kind: 'action', run: ({ sessionId }) => pick(sessionId) },
-    })
   }
 
-  register(saveCommand())
-  register(summaryCommand(summary, lifetime.signal))
-
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    window.addEventListener('keydown', event => {
-      if (!live() || event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
-        || event.repeat || event.defaultPrevented || event.isComposing || event.keyCode === 229
-        || event.getModifierState?.('AltGraph') === true) return
-      const target = event.target as Element | null
-      if (target === null || typeof target.matches !== 'function'
-        || !target.matches('[data-composer-input][contenteditable="true"]')
-        || target.closest('[data-composer-card]') === null
-        || target.closest('[data-composer-composing]') !== null) return
-      if (document.querySelector('[data-trigger-menu] [role="listbox"][aria-activedescendant]') !== null) return
-      const hostSession = target.closest('[data-conversation-session]')?.getAttribute('data-conversation-session')
-      const sessionId = hostSession || getActiveSessionId()
-      if (!sessionId) return
-      const input = getComposerInput(sessionId)
-      if (!input) return
-      const before = input.state.getSnapshot()
-      if (before.phase !== 'plain') return
-      const command = directCommand(before.draft) ?? confirmedCommand(input, before)
-      if (!command) return
-      event.preventDefault()
-      event.stopPropagation()
-      void executors.get(command.name)?.(sessionId, input, before, command.body)
-    }, { capture: true, signal: lifetime.signal })
-  }
-
-  return () => {
-    lifetime.abort()
-    for (const timer of timers) clearTimeout(timer)
-    timers.clear()
-  }
-}
-
-/** Refuse text after a command instead of sending the whole line as chat. */
-export function registerNoteInputSource(inputTriggers: InputTriggerServiceContract, {
-  say,
-}: Pick<NoteCommands, 'say'>) {
-  return inputTriggers.registerSource({
-    trigger: '/',
+  const source = createSlashCommandSource<{ readonly sessionId: string }, unknown, unknown, InputTriggerCandidate['icon']>({
     name: 'sideby-note',
     showGroupTitle: false,
-    candidates: async () => [],
-    onPick: () => undefined,
-    async matchEnter(_session, line, signal) {
-      const [token] = line.split(/\s/u, 1)
-      if (token === line || !COMMAND_NAMES.some(name => token === `/${name}`)) return undefined
-      signal.throwIfAborted()
-      throw new Error(say('composer.textAfterCommand', { command: token! }))
-    },
+    commands: commands.map(command => {
+      const pending = new WeakSet<SessionInput['state']>()
+      return {
+        name: command.name,
+        icon: command.icon,
+        label: () => say(command.label),
+        description: () => say(command.description),
+        hint: () => say(command.hint),
+        attachments: false,
+        refuseAttachments: () => say(command.refuseAttachments),
+        submit: ({ session, args, attachments }) => execute(command, pending, session.sessionId, args, attachments),
+      }
+    }),
   })
+
+  const unregister = inputTriggers.registerSource(source as unknown as InputTriggerSource)
+  return () => {
+    lifetime.abort()
+    unregister()
+  }
 }

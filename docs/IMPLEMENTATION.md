@@ -28,20 +28,20 @@
   按浏览器偏好在右上角（默认，同时显露顶部入口按钮）或 `main` 主内容区中央打开或收起浮窗。
   宿主侧使用 `webServer`（路由）、`connection`（校验 Web 请求）与 `storageDomain`（存储领域），
   存储服务缺失时路由返回 503，客户端据此不切换。
-- `/note` 与 `/note-summary` 是原生斜杠菜单的客户端动作，由 `ui/noteCommands.ts` 的同一套流程执行。
-  菜单可用条件、直接相连时的 `Enter`、取出指令前的文字、长度检查、防重复执行，以及草稿的保留与清空都只写一份。
-  每条指令用一个 `DraftCommand` 声明自己的文案、长度 budget、文字能否为空、拒绝条件和提交动作。
-  新增指令或改动手势时修改这套流程，不为单条指令另写分支。
-  DSH 处理光标位置、候选高亮和取消。保存成功后核对会话、草稿版本和内容，避免清除执行期间的新输入。
-  菜单关闭后，DSH 只把开头的斜杠交给命令解析，插件不拦截普通消息发送。
-  唯一的例外是长度提示：从菜单选中后指令已被 DSH 移除，草稿只剩正文，此时的 `Enter` 是对提示的回答。
-  流程记下提示时的草稿和 `draftRev`，两者都未变时接管这次 `Enter`，任何编辑都会让它失效。
-  输入框侧另注册一个不提供候选的输入源，只在文字写到指令后面时抛出本地化拒绝提示并保留草稿。
+- `/sideby-note` 与 `/summarize-note` 通过 `inputTriggers.registerSource` 注册，
+  由 `@miorin/dsh-client-micro-ui/slash-command` 的 `createSlashCommandSource` 统一承担行首候选、
+  `name`/`label` 排序搜索、菜单/空格/`matchClaim` 认领与附件拒绝。
+  每条指令在 `ui/noteCommands.ts` 用一个 `DraftCommand` 声明文案、参数提示、长度 budget、
+  是否允许为空、拒绝条件与提交逻辑；新增指令只需扩展此列表。
+  超长确认记录 `(command, text, draftRev, failed)`：未编辑再按一次回车即可确认，
+  编辑会撤回确认，失败后重试同一段内容不再重复提示。
+  草稿清空与错误提示交由 DSH 的 `CommandClaim` 提交机接管，插件只在成功时发出成功 toast，
+  不再监听全局 `keydown` 或手工截断草稿。
 - 回复操作栏按钮注册在 `conversation.chat.assistant-actions`，`order` 为 25。
   宿主的朗读和消息翻译插件用 20，引用到新对话与提炼会话两个插件用 30 和 35，原生分叉固定排在整个插槽之后。
   按钮按 `turn-tail` 数据找出最后一条有正文的回复。
   总结回合只调用工具、没有正文，因此总结后按钮仍留在原回复下。
-  按钮与 `/note-summary` 共用 `ui/summaryRequest.ts` 的同一个实例，任一入口都能重试另一入口未保存的摘要。
+  按钮与 `/summarize-note` 共用 `ui/summaryRequest.ts` 的同一个实例，任一入口都能重试另一入口未保存的摘要。
   请求期间按钮带 `data-action-ongoing`，让宿主保持操作栏可见。
 - 总结请求携带 `instruction` 与 `retryOnly`，宿主校验要求的类型，只以 `JSON_BODY_LIMIT` 限制请求体大小。
   要求单独成段放在默认写法之后，固定约束排在最后，保存工具的参数说明也随之改用中性描述。

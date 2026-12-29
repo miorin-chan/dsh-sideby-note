@@ -46,19 +46,18 @@ View and create notes in another workspace while staying in the same chat.
 Select **Global** or close the panel to leave. An existing draft keeps its destination.
 Click **Add to…** in the editor to change it.
 
-**Want to keep your chat draft as a note?** Append `/note` at the end of the draft,
-as in `Check order exports tomorrow/note`, and press `Enter`.
-With a space or punctuation separator you can also click `/note` in the menu or press `Tab`.
+**Want to save a note straight from the chat input?** Type `/sideby-note` at the start
+of the input (or select it from the slash menu / press `Space`), type your text,
+and press `Enter`, as in `/sideby-note Check order exports tomorrow`.
 This saves “Check order exports tomorrow” in **Open** without sending it to the model.
 This works for plain text of any length. If saving fails, your text stays in the input.
 `Esc` closes the menu and keeps everything you typed.
-With the menu closed, `Enter` may send the message.
 
 **To summarize the conversation**, wait until the chat is idle after a completed exchange,
-then click **Summarize to Sideby Note** below the latest reply, or select `/note-summary` in the slash menu.
+then click **Summarize to Sideby Note** below the latest reply, or run `/summarize-note`.
 The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
-To change how one note is written, type a request before selecting the command,
-for example `include the conclusion and next steps /note-summary`.
+To change how one note is written, add a request after the command,
+for example `/summarize-note include the conclusion and next steps`.
 The button always uses the default style and leaves the text in your input alone.
 If the write fails, your request stays in the input.
 Click the button or run the same command before restarting DSH to retry saving the original summary.
@@ -102,7 +101,7 @@ The note's destination determines which workspace terms apply.
 **Notes can be as long as you need.** When one runs past about 560 Latin letters
 or 280 Chinese characters, Sideby Note first tells you it is a bit long.
 Press `Enter` again without editing to save it in full.
-`/note` and `/note-summary` ask the same way, the latter past about 1,000 letters or 500 Chinese characters.
+`/sideby-note` and `/summarize-note` ask the same way, the latter past about 1,000 letters or 500 Chinese characters.
 Long notes start folded in the list.
 Click the wide arrow below the text to read the rest.
 

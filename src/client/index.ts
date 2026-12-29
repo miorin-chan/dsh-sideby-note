@@ -56,7 +56,7 @@ import { createHeaderEntry, HeaderEntryButton, NoteIcon } from './ui/headerEntry
 import type { InsertTarget, NoteJump } from './ui/MemoPopover'
 import { PopoverFrame } from './ui/PopoverFrame'
 import { Button } from './ui/primitives'
-import { registerNoteCommands, registerNoteInputSource } from './ui/noteCommands'
+import { registerNoteCommands } from './ui/noteCommands'
 import { REPLY_ACTIONS_SLOT, SummaryAction, useSummarizable } from './ui/SummaryAction'
 import { createSummaryRequest } from './ui/summaryRequest'
 import { SUMMARY_TOOL_NAME, SummaryToolRow, type SummaryToolSlotProps } from './ui/SummaryToolRow'
@@ -224,15 +224,10 @@ export function apply(ctx: Context): void {
   const toastSeat = createToastSeat(tr)
   let summarySessionId: string | undefined
   const summaryRequest = createSummaryRequest(id => id === summarySessionId && !sessionIssue(id))
-  ctx.inject?.(['commandUi'], scope => {
-    const dispose = registerNoteCommands(scope.commandUi, {
-      getComposerInput, getSessionInput, getActiveSessionId: () => activeSessionId,
-      summary: summaryRequest, say: tr, showToast: toastSeat.showText,
-    })
-    scope.effect?.(() => dispose)
-  })
   ctx.inject?.(['inputTriggers'], scope => {
-    const unregister = registerNoteInputSource(scope.inputTriggers, { say: tr })
+    const unregister = registerNoteCommands(scope.inputTriggers, {
+      getComposerInput, getSessionInput, summary: summaryRequest, say: tr, showToast: toastSeat.showText,
+    })
     scope.effect?.(() => unregister)
   })
   let refreshHeaderEntry = () => {}
