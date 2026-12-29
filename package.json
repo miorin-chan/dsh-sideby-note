@@ -56,12 +56,12 @@
   ],
   "scripts": {
     "build:tools": "tsc -p tsconfig.tools.json",
-    "build": "npm run build:tools && npm run build:host && node scripts/build.mjs",
+    "build": "pnpm run build:tools && pnpm run build:host && node scripts/build.mjs",
     "build:host": "tsc -p tsconfig.host.json",
-    "prepare": "npm run build 1>&2",
+    "prepare": "pnpm run build 1>&2",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.tools.json --noEmit",
-    "test": "npm run build && node --test \"tests/*.test.mts\"",
-    "check": "npm run build:tools && npm run typecheck && npm test && node scripts/build.mjs --check && node scripts/sync-types.mjs --check"
+    "test": "pnpm run build && node --test \"tests/*.test.mts\"",
+    "check": "pnpm run build:tools && pnpm run typecheck && pnpm test && node scripts/build.mjs --check && node scripts/sync-types.mjs --check"
   },
   "dsh": {
     "bundle": {
