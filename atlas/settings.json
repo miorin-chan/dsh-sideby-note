@@ -3,9 +3,26 @@
   "owner": "@miorin/dsh-sideby-note",
   "items": [
     {
-      "id": "detail",
-      "control": "detail",
-      "group": "@miorin/dsh-atlas-profile#continue",
+      "id": "enabled",
+      "control": "switch",
+      "group": "@miorin/dsh-atlas-profile#workspace",
+      "surface": [
+        "right",
+        "titlebar"
+      ],
+      "keywords": {
+        "en": [
+          "notes",
+          "scratchpad",
+          "memo"
+        ],
+        "zh": [
+          "便签",
+          "笔记",
+          "待办",
+          "随手记"
+        ]
+      },
       "title": {
         "de": "Sideby Note",
         "en": "Sideby Note",
@@ -15,7 +32,41 @@
         "pt": "Sideby Note",
         "ru": "Sideby Note",
         "zh": "边记部"
-      }
+      },
+      "options": [
+        {
+          "id": "on",
+          "label": {
+            "de": "Ein",
+            "en": "On",
+            "es": "Activado",
+            "fr": "Activé",
+            "ja": "オン",
+            "pt": "Ativado",
+            "ru": "Вкл.",
+            "zh": "开启"
+          },
+          "target": {
+            "enabled": true
+          }
+        },
+        {
+          "id": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off",
+            "es": "Desactivado",
+            "fr": "Désactivé",
+            "ja": "オフ",
+            "pt": "Desativado",
+            "ru": "Выкл.",
+            "zh": "关闭"
+          },
+          "target": {
+            "enabled": false
+          }
+        }
+      ]
     }
   ]
 }
