@@ -1,6 +1,6 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { click, pointerAway, q, startDemoConversation, type Page, type Pilot } from '@miorin/dsh-plugin-shots'
+import { click, pointerAway, q, setWindowViewport, startDemoConversation, windowTarget, type Page, type Pilot, type SceneContext } from '@miorin/dsh-plugin-shots'
 
 const panel = (locale: string) => q(`.dsh-an-popover[role="dialog"][aria-label=${JSON.stringify(locale === 'zh' ? '边记部' : 'Sideby Note')}]`)
 const toggles = [q('.dsh-an-sectionHead .dsh-an-doneToggle'), q('.dsh-an-doneHead .dsh-an-doneToggle')]
@@ -47,8 +47,72 @@ async function blurAndMoveAway(page: Page) {
   await page.eval('document.activeElement?.blur()')
 }
 
+async function openExpandedSidebyNote(page: Page, context: SceneContext) {
+  const badgeFinder = badge(context.locale)
+  const panelFinder = panel(context.locale)
+  await startWithHeaderEntry(page, context.locale)
+  await page.waitFor(`Boolean(${badgeFinder})`, 30_000)
+  if (!(await page.eval(`Boolean(${panelFinder})`))) await click(page, badgeFinder)
+  await page.waitFor(`Boolean(${panelFinder}) && [${toggles.join(',')}].every(Boolean)`)
+  for (const toggle of toggles) {
+    if (await page.eval(`${toggle}?.getAttribute('aria-expanded') === 'false'`)) await click(page, toggle)
+  }
+  // Widen the panel first so wrapped rows collapse to single lines, then trim any remaining scroll overflow.
+  const dragHandle = async (dx: number, dy: number) => {
+    const handle = await page.center(q('.dsh-an-resizeHandle'))
+    if (handle === null) throw new Error('Sideby Note panel resize handle is missing')
+    await page.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...handle, button: 'left', buttons: 1, clickCount: 1 })
+    const next = { x: handle.x + dx, y: handle.y + dy }
+    await page.session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...next, button: 'left', buttons: 1 })
+    await page.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...next, button: 'left', clickCount: 1 })
+  }
+  await dragHandle(-260, 0)
+  await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+  const overflow = await page.eval(`(() => {
+    const list = (${panelFinder})?.querySelector('.dsh-an-listArea')
+    return list ? Math.max(0, Math.ceil(list.scrollHeight - list.clientHeight)) : 0
+  })()`) as number
+  if (overflow > 0) await dragHandle(0, overflow + 12)
+  await blurAndMoveAway(page)
+  const witness = await page.waitFor(`(() => {
+    const dialog = ${panelFinder}
+    const list = dialog?.querySelector('.dsh-an-listArea')
+    if (!list || dialog.querySelector('.dsh-an-storageStatus, .dsh-an-popFoot, .dsh-an-listViewport[data-bottom="true"]')) return false
+    const sections = [...list.querySelectorAll('.dsh-an-listSection')].map(section => {
+      const toggle = section.querySelector('.dsh-an-doneToggle')
+      return {
+        label: toggle?.innerText.trim(),
+        count: toggle?.querySelector('.dsh-an-sectionCount')?.textContent,
+        expanded: toggle?.getAttribute('aria-expanded'),
+        order: section.querySelector('.dsh-an-sectionSort')?.value,
+        notes: [...section.querySelectorAll('.dsh-an-row')].map(row => ({
+          text: row.querySelector('.dsh-an-text')?.textContent,
+          age: row.querySelector('.dsh-an-meta')?.textContent,
+          archived: row.classList.contains('dsh-an-rowArchived'),
+        })),
+      }
+    })
+    const rowsMatch = JSON.stringify(sections.map(section => section.notes.map(note => note.text)))
+      === ${JSON.stringify(JSON.stringify(expectedRows(context.locale)))}
+    // Confirm both sections are actually visible in the crop, and the opening motion has settled.
+    if (!rowsMatch || list.scrollTop !== 0 || list.scrollHeight > list.clientHeight + 1
+      || dialog.getAnimations().some(animation => animation.playState === 'running')) return false
+    const scope = dialog.querySelector('.dsh-an-scopeBtn[aria-pressed="true"]')
+    return {
+      title: dialog.getAttribute('aria-label'),
+      scope: scope?.getAttribute('data-scope-mode') ?? 'global',
+      scopes: [...dialog.querySelectorAll('.dsh-an-scopeBtn, .dsh-an-scopeSummaryContent')]
+        .map(element => element.getAttribute('aria-label') ?? element.getAttribute('title')),
+      scrollTop: list.scrollTop,
+      sections,
+    }
+  })()`)
+  return { panelFinder, witness }
+}
+
 const pilot: Pilot = {
   locales: ['zh', 'en'],
+  model: { modelName: 'DeepSeek' },
   async seed({ home, workspace }, context) {
     const items = notes(context.locale)
     // dsh-web-dev prepare has already assigned the fixture a workspace ID.
@@ -72,66 +136,17 @@ const pilot: Pilot = {
     {
       id: 'main',
       async capture(page, context) {
-        const badgeFinder = badge(context.locale)
-        const panelFinder = panel(context.locale)
-        await startWithHeaderEntry(page, context.locale)
-        await page.waitFor(`Boolean(${badgeFinder})`, 30_000)
-        if (!(await page.eval(`Boolean(${panelFinder})`))) await click(page, badgeFinder)
-        await page.waitFor(`Boolean(${panelFinder}) && [${toggles.join(',')}].every(Boolean)`)
-        for (const toggle of toggles) {
-          if (await page.eval(`${toggle}?.getAttribute('aria-expanded') === 'false'`)) await click(page, toggle)
-        }
-        // Widen the panel first so wrapped rows collapse to single lines, then trim any remaining scroll overflow.
-        const dragHandle = async (dx: number, dy: number) => {
-          const handle = await page.center(q('.dsh-an-resizeHandle'))
-          if (handle === null) throw new Error('Sideby Note panel resize handle is missing')
-          await page.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...handle, button: 'left', buttons: 1, clickCount: 1 })
-          const next = { x: handle.x + dx, y: handle.y + dy }
-          await page.session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...next, button: 'left', buttons: 1 })
-          await page.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...next, button: 'left', clickCount: 1 })
-        }
-        await dragHandle(-260, 0)
-        await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
-        const overflow = await page.eval(`(() => {
-          const list = (${panelFinder})?.querySelector('.dsh-an-listArea')
-          return list ? Math.max(0, Math.ceil(list.scrollHeight - list.clientHeight)) : 0
-        })()`) as number
-        if (overflow > 0) await dragHandle(0, overflow + 12)
-        await blurAndMoveAway(page)
-        const witness = await page.waitFor(`(() => {
-          const dialog = ${panelFinder}
-          const list = dialog?.querySelector('.dsh-an-listArea')
-          if (!list || dialog.querySelector('.dsh-an-storageStatus, .dsh-an-popFoot, .dsh-an-listViewport[data-bottom="true"]')) return false
-          const sections = [...list.querySelectorAll('.dsh-an-listSection')].map(section => {
-            const toggle = section.querySelector('.dsh-an-doneToggle')
-            return {
-              label: toggle?.innerText.trim(),
-              count: toggle?.querySelector('.dsh-an-sectionCount')?.textContent,
-              expanded: toggle?.getAttribute('aria-expanded'),
-              order: section.querySelector('.dsh-an-sectionSort')?.value,
-              notes: [...section.querySelectorAll('.dsh-an-row')].map(row => ({
-                text: row.querySelector('.dsh-an-text')?.textContent,
-                age: row.querySelector('.dsh-an-meta')?.textContent,
-                archived: row.classList.contains('dsh-an-rowArchived'),
-              })),
-            }
-          })
-          const rowsMatch = JSON.stringify(sections.map(section => section.notes.map(note => note.text)))
-            === ${JSON.stringify(JSON.stringify(expectedRows(context.locale)))}
-          // Confirm both sections are actually visible in the crop, and the opening motion has settled.
-          if (!rowsMatch || list.scrollTop !== 0 || list.scrollHeight > list.clientHeight + 1
-            || dialog.getAnimations().some(animation => animation.playState === 'running')) return false
-          const scope = dialog.querySelector('.dsh-an-scopeBtn[aria-pressed="true"]')
-          return {
-            title: dialog.getAttribute('aria-label'),
-            scope: scope?.getAttribute('data-scope-mode') ?? 'global',
-            scopes: [...dialog.querySelectorAll('.dsh-an-scopeBtn, .dsh-an-scopeSummaryContent')]
-              .map(element => element.getAttribute('aria-label') ?? element.getAttribute('title')),
-            scrollTop: list.scrollTop,
-            sections,
-          }
-        })()`)
+        const { panelFinder, witness } = await openExpandedSidebyNote(page, context)
         return { finder: panelFinder, padding: 0, isolate: true, witness }
+      },
+    },
+    {
+      id: 'window',
+      explicit: true,
+      async capture(page, context) {
+        await setWindowViewport(page)
+        const { witness } = await openExpandedSidebyNote(page, context)
+        return windowTarget(witness)
       },
     },
     {
