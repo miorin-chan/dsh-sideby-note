@@ -84,7 +84,7 @@ function readFileActionLabel(locale: LocaleLike | undefined, key: FileActionLabe
   return FALLBACK_LABELS[key]
 }
 
-export function registerAttachmentMenus(ctx: Context): AttachmentMenusHandle {
+export function registerAttachmentMenus(ctx: Pick<Context, 'get' | 'inject'>): AttachmentMenusHandle {
   let menus: ContextMenus | undefined
   let fileMenuRegistered = false
   const listeners = new Set<() => void>()
@@ -92,7 +92,8 @@ export function registerAttachmentMenus(ctx: Context): AttachmentMenusHandle {
     for (const listener of listeners) listener()
   }
 
-  ctx.inject?.(['contextMenus'], scope => scope.effect(() => {
+  const menuServices = ['contextMenus'] satisfies (keyof Context)[]
+  ctx.inject?.(menuServices, (scope: Pick<Context, (typeof menuServices)[number] | 'effect'>) => scope.effect(() => {
     const service = scope.contextMenus
     const unregister = service.register({
       id: IMAGE_TARGET, target: IMAGE_TARGET, order: 0,
@@ -125,7 +126,8 @@ export function registerAttachmentMenus(ctx: Context): AttachmentMenusHandle {
     }
   }))
 
-  ctx.inject?.(['contextMenus', 'fileActions'], scope => scope.effect(() => {
+  const fileServices = ['contextMenus', 'fileActions'] satisfies (keyof Context)[]
+  ctx.inject?.(fileServices, (scope: Pick<Context, (typeof fileServices)[number] | 'effect' | 'get'>) => scope.effect(() => {
     const service = scope.contextMenus
     const actions: FileActions = scope.fileActions
     const lifetime = new AbortController()

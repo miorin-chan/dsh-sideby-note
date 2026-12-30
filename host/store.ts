@@ -122,14 +122,14 @@ async function importDomain(target: NoteDomain, openLegacy: () => Promise<NoteDo
 }
 
 /** Create the store bound to one plugin context. */
-export function createStore(ctx: Context): Store {
+export function createStore(ctx: Pick<Context, 'get'>): Store {
   return new Store(ctx)
 }
 
 export type { Store }
 
 class Store {
-  private readonly ctx: Context
+  private readonly ctx: Pick<Context, 'get'>
   private domain: NoteDomain | undefined
   private opening: Promise<NoteDomain> | undefined
   private rev = 0
@@ -139,7 +139,7 @@ class Store {
   /** Bounded idempotency log so a retried `list.move` reports the committed outcome. */
   private readonly recentMoves = new Map<string, { rev: number; fromKey: string; toKey: string; sourceId: string; noteId: string }>()
 
-  constructor(ctx: Context) {
+  constructor(ctx: Pick<Context, 'get'>) {
     this.ctx = ctx
   }
 

@@ -183,7 +183,7 @@ test('host and browser entries use the package identity', () => {
   assert.match(client, /mountPluginStyle\('dsh-sideby-note', css, \{/)
   assert.doesNotMatch(client, /h\('style'/)
   assert.match(client, /export const inject = \['slots'\]/)
-  assert.match(client, /export function apply\(ctx: Context\)/)
+  assert.match(client, /export function apply\(ctx: [^)]+\): void/)
   assert.doesNotMatch(client, /@local\//)
 })
 

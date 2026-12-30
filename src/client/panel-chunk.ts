@@ -14,7 +14,7 @@ import { attachmentCSS } from './ui/AttachmentList'
 import { MemoPopover } from './ui/MemoPopover'
 
 /** The panel for one activation of the plugin. The caller registers its texts and adds its styles. */
-export function createPanel(ctx: Context, getLocaleId: () => string) {
+export function createPanel(ctx: Pick<Context, 'effect' | 'get' | 'inject' | 'serial'>, getLocaleId: () => string) {
   const say = makeSay(ctx, getLocaleId, PANEL_NS, PANEL_DICT)
   return {
     MemoPopover,

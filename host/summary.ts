@@ -57,7 +57,10 @@ function hasExchange(session: Agent['session']): boolean {
   return false
 }
 
-export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'insertNote'>) {
+export function registerSummary(
+  ctx: Pick<Context, 'agents' | 'connection' | 'get' | 'logger' | 'sessionController'>,
+  store: Pick<Store, 'ready' | 'insertNote'>,
+) {
   // Reserve the session before the first await, including for a save-only retry.
   const running = new Map<Agent['id'], SummaryTurn | undefined>()
   const pending = new Map<Agent['id'], PendingNote>()

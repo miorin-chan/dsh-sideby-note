@@ -17,7 +17,7 @@ export function sendJson(response: ServerResponse, status: number, body: unknown
  * `peer` as the third handler argument; 0.2.2-rc.5 calls handlers without a
  * peer, so we fall back to `connection.admit(request)` only when `peer` is absent.
  */
-export function requestRejection(ctx: Context, request: IncomingMessage, peer?: unknown): RouteRejection {
+export function requestRejection(ctx: Pick<Context, 'get'>, request: IncomingMessage, peer?: unknown): RouteRejection {
   if (peer !== undefined) {
     if (peer === null || typeof peer !== 'object') return 403
     if (

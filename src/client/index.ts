@@ -105,10 +105,12 @@ function parseWorkspaceCatalog(snapshot: unknown, hasWorkspaceHook: boolean): No
   })
 }
 
-export const inject = ['slots']
+export const inject = ['slots'] satisfies (keyof Context)[]
+
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'get' | 'inject' | 'serial'>
 
 /** Compact floating memo list, anchored to the entry that opened it. */
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   const locale: LocaleLike | undefined = ctx.get('locale')
   const attachmentMenus = registerAttachmentMenus(ctx)
   const fileDragActions = registerFileDragActions(ctx)
@@ -224,7 +226,8 @@ export function apply(ctx: Context): void {
   const toastSeat = createToastSeat(tr)
   let summarySessionId: string | undefined
   const summaryRequest = createSummaryRequest(id => id === summarySessionId && !sessionIssue(id), localeId)
-  ctx.inject?.(['inputTriggers'], scope => {
+  const inputServices = ['inputTriggers'] satisfies (keyof Context)[]
+  ctx.inject?.(inputServices, (scope: Pick<Context, (typeof inputServices)[number] | 'effect'>) => {
     const unregister = registerNoteCommands(scope.inputTriggers, {
       getComposerInput, getSessionInput, summary: summaryRequest, say: tr, showToast: toastSeat.showText,
     })
@@ -392,7 +395,7 @@ export function apply(ctx: Context): void {
 
   // A read-only link must never fall through to the main panel's draft insertion.
   let viewerAvailable = false
-  ctx.inject?.([ARCHIVE_VIEWER_SERVICE], scope => {
+  ctx.inject?.([ARCHIVE_VIEWER_SERVICE], (scope: Pick<Context, 'effect' | 'get'>) => {
     if (!getArchiveOpener(scope)) return
     scope.effect(() => {
       viewerAvailable = true
@@ -707,7 +710,7 @@ export function apply(ctx: Context): void {
   }), 'dsh-sideby-note: right-side entry')
 
   // Keep the notes entry available on hosts without the shortcuts service.
-  ctx.inject?.(['shortcuts'], shortcutCtx => {
+  ctx.inject?.(['shortcuts'], (shortcutCtx: Pick<Context, 'effect' | 'get'>) => {
     const service: Shortcuts = shortcutCtx.get('shortcuts')
     shortcutCtx.effect(() => {
       const unregister = service.register({

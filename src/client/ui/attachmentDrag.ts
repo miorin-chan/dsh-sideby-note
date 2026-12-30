@@ -24,13 +24,14 @@ const EMPTY_STORE: FileDragActionsStore = {
 
 export const FileDragActionsContext = React.createContext<FileDragActionsStore>(EMPTY_STORE)
 
-export function registerFileDragActions(ctx: Context): FileDragActionsStore {
+export function registerFileDragActions(ctx: Pick<Context, 'get' | 'inject'>): FileDragActionsStore {
   let mounted: FileDragActions | undefined
   const listeners = new Set<() => void>()
   const notify = () => {
     for (const listener of listeners) listener()
   }
-  ctx.inject?.(['fileDrag'], scope => scope.effect(() => {
+  const dragServices = ['fileDrag'] satisfies (keyof Context)[]
+  ctx.inject?.(dragServices, (scope: Pick<Context, (typeof dragServices)[number] | 'effect'>) => scope.effect(() => {
     mounted = scope.fileDrag?.actions
     notify()
     return () => {

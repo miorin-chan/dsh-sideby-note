@@ -16,11 +16,12 @@ import { createStore } from './host/store.js'
 import { registerStoreRoutes } from './host/store-route.js'
 import { registerSummary } from './host/summary.js'
 
-export function apply(ctx: Context): void {
+export function apply(ctx: Pick<Context, 'inject'>): void {
   // The store is lazy: `ctx.storageDomain` may never mount (custom profiles,
   // older hosts), and the route answers 503 in that case instead of failing
   // activation. Closing the domain belongs to the effect that opened it.
-  ctx.inject(['webServer'], hostCtx => {
+  const hostServices = ['webServer'] satisfies (keyof Context)[]
+  ctx.inject(hostServices, (hostCtx: Pick<Context, (typeof hostServices)[number] | 'effect' | 'get' | 'inject'>) => {
     hostCtx.effect(() => {
       const dispose = registerAttachmentRoute(hostCtx.webServer, hostCtx)
       const disposeClipboard = registerAttachmentClipboardRoute(hostCtx.webServer, hostCtx)
@@ -32,7 +33,8 @@ export function apply(ctx: Context): void {
     hostCtx.effect(() => {
       const store = createStore(hostCtx)
       const dispose = registerStoreRoutes(hostCtx.webServer, { ctx: hostCtx, store })
-      hostCtx.inject(['connection', 'agents', 'sessionController', 'tools'], summaryCtx => {
+      const summaryServices = ['connection', 'agents', 'sessionController', 'tools'] satisfies (keyof Context)[]
+      hostCtx.inject(summaryServices, (summaryCtx: Pick<Context, (typeof summaryServices)[number] | 'effect' | 'get' | 'logger'>) => {
         summaryCtx.effect(() => registerSummary(summaryCtx, store), 'dsh-sideby-note: summary')
       })
       return async () => {

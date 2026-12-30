@@ -193,7 +193,7 @@ async function pruneOldBatches(stageRoot: string, keep: string): Promise<void> {
 /** Register the local-only attachment file clipboard endpoint on the host web server. */
 export function registerAttachmentClipboardRoute(
   server: Pick<WebServer, 'register'>,
-  ctx: Context,
+  ctx: Pick<Context, 'get'>,
   options: AttachmentClipboardOptions = {},
 ) {
   if (typeof server?.register !== 'function') return undefined

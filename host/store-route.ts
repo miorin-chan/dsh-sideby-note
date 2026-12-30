@@ -31,7 +31,7 @@ export const STORE_PATH = '/dsh-sideby-note/store'
  * the backend route for this domain. Both are read best-effort: a custom
  * backend (SQLite, a future medium) simply has no file path.
  */
-export function resolveStoreFile(ctx: Context, name: typeof DOMAIN_NAME | typeof LEGACY_DOMAIN_NAME = DOMAIN_NAME): {
+export function resolveStoreFile(ctx: Pick<Context, 'get'>, name: typeof DOMAIN_NAME | typeof LEGACY_DOMAIN_NAME = DOMAIN_NAME): {
   path: string | null; backend: string | null; reason?: string
 } {
   const storage = typeof ctx?.get === 'function' ? ctx.get('storage') : undefined
@@ -62,7 +62,7 @@ export function resolveStoreFile(ctx: Context, name: typeof DOMAIN_NAME | typeof
 }
 
 /** A per-domain route may leave existing blobs next to the former JSON store. */
-export function attachmentReadPath(ctx: Context): string | null {
+export function attachmentReadPath(ctx: Pick<Context, 'get'>): string | null {
   return resolveStoreFile(ctx).path ?? resolveStoreFile(ctx, LEGACY_DOMAIN_NAME).path
 }
 
@@ -79,7 +79,7 @@ function sendError(response: ServerResponse, error: unknown): void {
 }
 
 /** Register the store endpoint on the host's web server. */
-export function registerStoreRoutes(server: Pick<WebServer, 'register'>, options: { ctx: Context; store: Store }) {
+export function registerStoreRoutes(server: Pick<WebServer, 'register'>, options: { ctx: Pick<Context, 'get'>; store: Store }) {
   if (typeof server?.register !== 'function') return undefined
   const { ctx, store } = options
 

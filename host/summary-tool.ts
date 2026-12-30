@@ -34,7 +34,7 @@ export type SummaryTurn = ReturnType<typeof prepareSummaryTurn>
 
 /** DSH captures the first step's tools before agent/pre-step. Attach them before followup wakes the agent. */
 export function prepareSummaryTurn(
-  ctx: Context, agent: Agent, turn: number, instruction: string, locale: string,
+  ctx: Pick<Context, 'agents'>, agent: Agent, turn: number, instruction: string, locale: string,
   save: (id: Message['id'], text: string) => Promise<SaveOutcome>,
 ) {
   const messageId = randomUUID() as Message['id']

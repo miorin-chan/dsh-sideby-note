@@ -46,7 +46,7 @@ async function checkDirectory(directory: string): Promise<void> {
  * are no longer referenced anywhere in the note store.
  */
 export async function unlinkOrphanAttachments(
-  ctx: Context,
+  ctx: Pick<Context, 'get'>,
   candidateIds: Iterable<string>,
   stillReferenced: ReadonlySet<string>,
 ): Promise<void> {
@@ -152,7 +152,7 @@ async function serveAttachment(request: IncomingMessage, response: ServerRespons
   }
 }
 
-export function registerAttachmentRoute(server: Pick<WebServer, 'register'>, ctx: Context) {
+export function registerAttachmentRoute(server: Pick<WebServer, 'register'>, ctx: Pick<Context, 'get'>) {
   if (typeof server?.register !== 'function') return undefined
   return server.register({
     kind: 'exact',
