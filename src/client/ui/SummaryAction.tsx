@@ -1,4 +1,5 @@
 import React from 'react'
+import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationSnapshot } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -21,8 +22,8 @@ function hasExchange(conversation: ConversationSnapshot): boolean {
 
 /** Whether the session is idle after at least one completed exchange. */
 export function useSummarizable({ useSession, useConversation }: SessionHooks): boolean {
-  const idle = useSession?.(session => session.openState === 'open' && !session.blank && !session.removed
-    && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.pendingSubmissions.length)
+  const idle = useSession?.((session: SessionSnapshot) => session.openState === 'open' && !session.blank && !session.removed
+    && !session.subagent && !session.running && !session.loadingOlder && !session.awaitingFirstTurn && !session.inbox.hasUnsettled)
   return useConversation?.(conversation => idle && hasExchange(conversation)) ?? false
 }
 

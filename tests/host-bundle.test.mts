@@ -369,7 +369,8 @@ async function commandSession(t, options = {}) {
     sessionId,
     useWorkspaces: select => select({ phase: 'ready', items: [{ workspaceId: 'ws-1', title: '工作区', sessionIds: [sessionId] }] }),
     useInput: select => React.useSyncExternalStore(state.subscribe, () => select(state.getSnapshot())),
-    useSession: select => select({ openState: 'open', blank: !!options.blank, pendingSubmissions: [], running: options.running }),
+    useSession: select => select({ openState: 'open', blank: !!options.blank,
+      inbox: { hasUnsettled: !!options.unsettled }, running: options.running }),
     useConversation: select => select({ views: new Map([['chat', {
       navigation: { items: () => options.blank ? [] : [{ turn: 1, prompt: '问题', response: '回答' }] },
       timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
@@ -681,8 +682,11 @@ for (const [name, respond] of [
   })
 }
 
-for (const blocked of [{ running: true }, { blank: true }, { attachments: ['attachment-1'] }]) {
-  test(`/summarize-note 在${blocked.running ? '生成中' : blocked.blank ? '没有问答' : '有附件'}时提示原因，也不回落到普通发送`, async t => {
+for (const [reason, blocked] of [
+  ['生成中', { running: true }], ['没有问答', { blank: true }],
+  ['有待处理消息', { unsettled: true }], ['有附件', { attachments: ['attachment-1'] }],
+] as const) {
+  test(`/summarize-note 在${reason}时提示原因，也不回落到普通发送`, async t => {
     const { type, submit, snapshot, lastNotice, calls } = await commandSession(t, blocked)
     await type('/summarize-note 用英文', blocked.attachments)
     assert.equal((await submit()).kind, 'error')
@@ -708,7 +712,7 @@ async function replySession(t, options = {}) {
     useChat: select => select(chat),
     useSessions: select => select({ byId: options.missing ? {} : { 'session-1': { origin: options.origin } } }),
     useWorkspaces: select => select({ archivedSessionIds: options.archived ? ['session-1'] : [] }),
-    useSession: select => select({ openState: 'open', pendingSubmissions: [], running: options.running }),
+    useSession: select => select({ openState: 'open', inbox: { hasUnsettled: !!options.unsettled }, running: options.running }),
     useConversation: select => select({ views: new Map([['chat', {
       navigation: { items: () => [{ turn: 1, prompt: '问题', response: '回答' }] },
       timeline: { turns: new Map([[1, { end: { data: { reason: { kind: 'completed' } } } }]]) },
