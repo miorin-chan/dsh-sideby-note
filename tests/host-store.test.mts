@@ -1,13 +1,13 @@
 /**
  * Host-side store contract: the operations the browser route exposes.
  *
- * A fake storage domain stands in for `ctx.storageDomain`, so these tests
- * exercise the exact read-modify-write and migration logic without touching a
- * real profile or file.
+ * Domain import runs against the real DSH facility with isolated KV media.
+ * Individual note operations use the lightweight domain fixture.
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { createStore, StoreError } from '../host/store.js'
 import { registerAttachmentRoute } from '../host/attachment-route.js'
 import { registerStoreRoutes, resolveStoreFile, STORE_PATH } from '../host/store-route.js'
@@ -57,6 +57,169 @@ async function storeWith(domain, workspaceRegistry) {
 
 const note = (id, text = id) => ({ id, text, done: false, createdAt: 1, updatedAt: 1 })
 const list = (...items) => ({ updatedAt: 1, items })
+
+// Exercise DSH's actual routing, reservation, validation, writes and disposal.
+// The two KV backends are isolated so a misrouted or premature write is observable.
+function domainFixture(t) {
+  const empty = () => ({ tables: { sessions: {}, workspaces: {}, forwarded: {} }, global: null })
+  const source = empty()
+  const target = empty()
+  const opened = []
+  const writes = []
+  const faults = { beforeWrite: (_slot: string) => {}, afterWrite: (_slot: string) => {} }
+  function backend(data, name) {
+    async function open(descriptor) {
+      assert.equal(descriptor.name, name)
+      assert.equal(descriptor.version, 1)
+      assert.equal(descriptor.layout, 'single')
+      opened.push(name)
+      function write(slot, commit) {
+        assert.equal(data, target, 'the legacy unit is read-only')
+        faults.beforeWrite(slot)
+        commit()
+        writes.push(slot)
+        faults.afterWrite(slot)
+      }
+      return {
+        async loadAll() { return structuredClone(data) },
+        async setGlobal(value) { write('global', () => { data.global = structuredClone(value) }) },
+        async putRecord(table, key, value) { write(table, () => { data.tables[table][key] = structuredClone(value) }) },
+        async close() {},
+      }
+    }
+    return { kv: { open } }
+  }
+  const registry = new Map([['custom', backend(target, 'sideby_note')], ['previous', backend(source, 'aside_note')]])
+  const facility = new DomainFacility({ storage: { backend: registry }, emit() {} }, {
+    backend: 'custom', routes: { aside_note: 'previous' },
+  })
+  const store = () => createStore({ get: name => name === 'storageDomain' ? facility : undefined })
+  t.after(() => facility.closeAll())
+  return { store, source, target, facility, opened, writes, faults }
+}
+
+test('空安装不落盘，任一新域记录或单独偏好都阻止旧域导入', async t => {
+  const { store, source, target, opened, writes } = domainFixture(t)
+  const fresh = store()
+  assert.equal((await fresh.snapshot()).empty, true)
+  await fresh.close()
+  assert.deepEqual(writes, [])
+  source.tables.sessions.s = { items: 'invalid' }
+  for (const snapshot of [
+    { global: { version: 1, sidebyNoteScopeMode: 'global' } },
+    { global: { version: 1, migration: { complete: false, at: 1, source: 'browser' } } },
+    { tables: { forwarded: { from: { id: true } } } },
+    { tables: { workspaces: { w: { ...list(), seededSessionIds: [] } } } },
+    { tables: { sessions: { s: list(note('new')) } } },
+  ]) {
+    opened.length = 0
+    Object.assign(target, { global: null, tables: {} }, snapshot)
+    const current = store()
+    assert.equal((await current.snapshot()).empty, false)
+    await current.close()
+    assert.deepEqual(opened, ['sideby_note'])
+    assert.deepEqual(writes, [])
+  }
+})
+
+test('旧域占用或损坏不写新域，释放两边句柄后同一实例可重试', async t => {
+  const { store, source, target, facility, writes } = domainFixture(t)
+  const current = store()
+  const owner = await facility.open({ ...createSpec(), name: 'aside_note' })
+  await assert.rejects(current.snapshot(), { code: 'STORE_IN_USE', message: /aside_note/, retryable: true })
+  assert.equal(facility.get('sideby_note'), undefined)
+  assert.equal(facility.get('aside_note'), owner)
+  await owner.close()
+  source.tables.sessions.s = { items: 'invalid' }
+  await assert.rejects(current.snapshot(), { code: 'STORE_OPEN_FAILED', message: /aside_note.*invalid-record/, retryable: true })
+  assert.equal(facility.get('aside_note'), undefined)
+  assert.equal(facility.get('sideby_note'), undefined)
+  assert.deepEqual(writes, [])
+  source.tables.sessions.s = list(note('fixed'))
+  assert.deepEqual((await current.snapshot()).data.sessions, source.tables.sessions)
+  assert.deepEqual(target.tables.sessions, source.tables.sessions)
+  assert.equal(facility.get('aside_note'), undefined)
+})
+
+test('单独偏好迁移在首次写入失败后重新读取，热重载释放旧实例', async t => {
+  const { store, source, target, faults, facility } = domainFixture(t)
+  source.global = { version: 1, sidebyNoteScopeMode: 'workspace' }
+  const first = store()
+  faults.beforeWrite = () => { throw new Error('write refused') }
+  await assert.rejects(first.ready(), { code: 'STORE_OPEN_FAILED' })
+  assert.equal(target.global, null)
+  assert.equal(facility.get('aside_note'), undefined)
+  assert.equal(facility.get('sideby_note'), undefined)
+  source.global.sidebyNoteScopeMode = 'global'
+  let closing: Promise<void> | undefined
+  faults.beforeWrite = () => { closing ??= first.close() }
+  await assert.rejects(first.ready(), { code: 'STORE_UNAVAILABLE' })
+  assert.ok(closing)
+  await closing
+  assert.equal(facility.get('aside_note'), undefined)
+  assert.equal(facility.get('sideby_note'), undefined)
+  const replacement = store()
+  assert.deepEqual((await replacement.snapshot()).data.prefs, source.global)
+})
+
+test('旧 v1 三张表、附件、偏好和浏览器迁移状态一起导入，中断不暴露半份数据', async t => {
+  const { store, source, target, facility, opened, faults, writes } = domainFixture(t)
+  const current = store()
+  source.global = {
+    version: 1, scopeMode: 'session', sidebyNoteScopeMode: 'global', sendShortcut: 'ctrl-enter', forwardPrefix: '>>',
+    migration: { complete: false, at: 42, source: 'browser' },
+  }
+  const archived = {
+    ...note('w'), linkedSessionId: 's', done: true, completedAt: 2,
+    attachments: [{ id: 'a'.repeat(64), name: 'memo.txt', type: 'text/plain', size: 5 }],
+  }
+  source.tables = {
+    sessions: { s: list(note('legacy')) },
+    workspaces: { w: { ...list(archived), seededSessionIds: ['s'] } },
+    forwarded: { w: { sent: true } },
+  }
+  const expected = structuredClone({ ...source.tables, prefs: source.global })
+  faults.beforeWrite = slot => { if (slot === 'workspaces') throw new Error('disk full') }
+  await assert.rejects(current.insertNote('w', note('blocked')), { code: 'STORE_OPEN_FAILED', status: 503 })
+  assert.equal(facility.get('aside_note'), undefined)
+  assert.equal(facility.get('sideby_note'), undefined)
+  assert.deepEqual(writes, ['global', 'sessions'])
+  assert.deepEqual({ ...source.tables, prefs: source.global }, expected)
+  await current.close()
+  source.tables.workspaces = {} // The checkpoint must suffice even when the source changes.
+  opened.length = 0
+  faults.beforeWrite = () => {}
+  faults.afterWrite = slot => { if (slot === 'global') throw new Error('lost commit acknowledgement') }
+  const reopened = store()
+  await assert.rejects(reopened.snapshot(), { code: 'STORE_OPEN_FAILED' })
+  faults.afterWrite = () => {}
+  assert.deepEqual((await reopened.snapshot()).data, expected)
+  assert.deepEqual(opened, ['sideby_note', 'sideby_note'])
+  assert.deepEqual(writes, ['global', 'sessions', 'workspaces', 'forwarded', 'global'])
+  assert.deepEqual(target.tables, { sessions: expected.sessions, workspaces: expected.workspaces, forwarded: expected.forwarded })
+})
+
+test('迁移后清空表并热重载不复活旧便笺，偏好操作不泄露内部标记', async t => {
+  const { store, source, target, opened } = domainFixture(t)
+  const current = store()
+  source.tables.workspaces.w = { ...list(note('old')), seededSessionIds: [] }
+  const [domain, snapshot] = await Promise.all([current.ready(), current.snapshot()])
+  assert.deepEqual(snapshot.data.workspaces, source.tables.workspaces)
+  assert.deepEqual(snapshot.data.prefs, { version: 1 })
+  assert.deepEqual(opened, ['sideby_note', 'aside_note'])
+  await current.close()
+  target.tables.workspaces = {}
+  const next = store()
+  const cleared = await next.snapshot()
+  assert.deepEqual(cleared.data.workspaces, {})
+  assert.equal(cleared.empty, false, 'an unmarked browser must not re-import stale notes')
+  const stale = await next.apply({ op: 'migrate', snapshot: source.tables })
+  assert.equal(stale.keptLocal, true)
+  assert.deepEqual(opened, ['sideby_note', 'aside_note', 'sideby_note'])
+  const { prefs } = await next.apply({ op: 'prefs.set', patch: { scopeMode: 'workspace' } })
+  assert.deepEqual(prefs, { version: 1, sidebyNoteScopeMode: 'workspace' })
+  assert.notEqual(await next.ready(), domain)
+})
 
 test('empty snapshot reports empty and a stable revision', async () => {
   const store = await storeWith(fakeDomain())
@@ -515,7 +678,7 @@ test('宿主文件打不开时报告存储错误', async () => {
 
 test('the spec is valid and rejects malformed records', () => {
   const spec = createSpec()
-  assert.equal(spec.name, 'aside_note')
+  assert.equal(spec.name, 'sideby_note')
   assert.equal(spec.version, 1)
   assert.equal(spec.layout, 'single')
   assert.deepEqual(Object.keys(spec.tables).sort(), ['forwarded', 'sessions', 'workspaces'])
@@ -708,11 +871,11 @@ test('resolveStoreFile resolves json backend path for attachment sidecar', async
     get(name) {
       if (name === 'connection') return { admit }
       if (name === 'storage') return { backend: { names: () => ['json'], get: () => backend } }
-      if (name === 'storageDomain') return { config: { routes: { aside_note: 'json' } } }
+      if (name === 'storageDomain') return { config: { routes: { sideby_note: 'json' } } }
       return undefined
     },
   }
-  const file = path.join(root, 'aside_note.json')
+  const file = path.join(root, 'sideby_note.json')
   assert.deepEqual(resolveStoreFile(ctx), { path: file, backend: 'json' })
   assert.deepEqual(resolveStoreFile({ get: () => undefined }), {
     path: null,

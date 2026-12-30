@@ -57,7 +57,8 @@ export function fakeCtx(domain, workspaceRegistry) {
       if (name === 'workspaceRegistry') return workspaceRegistry
       if (name === 'storageDomain') {
         return {
-          async open() {
+          async open(spec) {
+            if (spec?.name === 'aside_note') return fakeDomain()
             if (!domain) throw Object.assign(new Error('backend broken'), { code: 'malformed-medium' })
             return domain
           },

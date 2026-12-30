@@ -6,7 +6,7 @@
 ## 1. 形态与运行时契约
 
 边记部的**界面在浏览器半侧，数据在宿主半侧的本地文件**：浏览器拿不到 `$DSH_HOME`，
-所以宿主用 DSH 官方存储（`ctx.storageDomain` + JSON 后端）维护 `~/.dsh/storages/aside_note.json`，
+所以宿主用 DSH 官方存储（`ctx.storageDomain` + JSON 后端）维护 `~/.dsh/storages/sideby_note.json`，
 浏览器经同源 `fetch` 访问。
 `index.ts` 负责注册便笺存储、附件、本机多附件剪贴板与会话总结端点，构建后由 `index.js` 加载。
 浏览器的同步读由启动时 hydrate 的内存快照兜住。
@@ -63,8 +63,8 @@
   流程退出或插件卸载也会清理。保存失败时保留原文与原目标，再次总结只重试存储，不注册工具。
 - 存储切换是**一次性**的：启动探测宿主 → 可用则迁移后单向使用，不可用则留在 `localStorage` 并提示；
   标记只在成功后写，之后不再回退（见 [上游存储迁移设计 §7](./design/host-storage-migration.md)）。
-- 顶部入口与浮窗位置受两个浏览器本地设置控制：`dsh.aside-note.hide-header-entry`（默认隐藏）
-  与 `dsh.aside-note.popover-placement`（`'right' | 'center'`，默认 `'right'`）。
+- 顶部入口与浮窗位置受两个浏览器本地设置控制：`dsh.sideby-note.hide-header-entry`（默认隐藏）
+  与 `dsh.sideby-note.popover-placement`（`'right' | 'center'`，默认 `'right'`）。
 常显入口或右上角浮窗打开期间，常规会话通过官方 `conversation.session.header.utilities` 槽位挂载入口按钮，
 空白新会话由 `shell.overlay` 向 header corner 退路 portal；平时隐藏时可通过 `sidebar.panellist` 进入主列全局面板，
 或在会话中按快捷键按所选位置打开浮窗（缩放把手随显示状态在左下角与右下角间动态切换）。
@@ -177,7 +177,7 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 存储 | `storage/merge.ts` | 本地回落模式的按 id 合并：双方新增都保留，同一条目取较新的 `updatedAt`，本页相对上次读取删除的条目不再复活 |
 | 存储 | `storage/boot.ts` | 启动探测、一次性迁移、模式标记与提示；不可用不切换，成功后单向 host |
 | 存储 | `storage/state.ts` / `host-client.ts` / `ops.ts` | 内存快照、同标签广播、同源 HTTP、按 key 串行与乐观/回滚策略 |
-| 存储 | `storage/legacy.ts` | 旧 `localStorage` 快照（迁移来源）、兼容上游的 `dsh.aside-note.storage-mode` 切换标记与 `dsh.aside-note.storage-notice` 提示去重 |
+| 存储 | `storage/legacy.ts` | 旧 `localStorage` 快照（迁移来源）、`dsh.sideby-note.storage-mode` 切换标记与 `dsh.sideby-note.storage-notice` 提示去重 |
 | 范围 | `scope.ts` | 解析当前会话的工作区归属，区分列表筛选和新增便笺的写入目标 |
 | 存储 | `storage/prefs.ts` | 筛选选择在宿主模式写入 `global`，面板宽高、分区状态、顶部入口显隐开关与浮窗显示位置留在设备本地 |
 | UI 组件 | `ui/MemoPopover.ts` | 组合面板 hook 与组件，同时承载 `shell.overlay` 浮窗（右侧锚定或 `main` 区域居中，动态切换缩放把手角位）与 `main` 全局面板视图 |
@@ -198,11 +198,11 @@ docs/assets/screenshots/ # README、详情页与市场截图
 
 ## 4. 数据模型
 
-便笺以 DSH 官方存储的领域写进宿主的 **`$DSH_HOME/storages/aside_note.json`**（`single` 布局，整文件原子替换）：
+便笺以 DSH 官方存储的领域写进宿主的 **`$DSH_HOME/storages/sideby_note.json`**（`single` 布局，整文件原子替换）：
 
 ```json
 {
-  "unit": { "name": "aside_note", "version": 1 },
+  "unit": { "name": "sideby_note", "version": 1 },
   "global": { "version": 1, "sidebyNoteScopeMode": "workspace", "sendShortcut": "enter", "forwardPrefix": "…" },
   "tables": {
     "sessions": {},
@@ -215,12 +215,12 @@ docs/assets/screenshots/ # README、详情页与市场截图
 - `workspaces` 存放所有当前便笺，包含专用的未分配工作区 `sideby-note:unassigned`。
   宿主格式保留 `sessions` 表的 schema 来读取旧会话记录，迁移成功后该表为空。
 - `global` 存筛选偏好与迁移标记。
-  上游的 `scopeMode`、`sendShortcut`、`forwardPrefix` 与 `forwarded` 表保留在宿主格式中，供换回上游时继续使用。
+  导入时保留 `scopeMode`、`sendShortcut`、`forwardPrefix` 与 `forwarded` 表，旧插件无法看到导入后的新编辑。
   边记部界面按自己的快捷键与归档规则运行。
 - 浏览器在宿主之外仍保留设备本地状态（`localStorage`）：面板宽高、分区展开、
-  顶部入口显隐偏好（`dsh.aside-note.hide-header-entry`，默认隐藏）、
-  浮窗显示位置偏好（`dsh.aside-note.popover-placement`，默认 `'right'`）、首次打开标记、
-  未提交草稿（`dsh.aside-note.drafts`，单条全局记录；旧的按工作区/会话分键格式不再读取）。
+  顶部入口显隐偏好（`dsh.sideby-note.hide-header-entry`，默认隐藏）、
+  浮窗显示位置偏好（`dsh.sideby-note.popover-placement`，默认 `'right'`）、首次打开标记、
+  未提交草稿（`dsh.sideby-note.drafts`，单条全局记录；旧的按工作区/会话分键格式不再读取）。
 - 领域 `version` 是当前格式版本；读旧版本要配 `compatibleVersions`，删字段前必须重写所有记录（官方无值迁移 runner）。
 - `Note` 形如 `{ id, text, done, createdAt, updatedAt, completedAt?, attachments?, linkedSessionId? }`；
   `text` 长度与**清单条数都不设上限**。
@@ -263,6 +263,25 @@ docs/assets/screenshots/ # README、详情页与市场截图
 确认目标工作区已持久化合并后的便笺，才删除对应的旧会话记录。
 若在两步之间中断，重试按同一工作区内的 id 合并。
 
+### 存储键过渡
+
+0.1.12 及以前直接使用上游键。之后两个发布版本读取旧键，只写入新键。
+按补丁版本连续发布时，0.1.13 和 0.1.14 提供导入，0.1.15 移除旧领域探测和浏览器旧键读取。
+清理兼容逻辑时保留新领域中断导入的恢复能力、浏览器转宿主、会话便笺归入工作区的逻辑和 v1 格式。
+
+宿主从 `aside_note` 向空的 `sideby_note` 导入。新领域已经保存数据时，不合并或覆盖。
+宿主没有跨表事务。先将旧快照存入新领域的 `global.domainImport`，再按键补齐三个表，全部写入后改为 `complete`。
+出现中断时从暂存快照继续，完成前不对外提供部分结果。
+该内部字段不发给客户端。两个领域共用默认附件目录。
+删除附件前检查新旧引用，无法确认原引用时保留文件。
+旧领域使用 JSON 而新领域使用其他后端时，旧附件仍可读取和复制。
+上传新附件需要为新领域配置 JSON 后端。
+
+浏览器只从 `dsh.aside-note` 系列键补齐新键，优先检查宿主模式标记，避免把过期的浏览器便笺导回宿主。
+写新键失败时仍可读取旧值，之后读取时再尝试复制。
+若浏览器一直拒绝保存，首次切换的标记无法跨重启保留。
+新旧位置不双写。旧清单与附件目录的备份方法见[本机验收流程](auto-test-sop.md)。
+
 ### 浏览器与宿主存储切换
 
 **切换状态机**（[上游存储迁移设计 §7](./design/host-storage-migration.md)）：
@@ -274,13 +293,14 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 未切换 | 宿主不可用 | 留在 `localStorage`，提示一次（24h 去重），下次启动重试，不写标记 |
 | 已切换 | 宿主可用 | 正常读写 |
 | 已切换 | 宿主不可用 | 错误态，只读本次快照或空清单，暂停写入，面板内显示原因与「重新连接」 |
-| 任意 | `aside_note` 已由另一个插件打开 | 提示停用占用插件后重试，暂停写入，避免产生两份清单 |
+| 任意 | 新领域或迁移所需的旧领域已被占用 | 提示解除占用后重连，暂停写入，避免产生两份清单 |
 
-两个插件沿用同一宿主存储格式。DSH 在一个进程中只允许一个插件持有该存储领域，所以切换插件时先停用当前使用者。
+DSH 在同一进程中只允许一个使用者打开同一领域。
+迁移前请停用旧插件。
 
 **本地回落模式**（尚未切换或宿主不可用时的 `localStorage` 路径）：
 
-- `dsh.aside-note`、`.workspaces`、`.drafts` 读取前先校验；解析失败或字段类型不对，
+- `dsh.sideby-note`、`.workspaces`、`.drafts` 读取前先校验；解析失败或字段类型不对，
   原始字符串先写到 `<键>.corrupt`（同一键只保留最后一份损坏内容），再把该键当作空清单继续，下一次写入不会静默覆盖证据。
 - `writeWorkspaceRecord` 先读回最新工作区记录，再按 id 合并（`storage/merge.ts`）。
   两个标签页同时记便笺时双方新增都保留；同一条目冲突取 `updatedAt` 较新的一方；
@@ -289,7 +309,7 @@ docs/assets/screenshots/ # README、详情页与市场截图
   仅当整站存储被拒绝时 `storage()` 才返回 `null`，更常见的是写失败（配额/磁盘/profile 只读）返回 `false`。
   迁移到宿主后这一层只作为回退与恢复来源。
 
-录入区草稿在 `dsh.aside-note.drafts` 保存单条全局记录（`storage/drafts.ts`），浮窗、
+录入区草稿在 `dsh.sideby-note.drafts` 保存单条全局记录（`storage/drafts.ts`），浮窗、
 全局面板与各会话读写同一份记录，切换工作区、会话或列表筛选不会换一份草稿。
 有内容的草稿保存显式的目标工作区与可选的会话关联，切换上下文后保留，可通过关联按钮修改；
 空白草稿不固定归属，下一份草稿恢复当前上下文。

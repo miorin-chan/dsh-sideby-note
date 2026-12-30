@@ -18,7 +18,7 @@ import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, normalizeAttachments, type NoteAttachment } from './attachment-metadata.js'
 import { ATTACHMENT_SIDECAR } from './attachment-route.js'
 import { BodyError, JSON_BODY_LIMIT, readJsonBody, requestRejection, sendJson } from './http.js'
-import { resolveStoreFile } from './store-route.js'
+import { attachmentReadPath } from './store-route.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -214,7 +214,7 @@ export function registerAttachmentClipboardRoute(
           throw new RouteError(405, 'METHOD_NOT_ALLOWED', 'use GET or POST')
         }
         const local = isLocalClipboardRequest(request, env)
-        const { path } = resolveStoreFile(ctx)
+        const path = attachmentReadPath(ctx)
         if (request.method === 'GET') {
           sendJson(response, 200, { ok: true, supported: Boolean(path) && local && isSupported() })
           return

@@ -16,7 +16,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { Config as DomainConfig } from '@deepseek-ai/dsh-storage-domain'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
-import { DOMAIN_NAME } from './constants.js'
+import { DOMAIN_NAME, LEGACY_DOMAIN_NAME } from './constants.js'
 import { BodyError, JSON_BODY_LIMIT, readJsonBody, requestRejection, sendJson } from './http.js'
 import { StoreError, type Store } from './store.js'
 
@@ -31,7 +31,9 @@ export const STORE_PATH = '/dsh-sideby-note/store'
  * the backend route for this domain. Both are read best-effort: a custom
  * backend (SQLite, a future medium) simply has no file path.
  */
-export function resolveStoreFile(ctx: Context): { path: string | null; backend: string | null; reason?: string } {
+export function resolveStoreFile(ctx: Context, name: typeof DOMAIN_NAME | typeof LEGACY_DOMAIN_NAME = DOMAIN_NAME): {
+  path: string | null; backend: string | null; reason?: string
+} {
   const storage = typeof ctx?.get === 'function' ? ctx.get('storage') : undefined
   const registry = storage && storage.backend
   if (!registry || typeof registry.get !== 'function') {
@@ -41,7 +43,7 @@ export function resolveStoreFile(ctx: Context): { path: string | null; backend: 
   const facility: unknown = ctx.get('storageDomain')
   const config = facility && typeof facility === 'object' && 'config' in facility ? facility.config : undefined
   const { routes, backend } = config && typeof config === 'object' ? config as Partial<DomainConfig> : {}
-  const routed = routes?.[DOMAIN_NAME] ?? backend
+  const routed = routes?.[name] ?? backend
   if (typeof routed !== 'string') {
     return { path: null, backend: null, reason: 'storage-unavailable' }
   }
@@ -50,13 +52,18 @@ export function resolveStoreFile(ctx: Context): { path: string | null; backend: 
       const backend = registry.get(routed)
       const root = backend && 'root' in backend ? backend.root : undefined
       if (typeof root === 'string' && root) {
-        return { path: path.resolve(root, `${DOMAIN_NAME}.json`), backend: routed }
+        return { path: path.resolve(root, `${name}.json`), backend: routed }
       }
     } catch {
       // The routed JSON backend could be unavailable in a custom profile.
     }
   }
   return { path: null, backend: routed, reason: 'backend-has-no-path' }
+}
+
+/** A per-domain route may leave existing blobs next to the former JSON store. */
+export function attachmentReadPath(ctx: Context): string | null {
+  return resolveStoreFile(ctx).path ?? resolveStoreFile(ctx, LEGACY_DOMAIN_NAME).path
 }
 
 function sendError(response: ServerResponse, error: unknown): void {

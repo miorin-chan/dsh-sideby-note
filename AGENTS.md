@@ -31,12 +31,13 @@ Before starting, read the one for the task:
   Update `atlas/settings.json` when settings or dependencies change.
 - The npm package is `@miorin/dsh-sideby-note`, the Cordis row id is `dsh-sideby-note`,
   and the UI name is 边记部 / Sideby Note.
-  Keep the upstream `dsh.aside-note` storage key and compatible formats, as specified
-  in the [implementation notes](docs/IMPLEMENTATION.md).
+  Write only `dsh.sideby-note` keys.
+  Follow the two-release read-only migration described in the [implementation notes](docs/IMPLEMENTATION.md).
 - `index.ts` and `host/` hold the Host storage, attachments, and session summary endpoints;
   client source lives in `src/client/`.
   Generated `.js` and `.mjs` files are ignored by Git.
-- Save notes in the Host `aside_note` domain shared with upstream; drafts and panel layout stay in the browser.
+- Save notes in the Host `sideby_note` domain.
+  Keep drafts and panel layout in the browser.
 
 ## Reusing native DSH UI
 

@@ -42,7 +42,7 @@ export const ja: Record<MessageKey, string> = {
   "storage.keptLocal": "ホストのメモを使用中です。このブラウザの古いメモは統合していません",
   "storage.notSwitched": "ホストのストレージを利用できないため、メモはこのブラウザに保存され、次回起動時に再試行します",
   "storage.hostError": "メモのストレージを利用できません",
-  "storage.inUse": "AsideNote がメモの保存先を使用しています。AsideNote を無効にしてから再接続してください。",
+  "storage.inUse": "メモの保存先は使用中です。使用中のプラグインを無効にしてから再接続してください。",
   "dock.open": "Sideby Note を開く",
   "dock.count": "{n} 件書きかけ",
   "toast.copied": "コピーしました",

@@ -35,7 +35,7 @@ const expectedRows = (locale: string) => [
 
 async function startWithHeaderEntry(page: Page, locale: string) {
   // The plugin hides its header entry at rest by default; show it for the entry shot.
-  await page.eval(`localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')`)
+  await page.eval(`localStorage.setItem('dsh.sideby-note.hide-header-entry', 'false')`)
   await page.reload()
   await page.waitFor(`document.readyState === 'complete' && Boolean(document.querySelector('[contenteditable="true"]'))`)
   await page.waitFor(`['light', 'dark'].includes(getComputedStyle(document.documentElement).colorScheme)`)
@@ -122,8 +122,8 @@ const pilot: Pilot = {
     if (typeof workspaceId !== 'string' || tables?.workspaces?.[workspaceId]?.path !== await realpath(workspace)) {
       throw new Error('Sideby Note fixture needs the prepared default workspace')
     }
-    await writeFile(join(storages, 'aside_note.json'), JSON.stringify({
-      unit: { name: 'aside_note', version: 1 },
+    await writeFile(join(storages, 'sideby_note.json'), JSON.stringify({
+      unit: { name: 'sideby_note', version: 1 },
       global: { version: 1, sidebyNoteScopeMode: 'workspace' },
       tables: {
         sessions: {},

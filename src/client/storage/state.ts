@@ -137,7 +137,7 @@ function ensureChannel(): BroadcastChannel | null {
   if (channel) return channel
   if (typeof BroadcastChannel !== 'function') return null
   try {
-    channel = new BroadcastChannel('dsh-aside-note')
+    channel = new BroadcastChannel('dsh-sideby-note')
   } catch {
     channel = null
   }

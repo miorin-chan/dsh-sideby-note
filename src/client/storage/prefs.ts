@@ -17,7 +17,7 @@ import {
 } from '../constants'
 import { normalizeArchiveOrder, normalizeOpenOrder, type SectionOrders } from '../domain/order'
 import type { ScopeMode } from '../scope'
-import { storage } from './codec'
+import { readBrowserItem, resetBrowserItem, storage } from './codec'
 import { pendingHostScopeMode, setHostScopeMode } from './ops'
 import { hostAuthoritative, hostPrefs, storageMode } from './state'
 
@@ -26,7 +26,7 @@ export function readPanelWidth() {
   const ls = storage()
   const max = Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, window.innerWidth - 32))
   try {
-    const saved = ls && Number(ls.getItem(PANEL_WIDTH_KEY))
+    const saved = ls && Number(readBrowserItem(ls, PANEL_WIDTH_KEY))
     if (Number.isFinite(saved) && saved > 0) return Math.max(PANEL_MIN_WIDTH, Math.min(max, saved))
   } catch {
     /* fall through */
@@ -49,7 +49,7 @@ export function writePanelWidth(width) {
 export function readPanelHeight() {
   const ls = storage()
   try {
-    const saved = ls && Number(ls.getItem(PANEL_HEIGHT_KEY))
+    const saved = ls && Number(readBrowserItem(ls, PANEL_HEIGHT_KEY))
     if (Number.isFinite(saved) && saved > 0) return saved
   } catch {
     /* fall through */
@@ -63,7 +63,7 @@ export function writePanelHeight(height) {
   if (!ls) return
   try {
     if (height > 0) ls.setItem(PANEL_HEIGHT_KEY, String(Math.round(height)))
-    else ls.removeItem(PANEL_HEIGHT_KEY)
+    else resetBrowserItem(ls, PANEL_HEIGHT_KEY, '0')
   } catch {
     /* storage is best effort */
   }
@@ -76,7 +76,7 @@ export function readScopeMode(): ScopeMode {
     return mode === 'global' ? 'global' : SCOPE_MODE_DEFAULT
   }
   try {
-    const saved = storage() && storage().getItem(SCOPE_MODE_KEY)
+    const saved = readBrowserItem(window.localStorage, SCOPE_MODE_KEY)
     return saved === 'global' ? 'global' : SCOPE_MODE_DEFAULT
   } catch {
     return SCOPE_MODE_DEFAULT
@@ -103,7 +103,7 @@ export function readSectionState() {
   const ls = storage()
   if (!ls) return fallback
   try {
-    const raw = ls.getItem(SECTION_STATE_KEY)
+    const raw = readBrowserItem(ls, SECTION_STATE_KEY)
     if (!raw) return fallback
     const saved = JSON.parse(raw)
     if (!saved || typeof saved !== 'object') return fallback
@@ -129,7 +129,7 @@ export function writeSectionState(state) {
 
 export function readSectionOrders(): SectionOrders {
   try {
-    const saved = JSON.parse(storage()?.getItem(SECTION_ORDER_KEY) ?? 'null')
+    const saved = JSON.parse(readBrowserItem(window.localStorage, SECTION_ORDER_KEY) ?? 'null')
     return { open: normalizeOpenOrder(saved?.open), done: normalizeArchiveOrder(saved?.done) }
   } catch {
     return { open: 'time', done: 'time' }
@@ -155,7 +155,7 @@ export interface EntryPreference {
 export function createEntryPreference(): EntryPreference {
   const readHidden = () => {
     try {
-      const raw = storage()?.getItem(HIDE_HEADER_ENTRY_KEY)
+      const raw = readBrowserItem(window.localStorage, HIDE_HEADER_ENTRY_KEY)
       if (raw === 'false' || raw === 'true') return raw === 'true'
     } catch {
       /* fall through */
@@ -210,7 +210,7 @@ export function normalizePopoverPlacement(value: unknown): PopoverPlacement {
 /** Preferred floating window placement; defaults to top-right ('right'). */
 export function readPopoverPlacement(): PopoverPlacement {
   try {
-    return normalizePopoverPlacement(storage()?.getItem(POPOVER_PLACEMENT_KEY))
+    return normalizePopoverPlacement(readBrowserItem(window.localStorage, POPOVER_PLACEMENT_KEY))
   } catch {
     return POPOVER_PLACEMENT_DEFAULT
   }

@@ -42,7 +42,7 @@ export const fr: Record<MessageKey, string> = {
   "storage.keptLocal": "Notes de l'hôte utilisées ; les anciennes notes de ce navigateur n'ont pas été fusionnées",
   "storage.notSwitched": "Le stockage de l'hôte est indisponible ; les notes restent dans ce navigateur et seront réessayées au prochain démarrage",
   "storage.hostError": "Le stockage des notes est indisponible",
-  "storage.inUse": "AsideNote utilise le stockage des notes. Désactivez AsideNote, puis reconnectez-vous.",
+  "storage.inUse": "Le stockage des notes est occupé. Désactivez le module qui l’utilise, puis reconnectez-vous.",
   "dock.open": "Ouvrir Sideby Note",
   "dock.count": "{n} ouvertes",
   "toast.copied": "Copié",

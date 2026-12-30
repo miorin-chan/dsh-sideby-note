@@ -3,7 +3,7 @@ import { WORKSPACE_STORAGE_KEY } from '../constants'
 import { uid } from '../domain/id'
 import { normalizeItems } from '../domain/items'
 import { UNASSIGNED_WORKSPACE, type NoteWorkspace } from '../scope'
-import { setAsideUnreadable, storage } from './codec'
+import { readBrowserItem, setAsideUnreadable, storage } from './codec'
 import { notifyTodoChange } from './events'
 import { mergeItems } from './merge'
 import { commitList, ensureWorkspace, moveListNote } from './ops'
@@ -49,32 +49,30 @@ export function emptyWorkspaceStore() {
 }
 
 /**
- * Read the browser workspace store; corrupt or unavailable reads as empty.
+ * Only readers may substitute an empty list when a failed read or backup returns null.
  * An unreadable payload is parked under `<key>.corrupt` before any write.
  */
 function readLocalStore() {
   const ls = storage()
-  if (!ls) return emptyWorkspaceStore()
+  if (!ls) return null
   let raw
   try {
-    raw = ls.getItem(WORKSPACE_STORAGE_KEY)
+    raw = readBrowserItem(ls, WORKSPACE_STORAGE_KEY)
   } catch {
-    return emptyWorkspaceStore()
+    return null
   }
   if (!raw) return emptyWorkspaceStore()
   let parsed
   try {
     parsed = JSON.parse(raw)
   } catch {
-    setAsideUnreadable(WORKSPACE_STORAGE_KEY, raw)
-    return emptyWorkspaceStore()
+    return setAsideUnreadable(WORKSPACE_STORAGE_KEY, raw) ? emptyWorkspaceStore() : null
   }
   const workspaces = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed.workspaces : undefined
   const broken = !parsed || typeof parsed !== 'object' || Array.isArray(parsed)
     || (workspaces !== undefined && (!workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces)))
   if (broken) {
-    setAsideUnreadable(WORKSPACE_STORAGE_KEY, raw)
-    return emptyWorkspaceStore()
+    return setAsideUnreadable(WORKSPACE_STORAGE_KEY, raw) ? emptyWorkspaceStore() : null
   }
   return {
     version: 1,
@@ -88,7 +86,7 @@ function readLocalStore() {
 /** Read the workspace-note store from the authoritative medium. */
 export function readWorkspaceStore() {
   if (hostAuthoritative()) return { version: 1, workspaces: { ...hostTable('workspaces') } }
-  return readLocalStore()
+  return readLocalStore() ?? emptyWorkspaceStore()
 }
 
 /** Persist the whole browser workspace store. */
@@ -120,7 +118,7 @@ export function readWorkspaceRecord(workspaceId) {
       seededSessionIds: seededOf(record),
     }
   }
-  const record = readLocalStore().workspaces[key]
+  const record = readLocalStore()?.workspaces[key]
   return {
     items: normalizeItems(record && record.items),
     updatedAt: record && Number.isFinite(record.updatedAt) ? record.updatedAt : 0,
@@ -146,6 +144,7 @@ export async function writeWorkspaceRecord(workspaceId, record, base = null) {
     return commitList(key, normalizeItems(record && record.items))
   }
   const store = readLocalStore()
+  if (!store) return false
   const previous = store.workspaces[key]
   const seededSource = Array.isArray(record.seededSessionIds) ? record : previous
   store.workspaces[key] = {
@@ -188,6 +187,7 @@ export function moveWorkspaceNote(
       return moveListNote(from, to, id, expectedLinkedSessionId, linkedSessionId)
     }
     const store = readLocalStore()
+    if (!store) return { ok: false }
     const fromRecord = store.workspaces[from]
     const toRecord = store.workspaces[to]
     const fromItems = normalizeItems(fromRecord?.items)
@@ -244,6 +244,7 @@ export async function migrateWorkspaceNotes(workspaces: NoteWorkspace[]) {
 
 function moveBrowserSessions(sessions: ReturnType<typeof readSessionStore>, owners: Map<string, string>) {
   const store = readLocalStore()
+  if (!store) return
   const moved = new Set(store.pendingSessionCleanup)
   for (const [sessionId, source] of Object.entries(sessions.sessions)) {
     if (moved.has(sessionId)) continue
@@ -273,6 +274,7 @@ function moveBrowserSessions(sessions: ReturnType<typeof readSessionStore>, owne
 
 /** Project the workspace filter or the aggregate view from the same records. */
 export function readVisibleNotes(workspaceId: string | null) {
+  if (storageMode() === 'probing') return []
   const records = workspaceId ? [[workspaceId, readWorkspaceRecord(workspaceId)]] as const : Object.entries(readWorkspaceStore().workspaces)
   return records.flatMap(([owner, record]) => normalizeItems(record?.items).map(item => ({
     ...item,

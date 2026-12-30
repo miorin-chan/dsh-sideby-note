@@ -4,7 +4,7 @@ import { bootBundle } from './testkit/bundle.mts'
 
 test('glossary edits use the actual note owner, allow over-long drafts, and reject stale or detached requests without speech', async t => {
   const stored = { version: 1, add: ' github ', linkedSessionId: null, workspaceId: 'target' }
-  const key = 'dsh.aside-note.drafts'
+  const key = 'dsh.sideby-note.drafts'
   let current
   const props = {
     useWorkspaces: select => select({ phase: 'ready', items: [

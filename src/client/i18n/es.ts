@@ -42,7 +42,7 @@ export const es: Record<MessageKey, string> = {
   "storage.keptLocal": "Se usan las notas del host; las notas antiguas de este navegador quedaron sin combinar",
   "storage.notSwitched": "El almacenamiento del host no está disponible; las notas siguen en este navegador y se reintentará al iniciar",
   "storage.hostError": "El almacenamiento de notas no está disponible",
-  "storage.inUse": "AsideNote está usando el almacén de notas. Desactive AsideNote y vuelva a conectar.",
+  "storage.inUse": "El almacén de notas está en uso. Desactiva el complemento que lo usa y vuelve a conectar.",
   "dock.open": "Abrir Sideby Note",
   "dock.count": "{n} abiertas",
   "toast.copied": "Copiado",

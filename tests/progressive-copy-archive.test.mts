@@ -56,7 +56,7 @@ async function bootHostApp(t: test.TestContext, options: {
 
   const app = await bootBundle(t, {
     prepare(window: any) {
-      window.localStorage.setItem('dsh.aside-note.storage-mode', 'host')
+      window.localStorage.setItem('dsh.sideby-note.storage-mode', 'host')
       if (options.localDesktop) {
         window.dshDesktop = { protocolVersion: 1 }
       }

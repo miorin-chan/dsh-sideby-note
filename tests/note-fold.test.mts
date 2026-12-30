@@ -3,7 +3,7 @@ import test from 'node:test'
 import { bootBundle } from './testkit/bundle.mts'
 import { pressRowButton } from './testkit/menu.mts'
 
-const WORKSPACE_KEY = 'dsh.aside-note.workspaces'
+const WORKSPACE_KEY = 'dsh.sideby-note.workspaces'
 const UNASSIGNED = 'sideby-note:unassigned'
 const lines = (name: string, count: number) => Array.from({ length: count }, (_, index) => `${name}${index + 1}`).join('\n')
 

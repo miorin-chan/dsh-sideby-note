@@ -1,17 +1,16 @@
 /**
  * The host-side note store.
  *
- * This module opens the `aside_note` domain lazily through `ctx.storageDomain`,
+ * This module opens the `sideby_note` domain lazily through `ctx.storageDomain`,
  * serves snapshots, and serializes mutations so two tabs editing different
- * notes cannot overwrite each other's records. DSH grants one owner for this
- * domain, which uses the same durable schema as AsideNote.
+ * notes cannot overwrite each other's records. DSH grants one owner per domain.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { Domain, KvTable } from '@deepseek-ai/dsh-storage-domain'
+import type { Domain, DomainFacility, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { ATTACHMENT_ID } from './attachment-metadata.js'
 import { unlinkOrphanAttachments } from './attachment-route.js'
-import { DOMAIN_NAME, TABLES } from './constants.js'
-import type { createSpec, ForwardedRecord, Note, Prefs, SessionRecord, WorkspaceRecord } from './store-spec.js'
+import { DOMAIN_NAME, LEGACY_DOMAIN_NAME, TABLES } from './constants.js'
+import type { createSpec, ForwardedRecord, Note, Prefs, SessionRecord, StoredPrefs, WorkspaceRecord } from './store-spec.js'
 import {
   newId,
   normalizeForwardedRecord,
@@ -36,7 +35,8 @@ const OPEN_ATTEMPTS = 3
 const OPEN_RETRY_MS = 80
 const MAX_RECENT_MOVES = 64
 
-type NoteDomain = Domain<ReturnType<typeof createSpec>>
+type NoteSpec = ReturnType<typeof createSpec>
+type NoteDomain = Domain<NoteSpec>
 
 interface SnapshotData {
   sessions: Record<string, SessionRecord>
@@ -65,11 +65,60 @@ function migrationEntries(value: unknown): [string, unknown][] {
   return Object.entries(value || {})
 }
 
-function isEmptySnapshot(data: SnapshotData): boolean {
-  return Object.keys(data.sessions).length === 0
-    && Object.keys(data.workspaces).length === 0
-    && Object.keys(data.forwarded).length === 0
-    && data.prefs?.migration === undefined
+function publicPrefs({ domainImport: _internal, ...prefs }: StoredPrefs): Prefs {
+  return prefs
+}
+
+function hasDomainData(domain: NoteDomain): boolean {
+  return Object.values(TABLES).some(table => domain.table(table).size > 0)
+    || Object.keys(domain.global.get()).some(key => key !== 'version')
+}
+
+async function openDomain(facility: DomainFacility, spec: NoteSpec): Promise<NoteDomain> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await facility.open(spec)
+    } catch (error) {
+      const code = errorProperty(error, 'code')
+      if (code !== 'already-open') {
+        const reason = code ?? (error instanceof Error ? error.message : 'open failed')
+        throw new StoreError('STORE_OPEN_FAILED', `${spec.name}.json cannot be opened (${reason})`, 503)
+      }
+      // A hot re-apply can race the previous store's asynchronous close.
+      if (attempt >= OPEN_ATTEMPTS) {
+        throw new StoreError('STORE_IN_USE', `${spec.name}.json is already open in another plugin`, 503)
+      }
+      await delay(OPEN_RETRY_MS)
+    }
+  }
+}
+
+/** DSH has no multi-table transaction. Publish the handle only after replaying the entire checkpoint. */
+async function importDomain(target: NoteDomain, openLegacy: () => Promise<NoteDomain>): Promise<void> {
+  let prefs = target.global.get()
+  if (!hasDomainData(target)) {
+    const source = await openLegacy()
+    try {
+      if (!hasDomainData(source)) return
+      prefs = {
+        ...publicPrefs(source.global.get()),
+        domainImport: {
+          sessions: [...source.table(TABLES.sessions).entries()],
+          workspaces: [...source.table(TABLES.workspaces).entries()],
+          forwarded: [...source.table(TABLES.forwarded).entries()],
+        },
+      }
+      await target.global.set(prefs)
+    } finally {
+      await source.close()
+    }
+  }
+  const pending = prefs.domainImport
+  if (!pending || pending === 'complete') return
+  for (const [id, row] of pending.sessions) await putIfMissing(target.table(TABLES.sessions), id, row)
+  for (const [id, row] of pending.workspaces) await putIfMissing(target.table(TABLES.workspaces), id, row)
+  for (const [id, row] of pending.forwarded) await putIfMissing(target.table(TABLES.forwarded), id, row)
+  await target.global.set({ ...prefs, domainImport: 'complete' })
 }
 
 /** Create the store bound to one plugin context. */
@@ -108,11 +157,11 @@ class Store {
         sessions: tableObject(domain.table(TABLES.sessions)),
         workspaces: tableObject(domain.table(TABLES.workspaces)),
         forwarded: tableObject(domain.table(TABLES.forwarded)),
-        prefs: domain.global.get() || {},
+        prefs: publicPrefs(domain.global.get()),
       }
       return {
         rev: this.rev,
-        empty: isEmptySnapshot(data),
+        empty: !hasDomainData(domain),
         data: structuredClone(data),
       }
     })
@@ -143,6 +192,8 @@ class Store {
   /** Release the domain; safe to call repeatedly. */
   async close(): Promise<void> {
     this.closed = true
+    // Drain ongoing writes and any short-lived legacy handle used by attachment cleanup.
+    await this.chain
     const domain = this.domain
     this.domain = undefined
     const opening = this.opening
@@ -192,23 +243,17 @@ class Store {
     } catch (error) {
       throw new StoreError('STORE_UNAVAILABLE', `note schema is unavailable (${errorProperty(error, 'message') ?? error})`, 503)
     }
-    let lastError: unknown
-    for (let attempt = 0; attempt < OPEN_ATTEMPTS; attempt += 1) {
-      try {
-        return await facility.open(createSpec())
-      } catch (error) {
-        lastError = error
-        // A hot re-apply can race the previous store's asynchronous close.
-        if (errorProperty(error, 'code') !== 'already-open') break
-        if (attempt + 1 < OPEN_ATTEMPTS) await delay(OPEN_RETRY_MS)
-      }
+    const spec = createSpec()
+    const domain = await openDomain(facility, spec)
+    try {
+      await importDomain(domain, () => openDomain(facility, { ...spec, name: LEGACY_DOMAIN_NAME }))
+      return domain
+    } catch (error) {
+      // A failed write may already be durable. Always retry from a fresh domain.
+      await domain.close().catch(() => undefined)
+      if (error instanceof StoreError) throw error
+      throw new StoreError('STORE_OPEN_FAILED', `${DOMAIN_NAME} import failed`, 503)
     }
-    const code = errorProperty(lastError, 'code')
-    if (code === 'already-open') {
-      throw new StoreError('STORE_IN_USE', `${DOMAIN_NAME}.json is already open in another plugin`, 503)
-    }
-    const reason = code ?? (lastError instanceof Error ? lastError.message : 'open failed')
-    throw new StoreError('STORE_OPEN_FAILED', `${DOMAIN_NAME}.json cannot be opened (${reason})`, 503)
   }
 
   async #apply(input: unknown) {
@@ -270,14 +315,32 @@ class Store {
 
     const next = normalizeWorkspaceRecord({ ...current, items: ordered, updatedAt: Date.now() }, key)
     await writeRecord(table, key, current, next)
-    if (removedIds.length > 0) {
-      const stillReferenced = new Set<string>()
-      for (const [, record] of table.entries()) collectAttachmentIds(record.items, stillReferenced)
-      for (const [, record] of domain.table(TABLES.sessions).entries()) collectAttachmentIds(record.items, stillReferenced)
-      await unlinkOrphanAttachments(this.ctx, removedIds, stillReferenced)
-    }
+    if (removedIds.length > 0) await this.#cleanAttachments(domain, removedIds)
     this.rev += 1
     return { rev: this.rev, record: next }
+  }
+
+  async #cleanAttachments(domain: NoteDomain, removed: string[]): Promise<void> {
+    // Both domains can reference the same blobs. A busy or unreadable source
+    // must leave them intact, even when the new domain no longer needs them.
+    try {
+      const facility = this.ctx.get('storageDomain')
+      if (!facility) return
+      const { createSpec } = await import('./store-spec.js')
+      const legacy = await facility.open({ ...createSpec(), name: LEGACY_DOMAIN_NAME })
+      const referenced = new Set<string>()
+      try {
+        for (const store of [domain, legacy]) {
+          for (const [, row] of store.table(TABLES.workspaces).entries()) collectAttachmentIds(row.items, referenced)
+          for (const [, row] of store.table(TABLES.sessions).entries()) collectAttachmentIds(row.items, referenced)
+        }
+        await unlinkOrphanAttachments(this.ctx, removed, referenced)
+      } finally {
+        await legacy.close()
+      }
+    } catch {
+      // Best-effort cleanup must never invalidate a saved edit.
+    }
   }
 
   async #moveNote(domain: NoteDomain, op: Record<string, unknown>) {
@@ -415,8 +478,7 @@ class Store {
   async #setPrefs(domain: NoteDomain, op: Record<string, unknown>) {
     const patch = op.patch
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw bad('patch must be an object')
-    const current: Partial<Prefs> = domain.global.get() || {}
-    const next: Prefs = { ...current, version: 1 }
+    const next: StoredPrefs = { ...domain.global.get() }
     const mode = 'scopeMode' in patch ? patch.scopeMode : undefined
     if (mode !== 'workspace' && mode !== 'global') {
       throw bad("scopeMode must be 'workspace' or 'global'")
@@ -424,14 +486,14 @@ class Store {
     next.sidebyNoteScopeMode = mode
     await domain.global.set(next)
     this.rev += 1
-    return { rev: this.rev, prefs: next }
+    return { rev: this.rev, prefs: publicPrefs(next) }
   }
 
   async #migrate(domain: NoteDomain, op: Record<string, unknown>) {
     const rawSnapshot = op.snapshot
     if (!rawSnapshot || typeof rawSnapshot !== 'object' || Array.isArray(rawSnapshot)) throw bad('snapshot must be an object')
     const snapshot = rawSnapshot as Record<string, unknown>
-    const current: Partial<Prefs> = domain.global.get() || {}
+    const current = domain.global.get()
     if (current.migration?.complete === true) {
       await this.#migrateRegisteredSessions(domain)
       return { rev: this.rev, migrated: 0, notesMigrated: 0, alreadyComplete: true }
@@ -441,7 +503,7 @@ class Store {
     const forwarded = domain.table(TABLES.forwarded)
     // Recheck under the store's operation queue in case the file gained data
     // since the browser fetched its snapshot.
-    if (current.migration === undefined && (sessions.size || workspaces.size || forwarded.size)) {
+    if (current.migration === undefined && hasDomainData(domain)) {
       return { rev: this.rev, migrated: 0, notesMigrated: 0, keptLocal: true }
     }
     const source = current.migration?.source ?? (text(op.source) || 'localStorage')
@@ -479,7 +541,7 @@ class Store {
       }
     }
 
-    const merged: Prefs = { ...current, version: 1 }
+    const merged: StoredPrefs = { ...current }
     const prefs = snapshot.prefs && typeof snapshot.prefs === 'object' ? snapshot.prefs as Record<string, unknown> : {}
     if (current.scopeMode === undefined && (prefs.scopeMode === 'workspace' || prefs.scopeMode === 'session')) {
       merged.scopeMode = prefs.scopeMode

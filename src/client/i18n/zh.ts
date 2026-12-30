@@ -40,7 +40,7 @@ export const zh = {
   "storage.keptLocal": "已使用宿主便笺；本浏览器的旧便笺未合并",
   "storage.notSwitched": "宿主存储暂不可用，便笺仍保存在本浏览器，下次启动会重试",
   "storage.hostError": "便笺存储暂不可用",
-  "storage.inUse": "旁边记（AsideNote）正在使用便笺存储。请停用旁边记，再重新连接",
+  "storage.inUse": "便笺存储正被占用。请停用正在使用它的插件，再重新连接",
   "dock.open": "打开边记部",
   "dock.count": "{n} 条待续",
   "toast.copied": "已复制",

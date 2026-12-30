@@ -8,7 +8,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import { ATTACHMENT_ID, MAX_ATTACHMENT_BYTES } from './attachment-metadata.js'
 import { requestRejection, sendJson } from './http.js'
-import { resolveStoreFile } from './store-route.js'
+import { attachmentReadPath, resolveStoreFile } from './store-route.js'
 
 const ATTACHMENTS_PATH = '/dsh-sideby-note/attachments'
 export const ATTACHMENT_SIDECAR = 'dsh-sideby-note-attachments'
@@ -169,7 +169,7 @@ export function registerAttachmentRoute(server: Pick<WebServer, 'register'>, ctx
         return
       }
       try {
-        const { path } = resolveStoreFile(ctx)
+        const path = request.method === 'GET' ? attachmentReadPath(ctx) : resolveStoreFile(ctx).path
         if (!path) {
           throw new AttachmentError(503, 'ATTACHMENT_UNAVAILABLE', 'attachments require a JSON note store')
         }

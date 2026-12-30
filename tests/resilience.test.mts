@@ -13,13 +13,13 @@ const note = (id, text, createdAt, extra = {}) => ({
 })
 
 const seedSession = (window, items) => {
-  window.localStorage.setItem('dsh.aside-note', JSON.stringify({
+  window.localStorage.setItem('dsh.sideby-note', JSON.stringify({
     version: 1,
     sessions: { 'session-1': { sessionId: 'session-1', updatedAt: 1, items } },
   }))
 }
 
-const WORKSPACE_KEY = 'dsh.aside-note.workspaces'
+const WORKSPACE_KEY = 'dsh.sideby-note.workspaces'
 const UNASSIGNED = 'sideby-note:unassigned'
 const standaloneItems = window => JSON.parse(window.localStorage.getItem(WORKSPACE_KEY))
   .workspaces[UNASSIGNED].items
@@ -83,7 +83,7 @@ test('关闭时淡出，立即交还焦点并停止缩放，动画结束后移�
   assert.equal(escape.defaultPrevented, false)
   app.window.dispatchEvent(new app.window.MouseEvent('pointermove', { clientX: 350 }))
   app.window.dispatchEvent(new app.window.MouseEvent('pointerup'))
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.panel-width'), null)
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.panel-width'), null)
   await app.act(async () => fade.resolve())
   assert.equal(panel.isConnected, false)
   await app.dispose()
@@ -91,7 +91,7 @@ test('关闭时淡出，立即交还焦点并停止缩放，动画结束后移�
 
 test('居中浮窗淡入中关闭再重开，旧动画取消不影响新浮窗和草稿', async t => {
   const app = await bootBundle(t, {
-    prepare: window => window.localStorage.setItem('dsh.aside-note.popover-placement', 'center'),
+    prepare: window => window.localStorage.setItem('dsh.sideby-note.popover-placement', 'center'),
   })
   const panel = await app.open()
   assert.equal(panel.dataset.placement, 'center')
@@ -186,7 +186,7 @@ test('无工作区时只显示全局并写入未归属清单', async t => {
   assert.deepEqual(rowsOf(app.popover).map(textOf), ['不绑定工作区的便笺', '其他工作区的便笺'],
     'Global still orders by time when there is no current workspace')
   assert.deepEqual(JSON.parse(app.window.localStorage.getItem(WORKSPACE_KEY)).workspaces['ws-other'], existingList)
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note'), null, 'no legacy session list is created')
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note'), null, 'no legacy session list is created')
   await app.dispose()
 })
 
@@ -194,7 +194,7 @@ test('空白会话遵循显式全局选择', async t => {
   const app = await bootBundle(t, {
     prepare: window => {
       seedSession(window, [note('a', '甲', 1)])
-      window.localStorage.setItem('dsh.aside-note.scope-mode', 'global')
+      window.localStorage.setItem('dsh.sideby-note.scope-mode', 'global')
     },
     props: { ...workspaceProps(), ...blankSessions() },
   })
@@ -205,7 +205,7 @@ test('空白会话遵循显式全局选择', async t => {
   assert.equal(app.popover.querySelector('.dsh-an-scopeName').textContent, '共享工作区')
   assert.equal(app.popover.querySelector('[data-scope-mode="global"]').getAttribute('aria-pressed'), 'true')
   assert.deepEqual(rowsOf(app.popover).map(textOf), ['甲'])
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.scope-mode'), 'global',
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.scope-mode'), 'global',
     'opening a blank session does not rewrite the stored choice')
   await app.dispose()
 })
@@ -646,8 +646,8 @@ test('面板宽高夹在边界内并支持复位', async t => {
       handle.dispatchEvent(new app.window.KeyboardEvent('keydown', { key, bubbles: true }))
     })
   }
-  const width = () => Number(app.window.localStorage.getItem('dsh.aside-note.panel-width'))
-  const height = () => Number(app.window.localStorage.getItem('dsh.aside-note.panel-height'))
+  const width = () => Number(app.window.localStorage.getItem('dsh.sideby-note.panel-width'))
+  const height = () => Number(app.window.localStorage.getItem('dsh.sideby-note.panel-height'))
 
   for (let i = 0; i < 40; i += 1) await press('ArrowLeft')
   const max = Math.min(720, app.window.innerWidth - 32)
@@ -681,7 +681,7 @@ test('面板宽高夹在边界内并支持复位', async t => {
 
   await press('Home')
   assert.equal(width(), 360)
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.panel-height'), null)
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.panel-height'), null)
   assert.equal(app.popover.style.height, '')
   await app.dispose()
 })
@@ -749,13 +749,13 @@ test('迁移失败时保留源记录且重试不重复', async t => {
   })
   const storage = app.window.localStorage
   assert.equal(storage.getItem(WORKSPACE_KEY), null, 'the destination write failed')
-  assert.deepEqual(JSON.parse(storage.getItem('dsh.aside-note')).sessions['session-1'].items, legacyNotes)
+  assert.deepEqual(JSON.parse(storage.getItem('dsh.sideby-note')).sessions['session-1'].items, legacyNotes)
 
   failWrite = false
   await app.remount(workspaceProps())
   const migrated = () => JSON.parse(storage.getItem(WORKSPACE_KEY)).workspaces['ws-1']
   assert.deepEqual(migrated().items.map(item => item.id), ['a', 'b'])
-  assert.deepEqual(JSON.parse(storage.getItem('dsh.aside-note')).sessions, {}, 'the successful retry removes the source')
+  assert.deepEqual(JSON.parse(storage.getItem('dsh.sideby-note')).sessions, {}, 'the successful retry removes the source')
 
   const first = migrated()
   await app.remount(workspaceProps())
@@ -771,7 +771,7 @@ test('切换范围本身不写入任何清单', async t => {
   await app.open()
   await app.settle(40)
 
-  const storedLists = () => [app.window.localStorage.getItem('dsh.aside-note'), app.window.localStorage.getItem(WORKSPACE_KEY)]
+  const storedLists = () => [app.window.localStorage.getItem('dsh.sideby-note'), app.window.localStorage.getItem(WORKSPACE_KEY)]
   const before = storedLists()
 
   const input = app.popover.querySelector('.dsh-an-input')
@@ -789,7 +789,7 @@ test('切换范围本身不写入任何清单', async t => {
 
 test('畸形记录被清洗而不是渲染成乱码', async t => {
   const app = await bootBundle(t, {
-    prepare: window => window.localStorage.setItem('dsh.aside-note', JSON.stringify({
+    prepare: window => window.localStorage.setItem('dsh.sideby-note', JSON.stringify({
       version: 1,
       sessions: {
         'session-1': {
@@ -863,7 +863,7 @@ test('大清单仍可展示与新增', async t => {
 })
 
 test('旧前缀偏好不会影响递入', async t => {
-  const legacyKey = 'dsh.aside-note.forward-prefix'
+  const legacyKey = 'dsh.sideby-note.forward-prefix'
   const app = await bootBundle(t, {
     prepare: window => {
       seedSession(window, [note('a', '原始便笺', 1)])
@@ -891,7 +891,7 @@ test('归档条目没有再次递入操作', async t => {
   assert.equal(composer.value, '要递入的')
   assert.ok(row().classList.contains('dsh-an-rowArchived'))
   assert.ok(row().querySelector('.dsh-an-insert') == null)
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.forwarded'), null)
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.forwarded'), null)
   await app.dispose()
 })
 
@@ -1007,7 +1007,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   const app = await bootBundle(t, {
     defaultHeaderEntry: true,
     shortcuts,
-    prepare: win => { win.localStorage.setItem('dsh.aside-note.popover-placement', 'bogus') },
+    prepare: win => { win.localStorage.setItem('dsh.sideby-note.popover-placement', 'bogus') },
   })
   assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'header entry is hidden at rest by default')
 
@@ -1063,7 +1063,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   // Live switching placement to 'center' moves the open popover to center, flips corner
   // to bottom-right, and hides the temporary header button immediately.
   await app.act(async () => { tabFor('center').click() })
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.popover-placement'), 'center')
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.popover-placement'), 'center')
   assert.equal(tabFor('center')?.getAttribute('aria-selected'), 'true')
   assert.equal(Boolean(app.document.querySelector('.dsh-an-headerBtn')), false, 'temporary button unmounts in center mode')
   const centeredPopover = app.document.querySelector('.dsh-an-popover')
@@ -1074,7 +1074,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
 
   // Live switching placement back to 'right' remounts the temporary header button and restores bottom-left corner.
   await app.act(async () => { tabFor('right').click() })
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.popover-placement'), 'right')
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.popover-placement'), 'right')
   assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'temporary button remounts when switched back to right')
   const restoredPopover = app.document.querySelector('.dsh-an-popover')
   assert.equal(restoredPopover?.getAttribute('data-placement'), 'right')
@@ -1103,7 +1103,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
     tabFor('center').click()
   })
   assert.equal(toggle().getAttribute('aria-checked'), 'false')
-  assert.equal(app.window.localStorage.getItem('dsh.aside-note.hide-header-entry'), 'false')
+  assert.equal(app.window.localStorage.getItem('dsh.sideby-note.hide-header-entry'), 'false')
   const permanentBtn = app.document.querySelector('._headerUtilities > .dsh-an-headerBtn')
   assert.ok(permanentBtn, 'header entry stays mounted when hiding is disabled')
 
@@ -1117,7 +1117,7 @@ test('插件详情页默认隐藏顶部入口且默认右上角浮窗，支持�
   assert.equal(Boolean(app.document.querySelector('.dsh-an-popover')), false)
   assert.ok(app.document.querySelector('._headerUtilities > .dsh-an-headerBtn'), 'permanent button remains after close')
 
-  const key = 'dsh.aside-note.hide-header-entry'
+  const key = 'dsh.sideby-note.hide-header-entry'
   await app.act(async () => host.querySelector('[data-dsh-sideby-note-hide-header] [data-knobs-toggle]').click())
   assert.equal(app.window.localStorage.getItem(key), 'true')
   const sync = async value => app.act(async () => {
@@ -1199,7 +1199,7 @@ test('隐藏顶部入口且设为居中后按快捷键在 main 区域中央开�
     defaultHeaderEntry: true,
     shortcuts,
     services: { layout },
-    prepare: win => { win.localStorage.setItem('dsh.aside-note.popover-placement', 'center') },
+    prepare: win => { win.localStorage.setItem('dsh.sideby-note.popover-placement', 'center') },
   })
   Object.defineProperty(app.window, 'innerWidth', { value: 1200, configurable: true })
   Object.defineProperty(app.window, 'innerHeight', { value: 800, configurable: true })
@@ -1343,7 +1343,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
     services,
     fetch: availableWorkspace,
     prepare: window => {
-      window.localStorage.setItem('dsh.aside-note.workspaces', JSON.stringify({
+      window.localStorage.setItem('dsh.sideby-note.workspaces', JSON.stringify({
         version: 1,
         workspaces: {
           'ws-a': {
@@ -1454,7 +1454,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   // Typing in the Global Panel persists the single global draft and updates the trailing count on submit.
   const mainInput = stage.querySelector('.dsh-an-input')
   await typeInto(app, mainInput, '全局面板新草稿')
-  const savedDrafts = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.drafts'))
+  const savedDrafts = JSON.parse(app.window.localStorage.getItem('dsh.sideby-note.drafts'))
   assert.equal(savedDrafts.add, '全局面板新草稿')
   assert.equal(savedDrafts.workspaceId, 'sideby-note:unassigned')
   assert.equal(savedDrafts.sessions, undefined)
@@ -1473,7 +1473,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   await app.act(async () => {
     stage.querySelector('.dsh-an-add').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
   })
-  const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces
+  const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.sideby-note.workspaces')).workspaces
   assert.ok(storedWorkspaces['ws-a'].items.some(item => item.text === '工作区 Alpha 第二条'))
 
   // Manual archive copies and archives inline and keeps ordinary navigation on archived rows.
@@ -1486,7 +1486,7 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.ok(resubmitted.querySelector('.dsh-an-workspaceJump [data-test-icon="insert"]'))
   await pressRowButton(app.act, resubmitted, '复制并归档')
   assert.deepEqual(stageCopied, ['工作区 Alpha 第二条'])
-  const archivedInStage = JSON.parse(app.window.localStorage.getItem('dsh.aside-note.workspaces'))
+  const archivedInStage = JSON.parse(app.window.localStorage.getItem('dsh.sideby-note.workspaces'))
     .workspaces['ws-a'].items.find(item => item.text === '工作区 Alpha 第二条')
   assert.equal(archivedInStage.done, true, 'archiving from the global view writes the note\'s own workspace')
   if (!stage.querySelector('.dsh-an-rowArchived')) await app.act(async () => stage.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click())
@@ -1517,7 +1517,7 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
           },
         } },
         prepare: window => {
-          window.localStorage.setItem('dsh.aside-note.section-order', JSON.stringify({ open: 'manual' }))
+          window.localStorage.setItem('dsh.sideby-note.section-order', JSON.stringify({ open: 'manual' }))
           window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ version: 1, workspaces: {
             'ws-1': { workspaceId: 'ws-1', updatedAt: 2, items: [
               note('a', '原文', 2, { linkedSessionId: 'session-1' }), note('b', '另一条', 1),

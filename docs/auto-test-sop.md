@@ -8,33 +8,45 @@
 
 - 记录运行中的 profile、现有插件来源和待部署的 Git 提交。
   可在「插件」详情或 DSH 插件管理工具中确认来源。
-- 确认宿主清单位于 `$DSH_HOME/storages/aside_note.json`（或当前存储后端配置目录）。
+- 核对 `$DSH_HOME/storages/sideby_note.json` 和兼容期旧清单 `aside_note.json` 的实际位置。
   等正在保存的便笺和附件写入完毕后，一起复制清单及其旁边的 `dsh-sideby-note-attachments/`。
-  默认清单位于 `$DSH_HOME/storages/aside_note.json`。
+  两份清单位于同一目录时只备份一份附件。
 - 备份范围限于 `$DSH_HOME` 下的宿主清单和附件目录。
   宿主清单尚未创建时，在验收记录中写明该状态。
 - 备份留在本机私有目录。验收记录只保留备份路径、数据范围和校验结果。
 
 宿主清单存在时，在 macOS 可用下面的命令复制并核对宿主文件。
-按面板显示的路径设置 `SIDEBY_NOTE_STORE`，或使用默认值。
+自定义后端目录时，分别设置 `SIDEBY_NOTE_STORE` 和 `SIDEBY_NOTE_LEGACY_STORE` 为新旧清单的完整路径。
 `SIDEBY_NOTE_BACKUP_ROOT` 可指定已有写权限的本机备份目录。
 
 ```bash
 set -e
 umask 077
 sideby_home=${DSH_HOME:-$HOME/.dsh}
-sideby_store=${SIDEBY_NOTE_STORE:-$sideby_home/storages/aside_note.json}
-sideby_attachments="$(dirname "$sideby_store")/dsh-sideby-note-attachments"
+sideby_store=${SIDEBY_NOTE_STORE:-$sideby_home/storages/sideby_note.json}
+sideby_legacy=${SIDEBY_NOTE_LEGACY_STORE:-$(dirname "$sideby_store")/aside_note.json}
 sideby_backup_root=${SIDEBY_NOTE_BACKUP_ROOT:-$sideby_home/backups/sideby-note}
-test -f "$sideby_store"
 mkdir -p "$sideby_backup_root"
 sideby_backup=$(mktemp -d "${sideby_backup_root%/}/sideby-note.XXXXXXXX")
-cp -p "$sideby_store" "$sideby_backup/aside_note.json"
-if test -d "$sideby_attachments"; then
-  cp -R -p -P "$sideby_attachments" "$sideby_backup/dsh-sideby-note-attachments"
-  diff -qr "$sideby_attachments" "$sideby_backup/dsh-sideby-note-attachments"
-fi
-cmp -s "$sideby_store" "$sideby_backup/aside_note.json"
+for name in sideby_note aside_note; do
+  source_file=$sideby_store
+  if [ "$name" = aside_note ]; then source_file=$sideby_legacy; fi
+  source_dir=$(dirname "$source_file")
+  destination="$sideby_backup/$name"
+  mkdir -p "$destination"
+  if [ -f "$source_file" ]; then
+    cp -p "$source_file" "$destination/$name.json"
+    cmp -s "$source_file" "$destination/$name.json"
+  else
+    printf 'Missing: %s\n' "$source_file"
+  fi
+  if [ "$name" = aside_note ] && [ "$source_dir" = "$(dirname "$sideby_store")" ]; then continue; fi
+  attachments="$source_dir/dsh-sideby-note-attachments"
+  if [ -d "$attachments" ]; then
+    cp -R -p -P "$attachments" "$destination/"
+    diff -qr "$attachments" "$destination/dsh-sideby-note-attachments"
+  fi
+done
 printf 'Backup: %s\n' "$sideby_backup"
 ```
 
@@ -53,6 +65,8 @@ printf 'Backup: %s\n' "$sideby_backup"
 ## 3. 在当前 GUI 验收
 
 - 打开现有会话的边记部，确认入口、角标、面板和既有便笺可读。
+- 升级时核对新清单、旧便笺、附件、草稿和入口偏好。
+  关闭再打开一次，确认内容没有重复，旧清单没有被写入。
 - 按改动场景走一遍主要交互。列表排序可用已有数据切换工作区与「全局」，核对待续、归档及工作区跳转后的顺序。
 - 验收斜杠指令时，在空白输入框键入 `/` 并确认仅行首显示 `/sideby-note` 与 `/summarize-note`，
   正文后输入 `/` 不再列出这两项；在行首分别用 `Tab`、`Enter`、点击及空格认领 `/sideby-note`，

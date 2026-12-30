@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { bootBundle } from './testkit/bundle.mts'
 
-const key = 'dsh.aside-note.workspaces'
+const key = 'dsh.sideby-note.workspaces'
 const note = { id: 'a', text: '便笺正文', linkedSessionId: 's', done: false, createdAt: 1, updatedAt: 1 }
 
 async function setup(t, { archived = false, removed = false, viewer = undefined, items = [note], cordisRoot = undefined } = {}) {

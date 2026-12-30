@@ -11,6 +11,7 @@
  *   state, never a silent fallback that would fork the data.
  */
 import { fetchSnapshot } from './host-client'
+import { storage } from './codec'
 import { migrate } from './ops'
 import {
   hasLegacyData,
@@ -20,6 +21,8 @@ import {
   readLegacySnapshot,
   rememberStorageNotice,
   shouldNoticeStorage,
+  upgradeDeviceStorage,
+  upgradeLocalNotes,
 } from './legacy'
 import { notifyStoreError, notifyStoreNotice, notifyStoreReady } from './events'
 import {
@@ -44,15 +47,14 @@ function failureOf(error: unknown): HostFailure {
   }
 }
 
-function refuse(failure: HostFailure): StorageMode {
-  const readOnly = storageMode() === 'error' || hostModeMarked() || failure.code === 'STORE_IN_USE'
-  const mode = readOnly ? 'error' : 'local'
+function refuse(failure: HostFailure, readOnly: boolean): StorageMode {
+  const mode = readOnly || failure.code === 'STORE_IN_USE' ? 'error' : 'local'
   setStorageFailure(failure)
   setStorageMode(mode)
   notifyStoreReady()
   if (shouldNoticeStorage(failure.code)) {
     rememberStorageNotice(failure.code)
-    if (readOnly) notifyStoreError({ code: failure.code, message: failure.message })
+    if (mode === 'error') notifyStoreError({ code: failure.code, message: failure.message })
     else notifyStoreNotice({ kind: 'notSwitched', code: failure.code })
   }
   return mode
@@ -60,55 +62,44 @@ function refuse(failure: HostFailure): StorageMode {
 
 async function runBoot(): Promise<StorageMode> {
   startCrossTabSync()
-  const marked = hostModeMarked()
-
-  // Already switched: the host is the only truth. No localStorage fallback.
-  if (marked) {
-    try {
-      const snapshot = await fetchSnapshot()
-      hydrateHost(snapshot.data)
-      setStorageFailure(null)
-      setStorageMode('host')
-      notifyStoreReady()
-      return 'host'
-    } catch (error) {
-      return refuse(failureOf(error))
-    }
-  }
+  const connected = storageMode() === 'host'
+  const marked = storage() !== null && hostModeMarked()
+  upgradeDeviceStorage()
 
   let snapshot
   try {
     snapshot = await fetchSnapshot()
   } catch (error) {
-    return refuse(failureOf(error))
+    // Another tab can switch while the probe is in flight. Check again before allowing local writes.
+    const readOnly = connected || storageMode() === 'error' || marked || (storage() !== null && hostModeMarked())
+    const failure = failureOf(error)
+    if (!readOnly && failure.code !== 'STORE_IN_USE') upgradeLocalNotes()
+    return refuse(failure, readOnly)
   }
 
-  // Take the legacy snapshot after the probe succeeds. Note writes remain
-  // blocked until the new authoritative snapshot is ready.
-  const legacy = readLegacySnapshot()
-  const incomplete = snapshot.data.prefs?.migration?.complete === false
-  const localNoteCount = legacyNoteCount(legacy)
-
-  try {
-    if (incomplete || snapshot.empty) {
-      // A previous attempt may have stopped midway; re-sending is idempotent.
-      if (hasLegacyData(legacy)) {
-        const result = await migrate(legacy)
-        snapshot = await fetchSnapshot()
-        if (result.keptLocal && localNoteCount > 0) notifyStoreNotice({ kind: 'keptLocal' })
-        else if (!result.alreadyComplete && result.notesMigrated > 0) {
-          notifyStoreNotice({ kind: 'migrated', count: result.notesMigrated })
-        }
+  // A completely blocked browser store cannot contribute a snapshot. An accessible store
+  // with a failed key read must be retried before a partial import can become permanent.
+  if (connected && !marked) markHostMode()
+  if (!connected && !marked && storage() && !hostModeMarked()) {
+    const legacy = readLegacySnapshot()
+    const incomplete = snapshot.data.prefs?.migration?.complete === false
+    const localNoteCount = legacyNoteCount(legacy)
+    if ((incomplete || snapshot.empty) && hasLegacyData(legacy)) {
+      // Record success before refreshing. If the refresh fails, do not reopen the browser copy.
+      const result = await migrate(legacy)
+      markHostMode()
+      snapshot = await fetchSnapshot()
+      if (result.keptLocal && localNoteCount > 0) notifyStoreNotice({ kind: 'keptLocal' })
+      else if (!result.alreadyComplete && result.notesMigrated > 0) {
+        notifyStoreNotice({ kind: 'migrated', count: result.notesMigrated })
       }
-    } else if (localNoteCount > 0) {
-      notifyStoreNotice({ kind: 'keptLocal' })
+    } else {
+      markHostMode()
+      if (!incomplete && !snapshot.empty && localNoteCount > 0) notifyStoreNotice({ kind: 'keptLocal' })
     }
-  } catch (error) {
-    return refuse(failureOf(error))
   }
 
   hydrateHost(snapshot.data)
-  markHostMode()
   setStorageFailure(null)
   setStorageMode('host')
   notifyStoreReady()
@@ -131,7 +122,7 @@ export function retryStorage(): Promise<StorageMode> {
 function startBoot(): Promise<StorageMode> {
   inFlight = true
   booting = runBoot()
-    .catch(error => refuse(failureOf(error)))
+    .catch(error => refuse(failureOf(error), true))
     .finally(() => { inFlight = false })
   return booting
 }

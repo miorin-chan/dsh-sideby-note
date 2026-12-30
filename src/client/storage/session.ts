@@ -1,6 +1,6 @@
 /** Read and retire legacy session records during workspace migration. */
 import { SESSION_STORAGE_KEY } from '../constants'
-import { setAsideUnreadable, storage } from './codec'
+import { readBrowserItem, setAsideUnreadable, storage } from './codec'
 import { notifyTodoChange } from './events'
 import { hostAuthoritative, hostTable } from './state'
 
@@ -22,7 +22,7 @@ function readLocalStore() {
   if (!ls) return emptySessionStore()
   let raw
   try {
-    raw = ls.getItem(SESSION_STORAGE_KEY)
+    raw = readBrowserItem(ls, SESSION_STORAGE_KEY)
   } catch {
     return emptySessionStore()
   }

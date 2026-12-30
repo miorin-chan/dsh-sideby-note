@@ -1,8 +1,8 @@
 /**
- * The v1 storage schema shared with AsideNote.
+ * Sideby Note v1 storage schema and import checkpoint.
  *
- * `aside_note` is a `single`-layout domain: every list and preference lives in
- * `$DSH_HOME/storages/aside_note.json`, published atomically by the JSON
+ * `sideby_note` is a `single`-layout domain: every list and preference lives in
+ * `$DSH_HOME/storages/sideby_note.json`, published atomically by the JSON
  * backend. The schema below is the durable boundary — the browser must reach
  * it only through the host route, never by writing the file itself.
  *
@@ -86,6 +86,20 @@ export type WorkspaceRecord = z.infer<typeof workspaceSchema>
 export type ForwardedRecord = z.infer<typeof forwardedSchema>
 export type Prefs = z.infer<typeof prefsSchema>
 
+// One durable global write captures the source before any individual table writes.
+// Keep recovery independent of the browser migration and of the old domain reader.
+const storedPrefsSchema = prefsSchema.extend({
+  domainImport: z.union([
+    z.literal('complete'),
+    z.object({
+      sessions: z.array(z.tuple([z.string(), sessionSchema])),
+      workspaces: z.array(z.tuple([z.string(), workspaceSchema])),
+      forwarded: z.array(z.tuple([z.string(), forwardedSchema])),
+    }),
+  ]).optional(),
+})
+export type StoredPrefs = z.infer<typeof storedPrefsSchema>
+
 // The Host domain types pin Zod 4.6.6 and this package uses 4.6.7 or newer.
 // The domain reads schemas through parse and safeParse, which share the same contract.
 function domainSchema<T>(schema: Pick<z.ZodType<T>, 'parse' | 'safeParse'>): DomainTableSpec<string, T>['valueSchema'] {
@@ -94,7 +108,7 @@ function domainSchema<T>(schema: Pick<z.ZodType<T>, 'parse' | 'safeParse'>): Dom
 
 /** Build the domain spec handed to `ctx.storageDomain.open()`. */
 export function createSpec() {
-  const global: DomainGlobalSpec<Prefs> = { schema: domainSchema(prefsSchema), initial: { version: 1 } }
+  const global: DomainGlobalSpec<StoredPrefs> = { schema: domainSchema(storedPrefsSchema), initial: { version: 1 } }
   const spec = {
     name: DOMAIN_NAME,
     version: DOMAIN_VERSION,

@@ -2,7 +2,7 @@
  * Host half of the Sideby Note panel.
  *
  * Owns the durable note store through DSH's storage domain
- * (`$DSH_HOME/storages/aside_note.json`) and serves notes and attachments over
+ * (`$DSH_HOME/storages/sideby_note.json`) and serves notes and attachments over
  * authenticated routes, because browser code cannot reach host storage directly.
  *
  * The store route is registered even when storage is not mounted: it answers

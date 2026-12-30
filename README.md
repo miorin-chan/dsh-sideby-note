@@ -6,7 +6,7 @@
 >
 > - Display name is **Sideby Note** (边记部); the npm package is `@miorin/dsh-sideby-note` and the plugin ID is `dsh-sideby-note`.
 > - **Analytics removed:** no Tencent Cloud RUM SDK, reporting code, or analytics setting is included.
-> - Keeps `dsh.aside-note.*` storage keys and migrates legacy session notes automatically; screenshots below show this fork.
+> - Uses `dsh.sideby-note` keys for browser data. Upgrade during the two-release transition to import older notes and settings.
 
 Sideby Note is a lightweight workspace notes panel for DeepSeek Harness (DSH).
 Jot down follow-ups and attachments (up to 10 files, 25 MiB each) beside the conversation,
@@ -82,8 +82,13 @@ Unlink a note or choose **Rewind**, select a different workspace under **Add to�
 Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive**
 for attachment-only notes; **Unarchive** on archived notes) at the row's end.
 If a text note is archived but copying fails, click **Copy again** below the note input to copy the archived text.
-Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback),
-while unsent drafts, header button visibility, and panel size stay in the current browser.
+Notes persist in the host file `~/.dsh/storages/sideby_note.json` (with browser fallback), while unsent drafts,
+header button visibility, and panel size stay in the current browser.
+
+During the first two releases after 0.1.12, open Sideby Note in each browser you used.
+On first use it imports the previous host store (`aside_note.json`) into an empty store
+and reads missing browser data from `dsh.aside-note` keys.
+New data takes precedence. The old copies stay in place and do not receive future edits.
 
 Enable DSH's **Voice input** bundle to add a microphone to the note composer: record,
 stop, and review the transcript before pressing `Enter` to save.

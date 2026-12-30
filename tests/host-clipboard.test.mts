@@ -17,6 +17,7 @@ const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).di
 
 async function fixture(t: test.TestContext, options: {
   backend?: string
+  legacyBackend?: string
   supported?: boolean
   env?: NodeJS.ProcessEnv
   writeFiles?: (paths: readonly string[]) => Promise<void>
@@ -34,7 +35,9 @@ async function fixture(t: test.TestContext, options: {
         },
       }
       if (name === 'storage') return { backend: new Map([['json', { root: jsonRoot }]]) }
-      if (name === 'storageDomain') return { config: { backend: 'default', routes: { aside_note: options.backend ?? 'json' } } }
+      if (name === 'storageDomain') return {
+        config: { backend: 'default', routes: { sideby_note: options.backend ?? 'json', aside_note: options.legacyBackend } },
+      }
     },
   }
   const serverFace = {
@@ -97,6 +100,22 @@ async function fixture(t: test.TestContext, options: {
 
   return { sidecarDir, written, upload, getStatus, copyFiles, origin }
 }
+
+test('新域改用定制后端时，旧 JSON 附件可读取与复制，新上传不写旧目录', async t => {
+  const { sidecarDir, copyFiles, origin, written } = await fixture(t, { backend: 'memory', legacyBackend: 'json' })
+  const bytes = Buffer.from('legacy attachment')
+  const id = digest(bytes)
+  await mkdir(sidecarDir, { recursive: true })
+  await writeFile(join(sidecarDir, id), bytes)
+  const endpoint = `${origin}/dsh-sideby-note/attachments`
+  const headers = { cookie: 'session=fixture', 'content-type': 'application/octet-stream' }
+  assert.deepEqual(Buffer.from(await (await fetch(`${endpoint}?id=${id}`, { headers })).arrayBuffer()), bytes)
+  const res = await copyFiles({ attachments: [{ id, name: 'note.txt', type: 'text/plain', size: bytes.length }] })
+  assert.equal(res.status, 200)
+  assert.deepEqual(await readFile(written[0][0]), bytes)
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body: 'new' })).status, 503)
+  assert.deepEqual(await readFile(join(sidecarDir, id)), bytes)
+})
 
 test('uniqueStageNames sanitizes paths, reserved names and case-insensitive duplicates', () => {
   assert.deepEqual(

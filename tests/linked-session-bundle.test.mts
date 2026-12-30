@@ -3,8 +3,8 @@ import test from 'node:test'
 import { bootBundle } from './testkit/bundle.mts'
 import { pressRowButton } from './testkit/menu.mts'
 
-const WORKSPACES = 'dsh.aside-note.workspaces'
-const DRAFTS = 'dsh.aside-note.drafts'
+const WORKSPACES = 'dsh.sideby-note.workspaces'
+const DRAFTS = 'dsh.sideby-note.drafts'
 const UNASSIGNED = 'sideby-note:unassigned'
 const workspaceId = 'workspace-1'
 const toSessionLabel = '绑定到当前会话'
@@ -49,7 +49,7 @@ async function fixture(t, options: {
     },
     prepare(window) {
       if (options.prepare) options.prepare(window)
-      else window.localStorage.setItem('dsh.aside-note', JSON.stringify({ version: 1, sessions: { 'session-2': { items: [old] } } }))
+      else window.localStorage.setItem('dsh.sideby-note', JSON.stringify({ version: 1, sessions: { 'session-2': { items: [old] } } }))
     },
   })
   const selectSession = (sessionId: string) => app.render({
@@ -80,7 +80,7 @@ test('临时切换清单与新便笺归属，退出后恢复会话且不覆盖�
   let items = [...workspaces, { workspaceId: 'other', title: 'Other', sessionIds: [] }]
   const f = await fixture(t, { useWorkspaces: select => select({ items, phase: 'ready' }) })
   const store = f.app.window.localStorage
-  const scopeKey = 'dsh.aside-note.scope-mode'
+  const scopeKey = 'dsh.sideby-note.scope-mode'
   const preference = store.getItem(scopeKey)
   const switchToOther = async () => {
     await f.click(clickOf(f.panel(), '切换边记部工作区'))

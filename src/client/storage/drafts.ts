@@ -7,7 +7,7 @@
  * while it has content.
  */
 import { DRAFT_STORAGE_KEY } from '../constants'
-import { setAsideUnreadable, storage } from './codec'
+import { readBrowserItem, setAsideUnreadable, storage } from './codec'
 import { normalizeAttachments, type NoteAttachment } from '../domain/attachments'
 import { normalizeLinkedSessionId } from '../domain/id'
 
@@ -40,34 +40,35 @@ export function subscribeDraftAttachments(listener: () => void) {
   }
 }
 
-/** The stored draft object, or undefined when absent or unreadable. */
-function readStoredRecord(): Record<string, any> | undefined {
+/** Absent drafts are empty. A failed read or backup must block overwriting the draft. */
+function readStoredRecord(): Record<string, any> | null {
   const ls = storage()
-  if (!ls) return undefined
+  if (!ls) return null
   let raw
   try {
-    raw = ls.getItem(DRAFT_STORAGE_KEY)
+    raw = readBrowserItem(ls, DRAFT_STORAGE_KEY)
   } catch {
-    return undefined
+    return null
   }
-  if (!raw) return undefined
+  if (!raw) return {}
   let parsed
   try {
     parsed = JSON.parse(raw)
   } catch {
-    setAsideUnreadable(DRAFT_STORAGE_KEY, raw)
-    return undefined
+    return setAsideUnreadable(DRAFT_STORAGE_KEY, raw) ? {} : null
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    setAsideUnreadable(DRAFT_STORAGE_KEY, raw)
-    return undefined
+    return setAsideUnreadable(DRAFT_STORAGE_KEY, raw) ? {} : null
   }
   return parsed
 }
 
 /** Read the unsaved composer draft; corrupt or unavailable reads as empty. */
 export function readDraft(): ComposerDraft {
-  const record = readStoredRecord()
+  return draftFrom(readStoredRecord() ?? {})
+}
+
+function draftFrom(record: Record<string, any>): ComposerDraft {
   const linkedSessionId = readDraftSessionLink(record?.linkedSessionId)
   return {
     add: typeof record?.add === 'string' ? record.add : '',
@@ -84,7 +85,9 @@ export function saveDraft(
 ) {
   const ls = storage()
   if (!ls) return false
-  const previous = readDraft()
+  const stored = readStoredRecord()
+  if (!stored) return false
+  const previous = draftFrom(stored)
   const record: Record<string, any> = {}
   if (previous.add) record.add = previous.add
   if (previous.attachments.length) record.attachments = previous.attachments

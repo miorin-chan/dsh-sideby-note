@@ -21,7 +21,7 @@ import { bootBundle, mirrorWindowGlobals } from './testkit/bundle.mts'
 
 const BUNDLE_URL = new URL('../client/client.js', import.meta.url)
 
-const WORKSPACE_KEY = 'dsh.aside-note.workspaces'
+const WORKSPACE_KEY = 'dsh.sideby-note.workspaces'
 const UNASSIGNED = 'sideby-note:unassigned'
 const orderPicker = (panel, section = 'open') => panel.querySelector(
   `${section === 'open' ? '.dsh-an-sectionHead' : '.dsh-an-doneHead'} .dsh-an-sectionSort`,
@@ -62,7 +62,7 @@ async function loadBundleForTest(t, options = {}) {
   })
   if (options.prepare) await options.prepare(window)
   window.fetch = options.fetch ?? (async () => ({ ok: false, status: 404, json: async () => ({}) }))
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
+  window.localStorage.setItem('dsh.sideby-note.hide-header-entry', 'false')
 
   // Loaded after the DOM globals exist: react-dom decides `canUseDOM` at import.
   const React = await import('react')
@@ -116,11 +116,11 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     prepare: win => {
       // Seed a legacy session note and a stale send preference. The note moves to
       // the unassigned list when the session is captured. Enter still submits.
-      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+      win.localStorage.setItem('dsh.sideby-note', JSON.stringify({
         version: 1,
         sessions: { 'session-1': { items: [{ id: 'seed', text: '旧便笺', done: false, createdAt: 1, updatedAt: 1 }] } },
       }))
-      win.localStorage.setItem('dsh.aside-note.send-shortcut', 'ctrl-enter')
+      win.localStorage.setItem('dsh.sideby-note.send-shortcut', 'ctrl-enter')
     },
     fetch: async (input, init = {}) => {
       const url = String(input)
@@ -147,11 +147,11 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   })
 
   await t.test('宿主不可用时启动保留既有便笺且不切换', async () => {
-    const seeded = JSON.parse(window.localStorage.getItem('dsh.aside-note'))
+    const seeded = JSON.parse(window.localStorage.getItem('dsh.sideby-note'))
     assert.equal(seeded.sessions['session-1'].items[0].text, '旧便笺')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.send-shortcut'), 'ctrl-enter')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.storage-mode'), null, 'no mode marker is written')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.migrated'), null, 'no legacy marker is written')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.send-shortcut'), 'ctrl-enter')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.storage-mode'), null, 'no mode marker is written')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.migrated'), null, 'no legacy marker is written')
   })
 
   await t.test('only one stylesheet is injected', async () => {
@@ -221,7 +221,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const written = browserWorkspaceItems(window)
     assert.equal(written[0].text, '新的一条')
     assert.equal(written.length, 2)
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note')).sessions, {})
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.sideby-note')).sessions, {})
     // The entry refreshes on a rAF after the store write; give jsdom one frame.
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     assert.equal(document.querySelector('.dsh-an-headerCount').textContent, '2')
@@ -237,7 +237,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
 
   await t.test('使用面板不会上报统计', async () => {
     assert.ok((popover.querySelector('#dsh-an-analytics-hint, input[role="switch"]')) == null)
-    assert.equal(window.localStorage.getItem('dsh.aside-note.analytics'), null)
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.analytics'), null)
     const allowed = new Set(['/dsh-sideby-note/store'])
     assert.deepEqual(calls.filter(call => call.method !== 'GET' || !allowed.has(call.url)), [],
       'opening the panel only reads the storage snapshot endpoint')
@@ -294,7 +294,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const inserted = browserWorkspaceItems(window).find(item => item.text === '新的一条')
     assert.equal(inserted.done, true, 'putting the note into the chat archives it')
     assert.ok(Number.isFinite(inserted.completedAt), 'the archive time is stamped')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.forwarded'), null, 'no forward marks are written')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.forwarded'), null, 'no forward marks are written')
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     assert.equal(document.querySelector('.dsh-an-headerCount').textContent, '1')
     assert.deepEqual(openTexts(), ['旧便笺'])
@@ -394,15 +394,15 @@ test('the built bundle boots, applies, and seats its slots', async t => {
     const resizeHandle = popover.querySelector('.dsh-an-resizeHandle')
     assert.ok(resizeHandle, 'a right-side panel exposes the bottom-left resize handle')
     assert.ok(popover.querySelector('.dsh-an-resizeHandleBottom') == null)
-    const widthBefore = Number(window.localStorage.getItem('dsh.aside-note.panel-width')) || 360
+    const widthBefore = Number(window.localStorage.getItem('dsh.sideby-note.panel-width')) || 360
     await act(async () => { resizeHandle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
-    assert.ok(Number(window.localStorage.getItem('dsh.aside-note.panel-width')) > widthBefore)
+    assert.ok(Number(window.localStorage.getItem('dsh.sideby-note.panel-width')) > widthBefore)
     await act(async () => { resizeHandle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })) })
-    assert.ok(Number(window.localStorage.getItem('dsh.aside-note.panel-height')) > 0)
+    assert.ok(Number(window.localStorage.getItem('dsh.sideby-note.panel-height')) > 0)
     assert.ok(popover.style.height)
     await act(async () => { resizeHandle.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true })) })
-    assert.equal(Number(window.localStorage.getItem('dsh.aside-note.panel-width')), 360)
-    assert.equal(window.localStorage.getItem('dsh.aside-note.panel-height'), null)
+    assert.equal(Number(window.localStorage.getItem('dsh.sideby-note.panel-width')), 360)
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.panel-height'), null)
     assert.equal(popover.style.height, '')
   })
 
@@ -493,7 +493,7 @@ test('the built bundle boots, applies, and seats its slots', async t => {
   await t.test('分区折叠状态持久化', async () => {
     // Section collapse is remembered.
     await act(async () => { popover.querySelector('.dsh-an-sectionHead .dsh-an-doneToggle').click() })
-    const sections = JSON.parse(window.localStorage.getItem('dsh.aside-note.sections'))
+    const sections = JSON.parse(window.localStorage.getItem('dsh.sideby-note.sections'))
     assert.equal(sections.open, false)
   })
 
@@ -597,7 +597,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     prepare: win => {
       // The second workspace already copied one legacy note at an earlier upgrade.
       // Its original session still has that note and a newer, distinct item.
-      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+      win.localStorage.setItem('dsh.sideby-note', JSON.stringify({
         version: 1,
         sessions: {
           'session-1': { items: [{ id: 'seed-1', text: '会话一的事项', done: false, createdAt: 1, updatedAt: 1 }] },
@@ -618,7 +618,7 @@ test('workspace notes share a list and global actions preserve ownership', async
           },
         },
       }))
-      win.localStorage.setItem('dsh.aside-note.drafts', JSON.stringify({
+      win.localStorage.setItem('dsh.sideby-note.drafts', JSON.stringify({
         version: 1,
         add: '会话一的旧草稿',
         edits: { 'seed-1': '旧编辑草稿' },
@@ -655,7 +655,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => {
       firstRoot.render(React.createElement(capture, { sessionId: 'session-1', useWorkspaces: pendingWorkspaces }))
     })
-    assert.ok(JSON.parse(window.localStorage.getItem('dsh.aside-note')).sessions['session-1'])
+    assert.ok(JSON.parse(window.localStorage.getItem('dsh.sideby-note')).sessions['session-1'])
     assert.deepEqual(browserWorkspaceItems(window, UNASSIGNED), [], 'pending workspace membership cannot trigger migration')
     const button = document.querySelector('.dsh-an-headerBtn')
     await act(async () => { button.click() })
@@ -677,11 +677,11 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.ok(document.querySelector('.dsh-an-popover') === pendingPanel, 'workspace resolution keeps the open panel')
     assert.ok(pendingPanel.querySelector('.dsh-an-scopePending') == null)
 
-    const sessionStore = JSON.parse(window.localStorage.getItem('dsh.aside-note'))
+    const sessionStore = JSON.parse(window.localStorage.getItem('dsh.sideby-note'))
     assert.equal(sessionStore.version, 1, 'the session key keeps its original shape')
     assert.deepEqual(sessionStore.sessions, {}, 'legacy browser rows are removed after both moves')
     assert.equal(sessionStore.workspaces, undefined, 'workspace data stays under the workspace key')
-    const workspaceStore = JSON.parse(window.localStorage.getItem('dsh.aside-note.workspaces'))
+    const workspaceStore = JSON.parse(window.localStorage.getItem('dsh.sideby-note.workspaces'))
     assert.equal(workspaceStore.version, 1)
     const shared = workspaceStore.workspaces['ws-1']
     assert.ok(shared, 'the workspace list must be created on first sight')
@@ -689,7 +689,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.deepEqual(shared.seededSessionIds.sort(), ['session-1', 'session-2'])
     assert.deepEqual(browserWorkspaceItems(window, 'ws-2').map(item => item.id).sort(), ['seed-2', 'seed-3'],
       'a previously seeded session still contributes distinct IDs without repeating copied IDs')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.migrated'), null,
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.migrated'), null,
       'the fold is recorded in the store, not with a second marker key')
   })
 
@@ -718,7 +718,7 @@ test('workspace notes share a list and global actions preserve ownership', async
   }
 
   await t.test('全局草稿从单条记录恢复', async () => {
-    const stored = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
+    const stored = JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts'))
     assert.equal(stored.add, '会话一的旧草稿')
     assert.equal(stored.sessions, undefined, 'the draft is stored as one record, not a keyed map')
     assert.equal(inputOf(popover).value, '会话一的旧草稿', 'the global draft restores its text')
@@ -819,7 +819,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.deepEqual(workspaceStarts, ['ws-1', 'ws-2'], 'clicking the workspace name starts a session in the target')
     await act(async () => { otherJump.querySelector('.dsh-an-workspaceGlyph').click() })
     assert.deepEqual(workspaceStarts, ['ws-1', 'ws-2', 'ws-2'], 'the glyph activates the same button')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.scope-mode'), 'global')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.scope-mode'), 'global')
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     assert.equal(header.querySelector('.dsh-an-headerCount').textContent, '2',
       'the entry badge counts the current workspace even when Global is selected')
@@ -830,7 +830,7 @@ test('workspace notes share a list and global actions preserve ownership', async
   await t.test('切回工作区恢复共享清单并记住选择', async () => {
     // Switching back restores the shared list and remembers the choice.
     await act(async () => { popover.querySelector('[data-scope-mode="workspace"]').click() })
-    assert.equal(window.localStorage.getItem('dsh.aside-note.scope-mode'), 'workspace')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.scope-mode'), 'workspace')
     assert.deepEqual(
       [...popover.querySelectorAll('.dsh-an-text')].map(node => node.textContent).sort(),
       ['会话二的事项', '会话一的事项'].sort(),
@@ -842,7 +842,7 @@ test('workspace notes share a list and global actions preserve ownership', async
   await t.test('草稿在范围切换后保留', async () => {
     // The one global draft stays available across both filters.
     await typeInto(inputOf(popover), '工作区草稿')
-    const sharedDrafts = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
+    const sharedDrafts = JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts'))
     assert.equal(sharedDrafts.add, '工作区草稿')
     assert.equal(sharedDrafts.workspaceId, 'ws-1')
     assert.equal(sharedDrafts.sessions, undefined, 'the global draft stays a single record')
@@ -867,7 +867,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(composer.value, '会话一的事项 · 改')
     await typeInto(composer, '会话一的事项')
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
-    const workspace = JSON.parse(window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces['ws-1']
+    const workspace = JSON.parse(window.localStorage.getItem('dsh.sideby-note.workspaces')).workspaces['ws-1']
     assert.equal(workspace.items.filter(item => item.text === '会话一的事项').length, 1)
   })
 
@@ -876,11 +876,11 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => { popover.querySelector('form .dsh-an-sessionBinding').click() })
     await typeInto(inputOf(popover), '新增的共享事项')
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
-    const afterAdd = JSON.parse(window.localStorage.getItem('dsh.aside-note.workspaces'))
+    const afterAdd = JSON.parse(window.localStorage.getItem('dsh.sideby-note.workspaces'))
     assert.equal(afterAdd.workspaces['ws-1'].items.length, 3)
-    const sessionAfterAdd = JSON.parse(window.localStorage.getItem('dsh.aside-note'))
+    const sessionAfterAdd = JSON.parse(window.localStorage.getItem('dsh.sideby-note'))
     assert.deepEqual(sessionAfterAdd.sessions, {}, 'the removed session rows stay removed')
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')), { version: 1 },
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts')), { version: 1 },
       'submitting the global draft consumes it')
     assert.equal(inputOf(popover).value, '')
     assert.equal(inputOf(popover).placeholder, '关于共享工作区...')
@@ -890,7 +890,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     // Leave an unsaved draft behind before the conversation switch.
     await typeInto(inputOf(popover), '跨会话草稿')
     assert.equal(
-      JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).add,
+      JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts')).add,
       '跨会话草稿',
       'the last typing lives in the global buffer',
     )
@@ -922,12 +922,12 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => { secondPopover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(inputOf(secondPopover).value, '跨会话草稿',
       'the global draft stays visible in Global too')
-    assert.equal(window.localStorage.getItem('dsh.aside-note.scope-mode'), 'global')
+    assert.equal(window.localStorage.getItem('dsh.sideby-note.scope-mode'), 'global')
     await act(async () => { secondPopover.querySelector('[data-scope-mode="workspace"]').click() })
     assert.ok((secondPopover.querySelector('.dsh-an-popFoot, details.dsh-an-footerDetails')) == null)
   })
 
-  const workspaceItems = () => JSON.parse(window.localStorage.getItem('dsh.aside-note.workspaces')).workspaces['ws-1'].items
+  const workspaceItems = () => JSON.parse(window.localStorage.getItem('dsh.sideby-note.workspaces')).workspaces['ws-1'].items
 
   await t.test('递入只写当前可见会话且归档到原工作区', async () => {
     // 填入 writes into session-2's composer only: session-1's stays empty,
@@ -1010,7 +1010,7 @@ test('workspace notes share a list and global actions preserve ownership', async
   await t.test('全局范围新增便笺写入当前工作区', async () => {
     const secondInput = inputOf(secondPopover)
     await typeInto(secondInput, '第二个会话的草稿')
-    const sharedAgain = JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts'))
+    const sharedAgain = JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts'))
     assert.equal(sharedAgain.add, '第二个会话的草稿',
       'session-2 types into the single global draft')
     const otherBefore = browserWorkspaceItems(window, 'ws-2')
@@ -1020,8 +1020,8 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(workspaceItems().find(item => item.text === '第二个会话的草稿')?.linkedSessionId, 'session-1',
       'the shared draft keeps the link set when typing started, even when saved in session-2')
     assert.deepEqual(browserWorkspaceItems(window, 'ws-2'), otherBefore)
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note')).sessions, {})
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')), { version: 1 },
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.sideby-note')).sessions, {})
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts')), { version: 1 },
       'the global draft is consumed by the save')
     assert.equal(document.getElementById(secondInput.getAttribute('aria-describedby'))?.textContent, '记到 共享工作区')
   })
@@ -1103,7 +1103,7 @@ test('workspace notes share a list and global actions preserve ownership', async
       return setTimeout(callback, 60000, ...args)
     })
 
-    const draftsKey = 'dsh.aside-note.drafts'
+    const draftsKey = 'dsh.sideby-note.drafts'
     const originalDraft = '原工作区的草稿\n第二行'
     t.mock.getter(window.Element.prototype, 'scrollHeight', function () {
       return this.matches('.dsh-an-input') && this.value === originalDraft ? 118 : 0
@@ -1268,7 +1268,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     prepare: win => {
       // A note written before the workspace list existed is folded in when the
       // new session first captures the workspace.
-      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+      win.localStorage.setItem('dsh.sideby-note', JSON.stringify({
         version: 1,
         sessions: {
           'session-new': { items: [{ id: 'seed-new', text: '新会话前的事项', done: false, createdAt: 1, updatedAt: 1 }] },
@@ -1363,7 +1363,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
       input.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
-    const workspaceStore = JSON.parse(window.localStorage.getItem('dsh.aside-note.workspaces'))
+    const workspaceStore = JSON.parse(window.localStorage.getItem('dsh.sideby-note.workspaces'))
     assert.ok(
       workspaceStore.workspaces['ws-new'].items.some(item => item.text === '新会话里记一条' && item.linkedSessionId === undefined),
       'a note written before the first turn lands in the workspace list',
@@ -1373,7 +1373,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     const workspaceNotes = workspaceStore.workspaces['ws-new'].items
     for (const note of workspaceNotes) note.linkedSessionId = 'session-existing'
     await act(async () => {
-      const key = 'dsh.aside-note.workspaces'
+      const key = 'dsh.sideby-note.workspaces'
       window.localStorage.setItem(key, JSON.stringify(workspaceStore))
       window.dispatchEvent(new window.StorageEvent('storage', { key }))
     })
@@ -1438,7 +1438,7 @@ test('a blank new session opens a usable notes panel from the header corner', as
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
     assert.ok(browserWorkspaceItems(window, 'ws-new').some(item => item.text === '会话开始后的事项' && item.linkedSessionId === 'session-new'),
       'notes still go to the workspace after the first turn')
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note')).sessions['session-new'], undefined)
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.sideby-note')).sessions['session-new'], undefined)
   })
 
   await act(async () => { popover.querySelector('.dsh-an-popClose').click() })
@@ -1453,7 +1453,7 @@ test('handing notes to chat joins them on new lines, without a prefix or list ma
       '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div>' +
     '</body></html>',
     prepare: win => {
-      win.localStorage.setItem('dsh.aside-note', JSON.stringify({
+      win.localStorage.setItem('dsh.sideby-note', JSON.stringify({
         version: 1,
         sessions: {
           'session-1': {
@@ -1537,7 +1537,7 @@ test('a damaged note store is set aside before anything overwrites it', async t 
   const BROKEN = '{"version":1,"sessions":{"session-1":{"items":['
   const { window, document, React, act, loaded, ctx, registered, roots, dispose } = await loadBundleForTest(t, {
     html: '<!doctype html><html><body><div class="_headerUtilities"></div><div data-conversation-session="session-1"><textarea data-composer-input></textarea></div></body></html>',
-    prepare: win => { win.localStorage.setItem('dsh.aside-note', BROKEN) },
+    prepare: win => { win.localStorage.setItem('dsh.sideby-note', BROKEN) },
   })
   const exported = loaded.plugin
   await act(async () => { exported.apply(ctx) })
@@ -1553,7 +1553,7 @@ test('a damaged note store is set aside before anything overwrites it', async t 
     assert.ok(popover, 'a damaged store must not stop the panel from opening')
     // The raw payload is parked beside the live key before the empty store
     // takes its place, so nothing is lost by the next write.
-    const backup = JSON.parse(window.localStorage.getItem('dsh.aside-note.corrupt'))
+    const backup = JSON.parse(window.localStorage.getItem('dsh.sideby-note.corrupt'))
     assert.equal(backup.raw, BROKEN, 'the unreadable payload must be kept verbatim')
     assert.ok(Number.isFinite(backup.at), 'the backup carries when it was taken')
 
@@ -1566,7 +1566,7 @@ test('a damaged note store is set aside before anything overwrites it', async t 
     })
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
     assert.equal(browserWorkspaceItems(window).length, 1, 'the store recovers and accepts new notes')
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.corrupt')).raw, BROKEN,
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.sideby-note.corrupt')).raw, BROKEN,
       'writing again must not overwrite the backup')
   })
 
@@ -1702,7 +1702,7 @@ test('note text rules', async t => {
     const over = '长'.repeat(281)
     await type(over)
     assert.equal(field.value, over)
-    assert.equal(JSON.parse(window.localStorage.getItem('dsh.aside-note.drafts')).add, over)
+    assert.equal(JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts')).add, over)
     assert.equal(addButton.disabled, false)
     await pressEnter()
     assert.equal(notice(), '这条便笺有点长，再按一次回车就保存')
@@ -1743,7 +1743,7 @@ test('note text rules', async t => {
 })
 
 test('录入区内按钮聚焦时按 Enter 直接提交草稿，菜单与录入区外保持常规键位', async t => {
-  const draftKey = 'dsh.aside-note.drafts'
+  const draftKey = 'dsh.sideby-note.drafts'
   const props = {
     useWorkspaces: select => select({
       phase: 'ready',

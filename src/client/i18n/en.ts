@@ -42,7 +42,7 @@ export const en: Record<MessageKey, string> = {
   "storage.keptLocal": "Using host notes; this browser's older notes were left unmerged",
   "storage.notSwitched": "Host storage is unavailable, so notes stay in this browser and will be retried on next start",
   "storage.hostError": "Notes storage is unavailable",
-  "storage.inUse": "AsideNote is using the notes store. Disable AsideNote, then reconnect.",
+  "storage.inUse": "The notes store is in use. Disable the plugin using it, then reconnect.",
   "dock.open": "Open Sideby Note",
   "dock.count": "{n} open",
   "toast.copied": "Copied",

@@ -6,6 +6,14 @@
  * a hand-edited or older shape migrates as far as it can instead of failing.
  */
 import {
+  ARCHIVE_RETRIES_KEY,
+  DRAFT_STORAGE_KEY,
+  HIDE_HEADER_ENTRY_KEY,
+  PANEL_HEIGHT_KEY,
+  PANEL_WIDTH_KEY,
+  POPOVER_PLACEMENT_KEY,
+  SECTION_ORDER_KEY,
+  SECTION_STATE_KEY,
   SCOPE_MODE_KEY,
   SESSION_STORAGE_KEY,
   STORAGE_MODE_KEY,
@@ -13,19 +21,43 @@ import {
   STORAGE_NOTICE_MS,
   WORKSPACE_STORAGE_KEY,
 } from '../constants'
-import { storage } from './codec'
+import { CORRUPT_SUFFIX, readBrowserItem, storage } from './codec'
 
-// AsideNote still uses these fields. Preserve them in the shared host file
-// during migration even though Sideby Note does not use them in its UI.
-const FORWARDED_STORAGE_KEY = 'dsh.aside-note.forwarded'
-const SEND_SHORTCUT_KEY = 'dsh.aside-note.send-shortcut'
-const FORWARD_PREFIX_STORAGE_KEY = 'dsh.aside-note.forward-prefix'
+// Preserve these fields during import even though Sideby Note does not use them in its UI.
+const FORWARDED_STORAGE_KEY = 'dsh.sideby-note.forwarded'
+const SEND_SHORTCUT_KEY = 'dsh.sideby-note.send-shortcut'
+const FORWARD_PREFIX_STORAGE_KEY = 'dsh.sideby-note.forward-prefix'
 
 export interface LegacySnapshot {
   sessions: Record<string, any>
   workspaces: Record<string, any>
   forwarded: Record<string, any>
   prefs: { scopeMode?: 'workspace' | 'global'; sendShortcut?: 'enter' | 'ctrl-enter'; forwardPrefix?: string }
+}
+
+function upgradeKeys(keys: string[]) {
+  const ls = storage()
+  if (!ls) return
+  for (const key of keys) {
+    try { readBrowserItem(ls, key) } catch { /* Retry each key independently when read. */ }
+  }
+}
+
+/** Keep the local fallback ready even if the host stays offline throughout the upgrade. */
+export function upgradeLocalNotes() {
+  upgradeKeys([
+    SESSION_STORAGE_KEY, WORKSPACE_STORAGE_KEY, FORWARDED_STORAGE_KEY, SEND_SHORTCUT_KEY, FORWARD_PREFIX_STORAGE_KEY,
+  ])
+}
+
+/** Copy device state even if the panel is never opened during the compatibility window. */
+export function upgradeDeviceStorage() {
+  upgradeKeys([
+    DRAFT_STORAGE_KEY, HIDE_HEADER_ENTRY_KEY, PANEL_HEIGHT_KEY, PANEL_WIDTH_KEY, POPOVER_PLACEMENT_KEY,
+    SECTION_ORDER_KEY, SECTION_STATE_KEY, STORAGE_NOTICE_KEY, SCOPE_MODE_KEY,
+    DRAFT_STORAGE_KEY + CORRUPT_SUFFIX, SESSION_STORAGE_KEY + CORRUPT_SUFFIX, WORKSPACE_STORAGE_KEY + CORRUPT_SUFFIX,
+  ])
+  try { readBrowserItem(window.sessionStorage, ARCHIVE_RETRIES_KEY) } catch { /* Tab storage can be blocked separately. */ }
 }
 
 const bucket = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {})
@@ -39,14 +71,9 @@ function parse(raw: string | null): any {
   }
 }
 
+/** A failed read cannot establish that there is nothing to migrate. */
 function readItem(key: string): string | null {
-  const ls = storage()
-  if (!ls) return null
-  try {
-    return ls.getItem(key)
-  } catch {
-    return null
-  }
+  return readBrowserItem(window.localStorage, key)
 }
 
 function writeItem(key: string, value: string) {
@@ -118,7 +145,8 @@ export function markHostMode() {
  * once per day so a broken host does not toast on every reload.
  */
 export function shouldNoticeStorage(code: string): boolean {
-  const saved = parse(readItem(STORAGE_NOTICE_KEY))
+  let saved
+  try { saved = parse(readItem(STORAGE_NOTICE_KEY)) } catch { return true }
   if (!saved || typeof saved !== 'object') return true
   if (saved.code !== code) return true
   const at = Number(saved.at)

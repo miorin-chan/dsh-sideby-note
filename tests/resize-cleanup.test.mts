@@ -111,14 +111,14 @@ test('usePanelGeometry cleans up active corner resize on unmount without committ
   act(() => {
     win.dispatchEvent(Object.assign(new win.Event('pointermove'), { clientX: 360, clientY: 240 }))
   })
-  assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), null)
-  assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), null)
+  assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), null)
+  assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), null)
 
   unmount()
   assert.equal(win.document.body.style.userSelect, 'text')
   assert.equal(win.document.body.style.cursor, 'auto')
-  assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), null)
-  assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), null)
+  assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), null)
+  assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), null)
 })
 
 test('usePanelGeometry keeps auto height on click without drag and resets both axes on Home or resetPanelSize', t => {
@@ -134,8 +134,8 @@ test('usePanelGeometry keeps auto height on click without drag and resets both a
     act(() => {
       win.dispatchEvent(new win.Event('pointerup'))
     })
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), null)
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), null)
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), null)
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), null)
     assert.equal(result.current.style.height, undefined)
 
     for (const key of ['ArrowLeft', 'ArrowDown']) {
@@ -143,28 +143,28 @@ test('usePanelGeometry keeps auto height on click without drag and resets both a
         result.current.onPanelResizeKeyDown({ key, preventDefault() {} })
       })
     }
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), '376')
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), '376')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), '376')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), '376')
 
     act(() => {
       result.current.onPanelResizeKeyDown({ key: 'Home', preventDefault() {} })
     })
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), '360')
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), null)
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), '360')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), null)
     assert.equal(result.current.style.height, undefined)
 
     act(() => {
       result.current.onPanelResizeKeyDown({ key: 'ArrowRight', preventDefault() {} })
       result.current.onPanelResizeKeyDown({ key: 'ArrowUp', preventDefault() {} })
     })
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), '344')
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), '344')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), '344')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), '344')
 
     act(() => {
       result.current.resetPanelSize()
     })
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), '360')
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-height'), null)
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), '360')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-height'), null)
     assert.equal(result.current.style.height, undefined)
   } finally {
     unmount()
@@ -306,7 +306,7 @@ test('usePanelGeometry adapts resizeCorner, cursor, keyboard direction, and main
     assert.equal(result.current.style.width, '440px')
     assert.equal(result.current.style.height, '440px')
     assert.equal(result.current.style.left, '520px')
-    assert.equal(win.localStorage.getItem('dsh.aside-note.panel-width'), '440')
+    assert.equal(win.localStorage.getItem('dsh.sideby-note.panel-width'), '440')
 
     // Keyboard ArrowRight widens and ArrowLeft narrows when corner is bottom-right.
     act(() => {

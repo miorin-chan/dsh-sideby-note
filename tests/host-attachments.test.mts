@@ -40,7 +40,7 @@ async function fixture(t, backend = 'json') {
         },
       }
       if (name === 'storage') return { backend: new Map([['json', { root: jsonRoot }]]) }
-      if (name === 'storageDomain') return { config: { backend: 'default', routes: { aside_note: backend } } }
+      if (name === 'storageDomain') return { config: { backend: 'default', routes: { sideby_note: backend } } }
     },
   }
   apply(ctx, { updateEnabled: false })
@@ -143,7 +143,7 @@ test('宿主拒绝未授权请求和无效附件', async t => {
   await expectJson(await post(bytes, { headers: { 'sec-fetch-site': 'cross-site' } }), 403, 'ATTACHMENT_FORBIDDEN')
   await expectJson(await post(bytes, { headers: { 'content-type': 'text/plain' } }), 415, 'ATTACHMENT_MEDIA_TYPE')
   await expectJson(await post(Buffer.alloc(0)), 400, 'ATTACHMENT_EMPTY')
-  await expectJson(await get('../aside_note.json'), 400, 'ATTACHMENT_BAD_ID')
+  await expectJson(await get('../sideby_note.json'), 400, 'ATTACHMENT_BAD_ID')
   await expectJson(await get(id.toUpperCase()), 400, 'ATTACHMENT_BAD_ID')
   await expectJson(await get(id, {}), 401, 'ATTACHMENT_FORBIDDEN')
   await assert.rejects(stat(directory), { code: 'ENOENT' })
@@ -247,17 +247,17 @@ test('store list.patch unlinks unreferenced attachment blobs while preserving sh
   ])
 
   const domain = fakeDomain()
-  const baseCtx = fakeCtx(domain)
+  const legacy = fakeDomain()
   const ctx = {
     get(name: string) {
       if (name === 'storage') return { backend: new Map([['json', { root }]]) }
       if (name === 'storageDomain') {
         return {
-          config: { backend: 'default', routes: { aside_note: 'json' } },
-          open: () => (baseCtx.get('storageDomain') as { open: () => Promise<unknown> }).open(),
+          config: { backend: 'json' },
+          open: async spec => spec.name === 'aside_note' ? legacy : domain,
         }
       }
-      return baseCtx.get(name)
+      return undefined
     },
   }
   const store = createStore(ctx as never)
@@ -294,4 +294,12 @@ test('store list.patch unlinks unreferenced attachment blobs while preserving sh
 
   await store.apply({ op: 'list.patch', kind: 'workspace', listKey: 'workspace', deletes: [noteB.id] })
   assert.deepEqual((await readdir(sidecar)).sort(), [idUnattached])
+
+  const preserved = { ...noteA, attachments: [makeAttachment(idUnattached)] }
+  await legacy.table('sessions').put('old', { items: [preserved], updatedAt: 1 })
+  await store.apply({ op: 'list.patch', kind: 'workspace', listKey: 'workspace', upserts: [preserved] })
+  await store.apply({ op: 'list.patch', kind: 'workspace', listKey: 'workspace', deletes: [preserved.id] })
+  assert.deepEqual(await readdir(sidecar), [idUnattached], 'the read-only domain still references this blob')
+  assert.equal(legacy.table('workspaces').size, 0)
+  assert.deepEqual(legacy.table('sessions').get('old').items, [preserved])
 })

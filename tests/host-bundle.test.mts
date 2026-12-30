@@ -21,11 +21,11 @@ import { fakeCtx, fakeDomain } from './fake-store.mts'
 const BUNDLE_URL = new URL('../client/client.js', import.meta.url)
 
 const STORE_PATH = '/dsh-sideby-note/store'
-const SESSION_KEY = 'dsh.aside-note'
-const WORKSPACE_KEY = 'dsh.aside-note.workspaces'
+const SESSION_KEY = 'dsh.sideby-note'
+const WORKSPACE_KEY = 'dsh.sideby-note.workspaces'
 const UNASSIGNED = 'sideby-note:unassigned'
 const browserNotes = window => JSON.parse(window.localStorage.getItem(WORKSPACE_KEY)).workspaces[UNASSIGNED].items
-const MODE_KEY = 'dsh.aside-note.storage-mode'
+const MODE_KEY = 'dsh.sideby-note.storage-mode'
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
 
@@ -47,9 +47,10 @@ async function setup(options = {}) {
     env.restore()
   }
 
-  window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
+  const prefix = options.upgrading ? 'dsh.aside-note' : SESSION_KEY
+  window.localStorage.setItem(`${prefix}.hide-header-entry`, 'false')
   if (options.legacyNote) {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify({
+    window.localStorage.setItem(prefix, JSON.stringify({
       version: 1,
       sessions: {
         'session-1': {
@@ -61,11 +62,11 @@ async function setup(options = {}) {
     }))
   }
   if (options.legacyMetadata) {
-    window.localStorage.setItem('dsh.aside-note.forwarded', JSON.stringify({ version: 1, sessions: { 'session-1': { seed: true } } }))
-    window.localStorage.setItem('dsh.aside-note.send-shortcut', 'ctrl-enter')
-    window.localStorage.setItem('dsh.aside-note.forward-prefix', '')
+    window.localStorage.setItem(`${prefix}.forwarded`, JSON.stringify({ version: 1, sessions: { 'session-1': { seed: true } } }))
+    window.localStorage.setItem(`${prefix}.send-shortcut`, 'ctrl-enter')
+    window.localStorage.setItem(`${prefix}.forward-prefix`, '')
   }
-  if (options.markedHost) window.localStorage.setItem(MODE_KEY, 'host')
+  if (options.markedHost) window.localStorage.setItem(`${prefix}.storage-mode`, 'host')
 
   const domain = fakeDomain()
   const store = createStore(fakeCtx(domain, { list: () => [] }))
@@ -119,7 +120,7 @@ async function setup(options = {}) {
         return json(503, {
           ok: false,
           code: options.storeCode || 'STORE_UNAVAILABLE',
-          message: options.storeCode === 'STORE_OPEN_FAILED' ? 'aside_note.json cannot be opened' : 'storage is not mounted',
+          message: options.storeCode === 'STORE_OPEN_FAILED' ? 'sideby_note.json cannot be opened' : 'storage is not mounted',
         })
       }
       if (method === 'GET') {
@@ -303,6 +304,36 @@ async function setup(options = {}) {
 
   return { window, locale: ctx.locale, dom, domain, store, calls, attachments, requests, composerScopes, previewUrls, createdBlobs, revokedPreviews, openPanel, openMain, addNote, settle, act, disposeCommands, React, slash, menu, registered, slotDisposers }
 }
+
+
+test('升级后只把旧浏览器便笺导入空宿主，后续编辑不回写旧键', async t => {
+  const ctx = await setup({ upgrading: true, legacyNote: true, legacyMetadata: true })
+  t.after(() => ctx.window.close())
+  const storage = ctx.window.localStorage
+  const old = storage.getItem('dsh.aside-note')
+  assert.equal(storage.getItem(MODE_KEY), 'host')
+  assert.equal(storage.getItem('dsh.aside-note.storage-mode'), null)
+  assert.equal((await ctx.store.snapshot()).data.prefs.sendShortcut, 'ctrl-enter')
+  const { button } = await ctx.openPanel()
+  await ctx.act(async () => { button.click() })
+  await ctx.addNote('升级后新增')
+  const notes = (await ctx.store.snapshot()).data.workspaces[UNASSIGNED].items
+  assert.deepEqual(notes.map(item => item.text), ['升级后新增', '旧便笺'])
+  assert.equal(storage.getItem('dsh.aside-note'), old)
+})
+
+test('升级前已切到宿主，断网时不恢复本地旧便笺', async t => {
+  const ctx = await setup({ upgrading: true, legacyNote: true, markedHost: true, storeDown: true })
+  t.after(() => ctx.window.close())
+  await ctx.settle(400)
+  assert.equal(ctx.window.localStorage.getItem(MODE_KEY), 'host')
+  const { button } = await ctx.openPanel()
+  await ctx.act(async () => { button.click() })
+  const panel = ctx.window.document.querySelector('.dsh-an-popover')
+  assert.doesNotMatch(panel.textContent, /旧便笺/)
+  assert.equal(panel.querySelector('.dsh-an-addBtn').disabled, true)
+  assert.equal(ctx.calls.some(call => call.method === 'POST'), false)
+})
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
   const ctx = await setup({ legacyNote: true, legacyMetadata: true })
@@ -1186,7 +1217,7 @@ test('面板正常连接宿主时不显示页脚存储按钮且不请求路径�
   assert.ok(ctx.calls.every(call => call.url === STORE_PATH))
 })
 
-test('共用宿主文件已被占用时停止写入', async t => {
+test('宿主文件已被占用时停止写入', async t => {
   const ctx = await setup({ legacyNote: true, storeDown: true, storeCode: 'STORE_IN_USE' })
   t.after(() => ctx.window.close())
   await ctx.settle(400)
@@ -1198,7 +1229,7 @@ test('共用宿主文件已被占用时停止写入', async t => {
   await ctx.act(async () => { button.click() })
   const popover = ctx.window.document.querySelector('.dsh-an-popover')
   const status = () => popover.querySelector('.dsh-an-storageStatus')
-  assert.match(status().textContent, /AsideNote/)
+  assert.match(status().textContent, /存储正被占用/)
   assert.match(status().textContent, /STORE_IN_USE/)
   assert.doesNotMatch(popover.textContent, /旧便笺/)
   await ctx.addNote('不得改写浏览器便笺')
@@ -1289,7 +1320,7 @@ for (const platform of ['desktop', 'web']) {
   test(`图片右键和键盘菜单只保留一个保存入口，原生会话不受影响 (${platform})`, async t => {
     const ctx = await setup({ nativeGallery: true, imageMenu: platform })
     const { window, menu, act, settle } = ctx
-    t.after(() => { menu.dispose(); window.close() })
+    t.after(async () => { await act(async () => menu.dispose()); window.close() })
     const { button } = await ctx.openPanel()
     await act(async () => button.click())
     const panel = window.document.querySelector('.dsh-an-popover')
@@ -1945,7 +1976,7 @@ test('archive retry keeps the completed handoff and only retries the store write
   assert.equal(chat.draft, '原草稿\n只填入一次')
   assert.equal(chat.files.length, 1)
   assert.equal((await store.snapshot()).data.workspaces[UNASSIGNED].items[0].done, false)
-  const receiptKey = 'dsh.aside-note.archive-retries'
+  const receiptKey = 'dsh.sideby-note.archive-retries'
   assert.ok(window.sessionStorage.getItem(receiptKey))
 
   const button = window.document.querySelector('.dsh-an-headerBtn')

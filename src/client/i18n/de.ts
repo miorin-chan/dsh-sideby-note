@@ -42,7 +42,7 @@ export const de: Record<MessageKey, string> = {
   "storage.keptLocal": "Host-Notizen werden verwendet; ältere Notizen dieses Browsers wurden nicht zusammengeführt",
   "storage.notSwitched": "Host-Speicher ist nicht verfügbar; Notizen bleiben in diesem Browser und werden beim nächsten Start erneut versucht",
   "storage.hostError": "Notizspeicher ist nicht verfügbar",
-  "storage.inUse": "AsideNote verwendet den Notizspeicher. Deaktiviere AsideNote und stelle die Verbindung erneut her.",
+  "storage.inUse": "Der Notizspeicher wird verwendet. Deaktiviere das Plugin, das ihn verwendet, und verbinde dich erneut.",
   "dock.open": "Sideby Note öffnen",
   "dock.count": "{n} offen",
   "toast.copied": "Kopiert",

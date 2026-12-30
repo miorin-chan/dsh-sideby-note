@@ -129,7 +129,7 @@ export async function bootBundle(t, options = {}) {
     dispatchEvent: () => false,
   })
   if (options.defaultHeaderEntry !== true) {
-    window.localStorage.setItem('dsh.aside-note.hide-header-entry', 'false')
+    window.localStorage.setItem('dsh.sideby-note.hide-header-entry', 'false')
   }
   if (options.prepare) await options.prepare(window)
   window.fetch = options.fetch ?? (async () => json(404, {}))

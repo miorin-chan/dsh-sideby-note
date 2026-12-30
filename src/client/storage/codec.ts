@@ -1,3 +1,5 @@
+import { SESSION_STORAGE_KEY } from '../constants'
+
 /** The browser store, or null when storage is blocked. */
 export function storage() {
   try {
@@ -5,6 +7,30 @@ export function storage() {
   } catch {
     return null
   }
+}
+
+// Read compatibility for 0.1.13 and 0.1.14. Remove the old namespace in 0.1.15.
+function previousKey(key: string) {
+  return 'dsh.aside-note' + key.slice(SESSION_STORAGE_KEY.length)
+}
+
+/** Never treat a failed read as absence. Only the copy may fail without hiding a readable value. */
+export function readBrowserItem(area: Storage, key: string): string | null {
+  const current = area.getItem(key)
+  if (current !== null) return current
+  const previous = area.getItem(previousKey(key))
+  if (previous !== null) {
+    try { area.setItem(key, previous) } catch { /* Retry on the next read, including after a quota failure. */ }
+  }
+  return previous
+}
+
+/** Removing a newer value must not expose the preserved older value on the next launch. */
+export function resetBrowserItem(area: Storage, key: string, empty: string) {
+  try {
+    if (area.getItem(previousKey(key)) === null) return area.removeItem(key)
+  } catch { /* If the older value is unreadable, keep an explicit reset instead. */ }
+  area.setItem(key, empty)
 }
 
 /** Suffix appended to a store key when its payload could not be read. */
@@ -25,7 +51,7 @@ export function setAsideUnreadable(key: string, raw: string): boolean {
   if (!ls) return false
   try {
     const backupKey = `${key}${CORRUPT_SUFFIX}`
-    const previous = ls.getItem(backupKey)
+    const previous = readBrowserItem(ls, backupKey)
     if (previous) {
       try {
         const parsed = JSON.parse(previous)
