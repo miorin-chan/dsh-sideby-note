@@ -10,6 +10,10 @@ Older sections below it — the `dsh-aside-note` releases from 0.9.10 onward —
 
 This file records user-visible changes by release.
 
+## 0.1.12 — 2026-12-30
+
+- Check the session inbox before starting a summary.
+
 ## 0.1.11 — 2026-12-29
 
 - Submit composer draft on enter across focused composer controls.
