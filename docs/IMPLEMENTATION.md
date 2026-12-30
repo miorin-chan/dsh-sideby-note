@@ -43,12 +43,14 @@
   总结回合只调用工具、没有正文，因此总结后按钮仍留在原回复下。
   按钮与 `/summarize-note` 共用 `ui/summaryRequest.ts` 的同一个实例，任一入口都能重试另一入口未保存的摘要。
   请求期间按钮带 `data-action-ongoing`，让宿主保持操作栏可见。
-- 总结请求携带 `instruction` 与 `retryOnly`，宿主校验要求的类型，只以 `JSON_BODY_LIMIT` 限制请求体大小。
+- 两个入口在发送时读取当前界面语言 `locale`，随 `instruction` 与 `retryOnly` 一起提交。
+  宿主校验语言和要求的类型，按 `JSON_BODY_LIMIT` 限制请求体大小。
   要求单独成段放在默认写法之后，固定约束排在最后，保存工具的参数说明也随之改用中性描述。
   宿主把要求与未保存的摘要一起保留。相同或空的要求只重试保存，不同的要求返回 `retry-pending`。
   客户端的重试标记会随页面刷新丢失，因此以宿主的判断为准。
   宿主启动时只为总结注册 owner 专用的 Connection 路由。
-  请求通过检查后，`host/summary.ts` 按需加载 `host/summary-tool.ts`，首次加载时创建提示词和工具参数。
+  请求通过检查后，`host/summary.ts` 按需加载 `host/summary-tool.ts`，
+  由 `host/summary-prompt.ts` 按主语言码选取提示词与通知，缺省或不支持时用英语。
   如果等待期间出现新回合、待处理消息或 Agent 更换，本次请求不再唤醒会话。
   DSH 在 `agent/pre-step` 前解析工具，因此在 `followup` 前将保存工具和两个监听一起挂到目标 Agent。
   唤醒消息使用自定义非人类来源 `sideby-note-summary`（携带标准 `form: 'notice'` 与单行 `summary`）而不是

@@ -13,7 +13,7 @@ function resolveSummaryFetch(): typeof fetch {
 
 /** Asks the host to summarize a session. The slash command and the reply button share
  * one instance, so either can finish a save that the other left behind. */
-export function createSummaryRequest(canSummarize: (sessionId: string) => boolean) {
+export function createSummaryRequest(canSummarize: (sessionId: string) => boolean, getLocaleId: () => string) {
   // The request behind each session's generated but unsaved summary.
   const retained = new Map<string, string>()
   return {
@@ -28,7 +28,7 @@ export function createSummaryRequest(canSummarize: (sessionId: string) => boolea
       try {
         const response = await resolveSummaryFetch()('/api/dsh-sideby-note/summary', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ sessionId, instruction, retryOnly }),
+          body: JSON.stringify({ sessionId, instruction, retryOnly, locale: getLocaleId() }),
           signal,
         })
         outcome = response.ok ? (await response.json())?.outcome : 'busy'

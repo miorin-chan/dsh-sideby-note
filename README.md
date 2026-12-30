@@ -55,7 +55,9 @@ This works for plain text of any length. If saving fails, your text stays in the
 
 **To summarize the conversation**, wait until the chat is idle after a completed exchange,
 then click **Summarize to Sideby Note** below the latest reply, or run `/summarize-note`.
-The model saves the topic in **Open** as a short title such as “Fix garbled text in order CSV exports”.
+The model saves a short title in **Open** to help you pick up the main thread of the conversation later.
+The prompt follows the DSH interface language.
+The title uses the language you used most in the chat.
 To change how one note is written, add a request after the command,
 for example `/summarize-note include the conclusion and next steps`.
 The button always uses the default style and leaves the text in your input alone.

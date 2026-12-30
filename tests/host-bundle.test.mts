@@ -301,7 +301,7 @@ async function setup(options = {}) {
     return popover
   }
 
-  return { window, dom, domain, store, calls, attachments, requests, composerScopes, previewUrls, createdBlobs, revokedPreviews, openPanel, openMain, addNote, settle, act, disposeCommands, React, slash, menu, registered, slotDisposers }
+  return { window, locale: ctx.locale, dom, domain, store, calls, attachments, requests, composerScopes, previewUrls, createdBlobs, revokedPreviews, openPanel, openMain, addNote, settle, act, disposeCommands, React, slash, menu, registered, slotDisposers }
 }
 
 test('首次启动把浏览器便笺迁移到宿主并写模式标记', async t => {
@@ -651,7 +651,8 @@ test('/summarize-note 把指令后的文字作为要求，没有文字时直接�
     await settle(10)
     assert.equal(result.kind, expectedOk ? 'success' : 'error')
     assert.match(expectedOk ? toast() : lastNotice(), message)
-    const { sessionId, ...request } = requests.at(-1)
+    const { sessionId, locale, ...request } = requests.at(-1)
+    assert.equal(locale, 'zh')
     assert.equal(sessionId, 'session-1')
     return request
   }
@@ -746,7 +747,7 @@ test('最后一条回复的按钮按默认写法总结，进行中不重复执�
   await click()
   assert.ok(button().hasAttribute('data-action-ongoing'))
   await click()
-  assert.deepEqual(requests, [{ sessionId: 'session-1', instruction: '', retryOnly: false }])
+  assert.deepEqual(requests, [{ sessionId: 'session-1', locale: 'zh', instruction: '', retryOnly: false }])
   await act(async () => result.resolve(json(200, { outcome: 'saved' })))
   await settle(20)
   assert.match(toast(), /已发至边记部/)
@@ -758,7 +759,7 @@ test('最后一条回复的按钮按默认写法总结，进行中不重复执�
 
 test('/summarize-note 生成但未保存的摘要可由回复按钮重试保存', async t => {
   const requests = []
-  const { type, submit, click, lastNotice, settle, toast, unmount } = await replySession(t, { summarize: request => {
+  const { act, locale, type, submit, click, lastNotice, settle, toast, unmount } = await replySession(t, { summarize: request => {
     requests.push(request)
     return json(200, { outcome: requests.length === 1 ? 'retry-save' : 'saved' })
   } })
@@ -766,9 +767,10 @@ test('/summarize-note 生成但未保存的摘要可由回复按钮重试保存'
   assert.equal((await submit()).kind, 'error')
   await settle(20)
   assert.match(lastNotice(), /只会重试保存/)
+  await act(async () => { locale.setLocale('en') })
   await click()
-  assert.deepEqual(requests[1], { sessionId: 'session-1', instruction: '', retryOnly: true })
-  assert.match(toast(), /已发至边记部/)
+  assert.deepEqual(requests[1], { sessionId: 'session-1', locale: 'en', instruction: '', retryOnly: true })
+  assert.match(toast(), /Sent to Sideby Note/)
   await unmount()
 })
 

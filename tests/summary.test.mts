@@ -90,7 +90,8 @@ function fixture({ beforeReady = async () => {}, failRegistration = false, userS
   const post = (body: unknown) => gateway.fetch(new Request(`http://localhost${SUMMARY_PATH}`, {
     method: 'POST', body: JSON.stringify(body),
   }), connection.browserPeer)
-  const ask = async (instruction: unknown, retryOnly = false) => (await post({ sessionId: agent.id, instruction, retryOnly })).json()
+  const ask = async (instruction: unknown, retryOnly = false, locale = 'zh') =>
+    (await post({ sessionId: agent.id, instruction, retryOnly, locale })).json()
   const request = async (retryOnly = false) => (await gateway.fetch(makeRequest(retryOnly), connection.browserPeer)).json()
   const guest = () => gateway.fetch(makeRequest(), { principal: { kind: 'guest' } } as never)
   const invoke = (subject = agent, text = '修复订单 CSV 乱码', admitted: boolean = true) => tool.execute({ text }, {
@@ -117,6 +118,7 @@ function fixture({ beforeReady = async () => {}, failRegistration = false, userS
 test('startup and ineligible requests leave the summary tool unloaded', async t => {
   assert.equal(startupImports.has('zod'), false, 'plugin startup must not pull in the schema library')
   assert.equal(startupImports.has('./summary-tool.js'), false)
+  assert.equal(startupImports.has('./summary-prompt.js'), false)
   const f = fixture()
   t.after(f.dispose)
   const loads: string[] = []
@@ -192,12 +194,10 @@ test('the summary request asks for a standalone topic and keeps the note capacit
     summary: 'Summarize conversation to Sideby Note',
   })
   assert.notEqual(f.delivered().source.kind, 'user', 'summary wake must stay a collapsed non-human trigger')
-  assert.match(prompt, /主题/)
-  assert.match(prompt, /动作和具体对象/)
-  assert.match(prompt, /问题本身/)
-  assert.match(prompt, /不写状态、进度/)
-  assert.match(prompt, /沿用对话语言/)
-  assert.doesNotMatch(prompt, /280|结论、进度和下一步/)
+  assert.match(prompt, /whole conversation/)
+  assert.match(prompt, /before this request/)
+  assert.match(prompt, /no text reply/)
+  assert.doesNotMatch(prompt, /280|user_request/)
   assert.match(f.tool().description, /topic/i)
   assert.match(f.tool().parameters.properties.text.description, /title/i)
   assert.equal(f.tool().parameters.properties.text.maxLength, 280)
@@ -219,6 +219,33 @@ test('the summary request asks for a standalone topic and keeps the note capacit
   assert.equal((await f.store.snapshot()).data.workspaces.original.items[0].text, title)
 })
 
+test('each summary uses the current interface language and preserves the requested title language', async t => {
+  const f = fixture()
+  t.after(f.dispose)
+  for (const [locale, topic, language, silence] of [
+    ['zh-Hans', '持续关注的主题', '用户主要使用的语言', '不输出任何文字回复'],
+    ['ja', '会話全体', '主に使っていた言語', '文章で返信しない'],
+    ['de', 'gesamte Gespräch', 'überwiegend verwendet', 'keine Textantwort'],
+    ['es', 'toda la conversación', 'idioma que más', 'sin responder por escrito'],
+    ['fr', 'ensemble de la conversation', 'langue la plus utilisée', 'sans répondre par écrit'],
+    ['PT-BR', 'toda a conversa', 'idioma mais usado', 'sem responder por escrito'],
+    ['ru', 'весь разговор', 'чаще всего', 'без текстового ответа'],
+    ['en', 'whole conversation', 'language the user used most', 'no text reply'],
+    ['constructor', 'whole conversation', 'language the user used most', 'no text reply'],
+  ]) {
+    const instruction = '用日语写'
+    const pending = f.ask(instruction, false, locale)
+    await f.started()
+    const prompt = f.delivered().content[0].text
+    for (const part of [topic, language, `\n${instruction}\n`, '280', 'save_sideby_summary', 'text', silence]) {
+      assert.ok(prompt.includes(part), `${locale} missing ${part}`)
+    }
+    assert.ok(prompt.indexOf(instruction) < prompt.indexOf(silence))
+    f.settle()
+    assert.deepEqual(await pending, { outcome: 'not-saved' })
+  }
+})
+
 test('an instruction overrides the default style for one note but never the fixed rules', async t => {
   const f = fixture()
   t.after(f.dispose)
@@ -226,13 +253,13 @@ test('an instruction overrides the default style for one note but never the fixe
   const request = f.ask(`  ${instruction} `)
   await f.started()
   const { content: [{ text: prompt }], source } = f.delivered()
-  const order = ['中文尽量在 20 字以内', '以用户要求为准', `<user_request>\n${instruction}\n</user_request>`, '最多 280 字符', '不继续执行原任务']
+  const order = ['中文尽量在 20 字以内', '以用户要求为准', `<user_request>\n${instruction}\n</user_request>`, '最多 280 字符', '不执行其他任务']
     .map(part => prompt.indexOf(part))
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1)), `unexpected prompt order ${order}`)
   assert.deepEqual(source, {
     kind: 'sideby-note-summary',
     form: 'notice',
-    summary: 'Summarize conversation to Sideby Note: 带上结论 和下一步',
+    summary: '总结至边记部：带上结论 和下一步',
   })
   assert.doesNotMatch(f.tool().parameters.properties.text.description, /title/i)
   assert.equal(f.tool().parameters.properties.text.maxLength, 280)
@@ -252,12 +279,14 @@ test('an instruction overrides the default style for one note but never the fixe
   assert.deepEqual(await plain, { outcome: 'not-saved' })
 })
 
-test('the host accepts instructions of any length and rejects malformed ones before waking the model', async t => {
+test('the host accepts instructions of any length and rejects malformed requests before waking the model', async t => {
   const f = fixture()
   t.after(f.dispose)
   const sessionId = f.agent.id
+  f.history(false) // A missed validation returns unavailable instead of waiting for a model turn.
   for (const [body, status] of [
     [{ sessionId, instruction: 1 }, 400],
+    [{ sessionId, locale: ['zh'] }, 400],
     [{ sessionId, instruction: ['用英文'] }, 400],
     [{ instruction: '用英文' }, 400],
     [null, 400],
@@ -265,6 +294,7 @@ test('the host accepts instructions of any length and rejects malformed ones bef
   ] as const) assert.equal((await f.post(body)).status, status, JSON.stringify(body)?.slice(0, 60))
   assert.deepEqual(f.counts(), { follows: 0, ends: 0, attempt: 0 })
 
+  f.history(true)
   for (const instruction of ['长'.repeat(5000), '\u0001'.repeat(500), '😀'.repeat(250)]) {
     const request = f.ask(instruction)
     await f.started()
@@ -301,7 +331,7 @@ test('a retained summary is saved for the same or no instruction and never repla
     const { follows, attempt } = f.counts()
     assert.deepEqual(await f.ask('用中文'), { outcome: 'retry-pending' })
     assert.equal(f.counts().attempt, attempt)
-    assert.deepEqual(await f.ask(retry), { outcome: 'saved' })
+    assert.deepEqual(await f.ask(retry, false, 'de'), { outcome: 'saved' })
     assert.equal(f.counts().follows, follows, 'retrying a save never wakes the model')
     assert.deepEqual((await f.store.snapshot()).data.workspaces.original.items.map(note => note.id).sort(), [...ids].sort())
   }
@@ -464,7 +494,7 @@ test('createSummaryRequest prefers globalThis.__DSH_TRANSPORT__.fetch over globa
     else (globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = prevTransport
     globalThis.fetch = prevFetch
   })
-  const req = createSummaryRequest(() => true)
+  const req = createSummaryRequest(() => true, () => 'en')
   const res = await req.send('s1', 'short', new AbortController().signal)
   assert.equal(res, undefined)
   assert.deepEqual(calls, ['transport:/api/dsh-sideby-note/summary'])

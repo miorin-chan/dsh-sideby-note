@@ -223,7 +223,7 @@ export function apply(ctx: Context): void {
 
   const toastSeat = createToastSeat(tr)
   let summarySessionId: string | undefined
-  const summaryRequest = createSummaryRequest(id => id === summarySessionId && !sessionIssue(id))
+  const summaryRequest = createSummaryRequest(id => id === summarySessionId && !sessionIssue(id), localeId)
   ctx.inject?.(['inputTriggers'], scope => {
     const unregister = registerNoteCommands(scope.inputTriggers, {
       getComposerInput, getSessionInput, summary: summaryRequest, say: tr, showToast: toastSeat.showText,

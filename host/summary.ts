@@ -12,6 +12,7 @@ type Outcome = SaveOutcome | 'not-saved' | 'unavailable' | 'busy' | 'retry-pendi
 interface SummaryRequest {
   readonly sessionId: Agent['id']
   readonly retryOnly: boolean
+  readonly locale: string
   readonly instruction: string
 }
 
@@ -22,13 +23,14 @@ interface PendingNote {
 }
 
 function parseRequest(body: string): SummaryRequest | undefined {
-  let input: { sessionId?: unknown; retryOnly?: unknown; instruction?: unknown } | null
+  let input: { sessionId?: unknown; retryOnly?: unknown; instruction?: unknown; locale?: unknown } | null
   try { input = JSON.parse(body) } catch { return undefined }
   const sessionId = input?.sessionId
   if (typeof sessionId !== 'string' || !sessionId || /\s/u.test(sessionId)) return undefined
-  const raw = input?.instruction ?? ''
-  if (typeof raw !== 'string') return undefined
-  return { sessionId: sessionId as Agent['id'], retryOnly: input?.retryOnly === true, instruction: raw.trim() }
+  const instruction = input?.instruction ?? ''
+  const { locale = 'en' } = input ?? {}
+  if (typeof instruction !== 'string' || typeof locale !== 'string') return undefined
+  return { sessionId: sessionId as Agent['id'], retryOnly: input?.retryOnly === true, instruction: instruction.trim(), locale }
 }
 
 function busy(agent: Agent): boolean {
@@ -71,7 +73,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
     }
   }
 
-  async function summarize({ sessionId, retryOnly, instruction }: SummaryRequest, signal: AbortSignal): Promise<Outcome> {
+  async function summarize({ sessionId, retryOnly, instruction, locale }: SummaryRequest, signal: AbortSignal): Promise<Outcome> {
     if (closed || signal.aborted) return 'unavailable'
     if (running.has(sessionId)) return 'busy'
     running.set(sessionId, undefined)
@@ -96,7 +98,7 @@ export function registerSummary(ctx: Context, store: Pick<Store, 'ready' | 'inse
       if (closed || signal.aborted || ctx.agents.get(sessionId) !== agent) return 'unavailable'
       if (busy(agent) || ctx.agents.turnBoundaryOf(agent.session).lastTurn !== lastTurn) return 'busy'
 
-      const run = prepareSummaryTurn(ctx, agent, lastTurn + 1, instruction, (id, text) => {
+      const run = prepareSummaryTurn(ctx, agent, lastTurn + 1, instruction, locale, (id, text) => {
         const time = Date.now()
         const note = { id, text, done: false, createdAt: time, updatedAt: time, linkedSessionId: agent.id }
         const entry = { workspaceId, instruction, note }

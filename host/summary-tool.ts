@@ -2,12 +2,9 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-llm/types'
 import { z } from 'zod'
+import { MAX_SUMMARY_TEXT, SUMMARY_TOOL, summaryPrompt } from './summary-prompt.js'
 
-export const SUMMARY_TOOL = 'save_sideby_summary' as const
 export const SUMMARY_SOURCE_KIND = 'sideby-note-summary' as const
-/** Hard cap on what the model may write. Text typed by the user has no such cap. */
-const MAX_SUMMARY_TEXT = 280
-const SUMMARY_NOTICE = 'Summarize conversation to Sideby Note'
 const SAVED_RESULT = 'Saved to Sideby Note.'
 const RETRY_SAVE_RESULT = 'Not saved. The summary was retained for the user to retry saving without generating again.'
 
@@ -21,34 +18,6 @@ declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'sideby-note-summary': SidebySummaryMessageSource
   }
-}
-
-const DEFAULT_STYLE = [
-  '为本次请求前的对话写一个简短的待办标题。直接写用户关心的主题，任务写动作和具体对象，问答或讨论写问题本身。',
-  '主题明确就停，只有容易混淆时才在主题后补一个限定。不加前缀，不写状态、进度、结论或下一步。',
-  '沿用对话语言，中文尽量在 20 字以内。',
-].join('')
-const FIXED_RULES = `只调用 ${SUMMARY_TOOL} 保存到边记部，不继续执行原任务，不在聊天里重复正文。`
-
-/** The instruction overrides the default style. The fixed rules come last and always hold. */
-function summaryPrompt(instruction: string): string {
-  if (!instruction) return DEFAULT_STYLE + FIXED_RULES
-  return [
-    DEFAULT_STYLE,
-    '以上是默认写法。用户对本次便笺另有要求，与默认写法冲突时以用户要求为准：',
-    `<user_request>\n${instruction}\n</user_request>`,
-    `要求只决定本次便笺写什么、怎么写。便笺用纯文本，最多 ${MAX_SUMMARY_TEXT} 字符。${FIXED_RULES}`,
-  ].join('\n\n')
-}
-
-// DSH bounds a notice to one line of 120 characters.
-const MAX_NOTICE = 120
-function summaryNotice(instruction: string): string {
-  if (!instruction) return SUMMARY_NOTICE
-  const line = `${SUMMARY_NOTICE}: ${instruction.replace(/\s+/gu, ' ')}`
-  if (line.length <= MAX_NOTICE) return line
-  // Never leave half of a surrogate pair before the ellipsis.
-  return `${line.slice(0, MAX_NOTICE - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
 }
 
 const input = z.strictObject({ text: z.string().trim().min(1).max(MAX_SUMMARY_TEXT) })
@@ -65,7 +34,7 @@ export type SummaryTurn = ReturnType<typeof prepareSummaryTurn>
 
 /** DSH captures the first step's tools before agent/pre-step. Attach them before followup wakes the agent. */
 export function prepareSummaryTurn(
-  ctx: Context, agent: Agent, turn: number, instruction: string,
+  ctx: Context, agent: Agent, turn: number, instruction: string, locale: string,
   save: (id: Message['id'], text: string) => Promise<SaveOutcome>,
 ) {
   const messageId = randomUUID() as Message['id']
@@ -129,15 +98,16 @@ export function prepareSummaryTurn(
   return {
     dispose,
     async start(): Promise<SaveOutcome | 'not-saved'> {
+      const { notice, text } = summaryPrompt(locale, instruction)
       agent.followup({
         id: messageId,
         role: 'user',
         source: {
           kind: SUMMARY_SOURCE_KIND,
           form: 'notice',
-          summary: summaryNotice(instruction),
+          summary: notice,
         },
-        content: [{ type: 'text', text: summaryPrompt(instruction) }],
+        content: [{ type: 'text', text }],
       })
       await agent.whenIdle()
       return write ?? 'not-saved'
