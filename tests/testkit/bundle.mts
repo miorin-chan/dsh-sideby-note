@@ -176,7 +176,10 @@ export async function bootBundle(t, options = {}) {
         { type: 'button', 'data-test-inspect': 'true', onClick },
         label,
       ),
-      Toast: ({ text, tone }) => React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text),
+      Toast: ({ text, tone, onDone }) => {
+        options.onToast?.(onDone)
+        return React.createElement('span', { 'data-test-toast': tone ?? 'warning' }, text)
+      },
       Tooltip: ({ label, children }) => React.cloneElement(children, { title: children.props.title ?? label }),
       FileTypeIcon: ({ path }) => React.createElement('svg', { 'data-file-type-path': path }),
       IconCloseFillRegular: () => React.createElement('svg'),

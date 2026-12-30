@@ -3,25 +3,52 @@ import { readAttachment, type NoteAttachment } from './attachments.ts'
 
 export const HOST_ATTACHMENT_CLIPBOARD_PATH = '/dsh-sideby-note/attachments/clipboard'
 
+/** Save the selection at fallback time, after any edits made while permission was pending. */
+function preserveSelection() {
+  const active = document.activeElement
+  const field = active instanceof window.HTMLTextAreaElement || active instanceof window.HTMLInputElement
+    ? active : undefined
+  const start = field?.selectionStart
+  const end = field?.selectionEnd
+  const direction = field?.selectionDirection
+  const selection = document.getSelection()
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection ?? {}
+  return () => {
+    if (active instanceof window.HTMLElement && active.isConnected && document.activeElement !== active) {
+      active.focus({ preventScroll: true })
+    }
+    if (field?.isConnected && start != null && end != null) {
+      field.setSelectionRange(start, end, direction ?? 'none')
+    } else if (anchorNode?.isConnected && focusNode?.isConnected) {
+      selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+    }
+  }
+}
+
 /** Copy plain text, with a synchronous fallback for restricted clipboards. */
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string, isCurrent: () => boolean = () => true): Promise<boolean> {
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(text)
       return true
     }
   } catch { /* fall through to execCommand */ }
+  if (!isCurrent()) return false
   try {
+    const restore = preserveSelection()
     const area = document.createElement('textarea')
     area.value = text
     area.setAttribute('readonly', '')
     area.style.position = 'fixed'
     area.style.opacity = '0'
     document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    area.remove()
-    return ok
+    try {
+      area.select()
+      return document.execCommand('copy')
+    } finally {
+      area.remove()
+      try { restore() } catch { /* A changed selection must not mask the clipboard result. */ }
+    }
   } catch {
     return false
   }

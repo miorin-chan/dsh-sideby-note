@@ -81,6 +81,7 @@ Unlink a note or choose **Rewind**, select a different workspace under **Add toâ
 
 Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive**
 for attachment-only notes; **Unarchive** on archived notes) at the row's end.
+If a text note is archived but copying fails, click **Copy again** below the note input to copy the archived text.
 Notes persist in the host file `~/.dsh/storages/aside_note.json` (with browser fallback),
 while unsent drafts, header button visibility, and panel size stay in the current browser.
 

@@ -338,6 +338,178 @@ test('写入失败时读取不降级且保留输入', async t => {
   await app.dispose()
 })
 
+const retryButton = app => app.document.querySelector('.dsh-an-copyStatus button')
+
+async function failedTextCopy(t) {
+  let expire
+  const app = await bootBundle(t, {
+    onToast: done => { expire = done },
+    prepare: window => seedStandalone(window, [note('a', '归档原文\n第二行', 1), note('b', '另一条', 2)]),
+  })
+  const clipboard = { writeText: async () => { throw new Error('clipboard denied') } }
+  Object.defineProperty(app.window.navigator, 'clipboard', { configurable: true, value: clipboard })
+  const panel = await app.open()
+  const input = panel.querySelector('.dsh-an-input')
+  await typeInto(app, input, '正在写的草稿')
+  await pressRowButton(app.act, rowByText(panel, '归档原文\n第二行'), '复制并归档')
+  assert.equal(retryButton(app)?.textContent, '再次复制')
+  await app.act(async () => expire())
+  assert.equal(retryButton(app)?.textContent, '再次复制', 'retry outlives the toast')
+  return { app, clipboard, input, toast: () => app.document.querySelector('[data-test-toast]') }
+}
+
+test('再次复制只取归档原文，失败仍可重试，保留两处草稿和等待期间的编辑', async t => {
+  const { app, clipboard, input, toast } = await failedTextCopy(t)
+  const stored = app.window.localStorage.getItem(WORKSPACE_KEY)
+  const composer = app.document.querySelector('[data-composer-input]')
+  composer.value = '会话草稿'
+  assert.equal(input.value, '正在写的草稿')
+  const writes = []
+  const pending = Promise.withResolvers()
+  clipboard.writeText = text => { writes.push(text); return pending.promise }
+  const retry = retryButton(app)
+  await app.act(async () => {
+    retry.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true, detail: 1 }))
+    retry.click()
+  })
+  assert.equal(retry.getAttribute('aria-busy'), 'true')
+  assert.deepEqual(writes, ['归档原文\n第二行'])
+  await typeInto(app, input, '等待中又写了一段')
+  await app.act(async () => pending.reject(new Error('denied again')))
+  assert.equal(toast()?.textContent, '复制失败，请重试')
+  assert.equal(toast()?.getAttribute('data-test-toast'), 'warning')
+  assert.equal(retryButton(app)?.textContent, '再次复制')
+  clipboard.writeText = async text => { writes.push(text) }
+  await app.act(async () => retryButton(app).click())
+  assert.equal(toast()?.textContent, '已复制')
+  assert.equal(toast()?.getAttribute('data-test-toast'), 'success')
+  assert.ok(!retryButton(app))
+  assert.deepEqual(writes, ['归档原文\n第二行', '归档原文\n第二行'])
+  assert.equal(input.value, '等待中又写了一段')
+  assert.equal(composer.value, '会话草稿')
+  assert.equal(app.window.localStorage.getItem(WORKSPACE_KEY), stored)
+  assert.ok(!app.document.querySelector('textarea[readonly]'), 'fallback leaves no archived text in the document')
+})
+
+test('再次复制等待时保留按钮焦点，成功后将焦点交给相邻分区', async t => {
+  const { app, clipboard } = await failedTextCopy(t)
+  const pending = Promise.withResolvers()
+  clipboard.writeText = () => pending.promise
+  const retry = retryButton(app)
+  await app.act(async () => { retry.focus(); retry.click() })
+  assert.equal(retry.getAttribute('aria-disabled'), 'true')
+  assert.equal(app.window.getComputedStyle(retry).cursor, 'progress')
+  assert.ok(app.document.activeElement === retry)
+  await app.act(async () => pending.resolve())
+  assert.ok(app.document.activeElement === app.popover.querySelector('.dsh-an-doneToggle'))
+})
+
+test('再次复制降级时还原等待期间改选的草稿和反向选区', async t => {
+  const { app, clipboard, input, toast } = await failedTextCopy(t)
+  const pending = Promise.withResolvers()
+  clipboard.writeText = () => pending.promise
+  const retry = retryButton(app)
+  await app.act(async () => { retry.focus(); retry.click() })
+  input.focus()
+  input.setSelectionRange(1, 4, 'backward')
+  app.document.execCommand = () => {
+    app.document.querySelector('textarea[readonly]').focus()
+    input.setSelectionRange(0, 0)
+    return true
+  }
+  await app.act(async () => pending.reject(new Error('denied')))
+  assert.equal(toast()?.textContent, '已复制')
+  assert.ok(app.document.activeElement === input)
+  assert.deepEqual([input.selectionStart, input.selectionEnd, input.selectionDirection], [1, 4, 'backward'])
+})
+
+test('再次复制降级失败也保留页面上新选中的正文', async t => {
+  const { app, clipboard, toast } = await failedTextCopy(t)
+  const pending = Promise.withResolvers()
+  clipboard.writeText = () => pending.promise
+  const retry = retryButton(app)
+  await app.act(async () => { retry.focus(); retry.click() })
+  const text = rowByText(app.popover, '另一条').querySelector('.dsh-an-text').firstChild
+  const selection = app.document.getSelection()
+  selection.setBaseAndExtent(text, 2, text, 0)
+  app.document.execCommand = () => {
+    selection.removeAllRanges()
+    throw new Error('denied')
+  }
+  await app.act(async () => pending.reject(new Error('denied')))
+  assert.equal(toast()?.textContent, '复制失败，请重试')
+  assert.equal(selection.toString(), '另一')
+  assert.equal(selection.anchorOffset, 2)
+  assert.ok(app.document.activeElement === retry)
+})
+
+test('再次复制的迟到结果不能替换后一条归档提示或恢复已过期的操作', async t => {
+  const { app, clipboard, toast } = await failedTextCopy(t)
+  const pending = Promise.withResolvers()
+  clipboard.writeText = () => pending.promise
+  await app.act(async () => retryButton(app).click())
+  clipboard.writeText = async () => {}
+  await pressRowButton(app.act, rowByText(app.popover, '另一条'), '复制并归档')
+  await app.act(async () => pending.reject(new Error('too late')))
+  assert.equal(toast()?.textContent, '已复制并归档')
+  assert.ok(!retryButton(app))
+})
+
+test('会话切换使再次复制失效，迟到的成功不再提示', async t => {
+  const { app, clipboard, toast } = await failedTextCopy(t)
+  const pending = Promise.withResolvers()
+  clipboard.writeText = () => pending.promise
+  await app.act(async () => retryButton(app).click())
+  await app.render({ sessionId: 'session-2' })
+  assert.ok(!retryButton(app))
+  await app.act(async () => pending.resolve())
+  assert.ok(!toast())
+})
+
+test('再次复制前记录已变但跨页通知尚未送达时不写剪贴板', async t => {
+  const { app, clipboard, toast } = await failedTextCopy(t)
+  clipboard.writeText = t.mock.fn(async () => {})
+  seedStandalone(app.window, [note('a', '改过的正文', 1, { done: true, completedAt: 2 })])
+  await app.act(async () => retryButton(app).click())
+  assert.equal(clipboard.writeText.mock.callCount(), 0)
+  assert.match(toast()?.textContent, /便笺已更改/)
+  assert.ok(!retryButton(app))
+})
+
+for (const [change, update] of [
+  ['删除', () => []],
+  ['修改', item => [{ ...item, text: '别处的新内容' }]],
+  ['重新归档', item => [{ ...item, completedAt: item.completedAt + 1 }]],
+]) {
+  test(`另一标签页${change}后再次复制失效`, async t => {
+    const { app, clipboard, toast } = await failedTextCopy(t)
+    const pending = Promise.withResolvers()
+    clipboard.writeText = () => pending.promise
+    await app.act(async () => retryButton(app).click())
+    await app.act(async () => {
+      seedStandalone(app.window, update(standaloneItems(app.window).find(item => item.id === 'a')))
+      app.window.dispatchEvent(new app.window.StorageEvent('storage', { key: WORKSPACE_KEY }))
+    })
+    assert.ok(!retryButton(app))
+    await app.act(async () => pending.resolve())
+    assert.ok(!toast())
+  })
+}
+
+test('关闭后重开面板不保留再次复制，过期的失败不再回退到旧剪贴板接口', async t => {
+  const { app, clipboard, toast } = await failedTextCopy(t)
+  const pending = Promise.withResolvers()
+  clipboard.writeText = () => pending.promise
+  await app.act(async () => retryButton(app).click())
+  await app.act(async () => app.button.click())
+  await app.open()
+  assert.ok(!retryButton(app))
+  app.document.execCommand = t.mock.fn(() => true)
+  await app.act(async () => pending.reject(new Error('expired')))
+  assert.equal(app.document.execCommand.mock.callCount(), 0)
+  assert.ok(!toast())
+})
+
 test('行尾归档按钮复制并归档（纯附件只归档、取消归档不复制），键盘焦点落到接替的一条', async t => {
   const attachment = { id: 'a'.repeat(64), name: 'clip.png', size: 12, type: 'image/png' }
   const app = await bootBundle(t, {

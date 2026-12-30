@@ -48,6 +48,7 @@ export const de: Record<PanelKey, string> = {
   "item.recall": "Zurückholen",
   "item.undoCopy": "Rückgängig",
   "item.copyText": "Text kopieren",
+  "item.retryCopy": "Erneut kopieren",
   "item.copyAttachment": "Anhang kopieren",
   "item.copyAttachmentArchive": "Anhang kopieren und archivieren",
   "item.copyAttachmentsArchive": "Anhänge kopieren und archivieren",

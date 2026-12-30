@@ -169,16 +169,19 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-emptyBody{max-width:36ch;font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
 .dsh-an-listStatus{margin:0;color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption)}
 
-/* ── 10 存储异常与保存警告 ─────────────────────────────────────── */
+/* ── 10 复制重试、存储异常与保存警告 ────────────────────────────── */
+.dsh-an-copyStatus{display:flex;align-items:center;flex-wrap:wrap;gap:var(--an-space-2);font-size:var(--an-fs-caption);line-height:var(--an-lh-caption)}
+.dsh-an-copyStatus>div{flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
+.dsh-an-copyStatusPreview{color:var(--dsw-alias-label-secondary);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .dsh-an-storageStatus{display:flex;align-items:flex-start;flex-wrap:wrap;gap:var(--an-space-2);padding:var(--an-space-2);border:0.5px solid var(--an-divider);border-radius:var(--dsw-radius-md);font-size:var(--an-fs-caption);overflow-wrap:anywhere}
 .dsh-an-storageStatus>div{flex:1 1 135px;min-width:0}
 .dsh-an-storageStatus p{margin:0}
 .dsh-an-storageFailure{color:var(--dsw-alias-label-secondary)}
-.dsh-an-reconnect[aria-disabled="true"]{color:var(--dsw-alias-label-secondary);cursor:progress}
+.dsh-an-copyStatus button[aria-disabled="true"],.dsh-an-reconnect[aria-disabled="true"]{color:var(--dsw-alias-label-secondary);cursor:progress}
 .dsh-an-popFoot{flex:0 0 auto;margin:0;font-size:var(--an-fs-caption);line-height:var(--an-lh-caption);color:var(--dsw-alias-label-secondary)}
 /* Keep controls reachable when feedback wraps in a small panel. */
-:is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-storageStatus,.dsh-an-popFoot,[data-voice-activity]){overflow:auto;overscroll-behavior:contain;--dsh-scrollbar-width:var(--dsh-an-scrollRail);--dsh-scrollbar-thumb-border:var(--dsh-an-scrollInset)}
-:is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-storageStatus,.dsh-an-popFoot) .dsh-an-listViewport{min-height:48px}
+:is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-copyStatus,.dsh-an-storageStatus,.dsh-an-popFoot,[data-voice-activity]){overflow:auto;overscroll-behavior:contain;--dsh-scrollbar-width:var(--dsh-an-scrollRail);--dsh-scrollbar-thumb-border:var(--dsh-an-scrollInset)}
+:is(.dsh-an-popover,.dsh-an-mainColumn):has(.dsh-an-copyStatus,.dsh-an-storageStatus,.dsh-an-popFoot) .dsh-an-listViewport{min-height:48px}
 .dsh-an-error{color:var(--dsw-alias-state-error-primary)}
 
 /* ── 13 拖拽把手 · 随显示状态在左下/右下圆角动态切换，同时调整宽高 ── */

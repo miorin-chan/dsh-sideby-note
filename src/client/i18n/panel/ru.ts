@@ -48,6 +48,7 @@ export const ru: Record<PanelKey, string> = {
   "item.recall": "Вернуть",
   "item.undoCopy": "Отменить",
   "item.copyText": "Скопировать текст",
+  "item.retryCopy": "Скопировать снова",
   "item.copyAttachment": "Скопировать вложение",
   "item.copyAttachmentArchive": "Скопировать вложение и архивировать",
   "item.copyAttachmentsArchive": "Скопировать вложения и архивировать",

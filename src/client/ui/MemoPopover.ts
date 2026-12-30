@@ -65,6 +65,7 @@ import {
 import { appendToConversation, type ComposerInputForSession } from '../domain/forward'
 
 import { TodoRow, type ArchiveActionView, type WriteLink } from './TodoRow'
+import { Button } from './primitives'
 import { PanelHead } from './PanelHead'
 import { PanelFooter } from './PanelFooter'
 import { ComposerForm } from './ComposerForm'
@@ -228,6 +229,19 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
 
 const noteKey = (item: WorkspaceNote) => JSON.stringify([item.workspaceId, item.noteId])
 const noteContentKey = (item: WorkspaceNote) => JSON.stringify([noteKey(item), item.text, item.attachments ?? []])
+
+interface CopyRetry {
+  item: WorkspaceNote
+  completedAt: number
+  pending: boolean
+  generation: number
+}
+
+function archivedVersion(item: WorkspaceNote) {
+  const note = readWorkspaceRecord(item.workspaceId).items.find(candidate => candidate.id === item.noteId)
+  return note?.done && note.createdAt === item.createdAt && matchesNote(note, item) ? note.completedAt : undefined
+}
+
 type PartialForward = Extract<Awaited<ReturnType<typeof appendToConversation>>, { status: 'partial' }>
 
 // Partial handoffs reference the retained draft instance on this page.
@@ -379,6 +393,47 @@ export function MemoPopover(props: MemoPopoverProps) {
   /** Rows with a binding or archive write in flight; their other actions wait for it. */
   const pendingWrites = React.useRef(new Set<string>())
   const [archiving, setArchiving] = React.useState<ReadonlySet<string>>(() => new Set())
+  // The latest manual archive owns the retry, even when the archived section is collapsed.
+  const copyGeneration = React.useRef(0)
+  const [copyRetry, setCopyRetry] = React.useState<CopyRetry>()
+  React.useLayoutEffect(() => {
+    setCopyRetry(undefined)
+    return () => { copyGeneration.current++ }
+  }, [sessionId, workspaceId, workspaceFilter, props.closing, storeMode])
+  React.useLayoutEffect(() => {
+    if (copyRetry && archivedVersion(copyRetry.item) !== copyRetry.completedAt) {
+      copyGeneration.current++
+      setCopyRetry(undefined)
+    }
+  }, [items, copyRetry])
+
+  const retryCopy = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!copyRetry || copyRetry.pending || copyGeneration.current !== copyRetry.generation) return
+    const button = event.currentTarget
+    const { item, completedAt } = copyRetry
+    const generation = ++copyGeneration.current
+    const current = () => copyGeneration.current === generation && archivedVersion(item) === completedAt
+    // Storage can change before the corresponding cross-tab event arrives.
+    if (!current()) {
+      setCopyRetry(undefined)
+      notifyTodoChange()
+      report('noteChanged')
+      return
+    }
+    setCopyRetry({ ...copyRetry, generation, pending: true })
+    const copied = await copyText(item.text, current)
+    if (copyGeneration.current !== generation) return
+    if (!current()) {
+      setCopyRetry(undefined)
+      return
+    }
+    if (copied && document.activeElement === button && !document.getSelection()?.toString()) {
+      panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')?.focus({ preventScroll: true })
+    }
+    setCopyRetry(copied ? undefined : { ...copyRetry, generation })
+    report(copied ? 'copied' : 'copyFailed')
+  }
+
   const inserting = React.useRef(new Map<string, { operation: AbortController; target?: WriteLink }>())
   const [inserts, setInserts] = React.useState(() => new Map(inserting.current))
   React.useLayoutEffect(() => {
@@ -659,11 +714,14 @@ export function MemoPopover(props: MemoPopoverProps) {
     })
     pendingWrites.current.add(key)
     setBusy(true)
+    const generation = ++copyGeneration.current
+    const current = () => generation === copyGeneration.current
+    setCopyRetry(undefined)
     try {
       const progress = done ? readCopyProgress(contentKey) : undefined
       const step = done ? planCopyArchiveStep(item, progress, clipboardCapabilities) : undefined
       const copied = !step || step.kind === 'none' ? false
-        : step.kind === 'text' ? await copyText(step.text)
+        : step.kind === 'text' ? await copyText(step.text, current)
           : step.kind === 'files' ? await copyAttachmentsToHostClipboard(step.attachments)
             : await copyImageAttachment(step.attachment)
       if (step && step.kind !== 'none' && !copied && (!step.archive || step.kind !== 'text')) {
@@ -682,6 +740,14 @@ export function MemoPopover(props: MemoPopoverProps) {
       }
       if (done) setArchiveRetry(contentKey, false)
       clearCopyProgress(contentKey)
+      if (step?.kind === 'text') {
+        if (!current()) return
+        if (!copied) {
+          const completedAt = archivedVersion(item)
+          if (completedAt === undefined) return report('noteChanged')
+          setCopyRetry({ item, completedAt, generation, pending: false })
+        }
+      }
       report(!done ? 'unarchived' : step?.kind === 'none' ? 'archived' : copied ? 'copiedArchived' : 'archivedCopyFailed')
       moveFocusAfterLeave()
     } finally {
@@ -875,6 +941,15 @@ export function MemoPopover(props: MemoPopoverProps) {
       renderFactorySlot: props.renderFactorySlot,
       readFileDrag: props.readFileDrag,
     }),
+    copyRetry && h('div', { className: 'dsh-an-copyStatus' },
+      h('div', null, say('toast.archivedCopyFailed'),
+        h('div', { className: 'dsh-an-copyStatusPreview', dir: 'auto' }, copyRetry.item.text),
+      ),
+      h(Button, {
+        size: 'sm', variant: 'outline',
+        'aria-busy': copyRetry.pending, 'aria-disabled': copyRetry.pending,
+        onClick: retryCopy,
+      }, say('item.retryCopy'))),
     storeMode === 'probing' && h('p', { className: 'dsh-an-listStatus', role: 'status' }, countStatus),
     storeMode !== 'probing' && h(NoteList, {
       say,

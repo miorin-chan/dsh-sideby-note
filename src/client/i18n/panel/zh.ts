@@ -46,6 +46,7 @@ export const zh = {
   "item.recall": "退回",
   "item.undoCopy": "撤销",
   "item.copyText": "复制正文",
+  "item.retryCopy": "再次复制",
   "item.copyAttachment": "复制附件",
   "item.copyAttachmentArchive": "复制附件并归档",
   "item.copyAttachmentsArchive": "复制附件并归档",

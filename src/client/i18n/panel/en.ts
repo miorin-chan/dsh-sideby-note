@@ -48,6 +48,7 @@ export const en: Record<PanelKey, string> = {
   "item.recall": "Rewind",
   "item.undoCopy": "Undo",
   "item.copyText": "Copy text",
+  "item.retryCopy": "Copy again",
   "item.copyAttachment": "Copy attachment",
   "item.copyAttachmentArchive": "Copy attachment and archive",
   "item.copyAttachmentsArchive": "Copy attachments and archive",

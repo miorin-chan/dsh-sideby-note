@@ -48,6 +48,7 @@ export const ja: Record<PanelKey, string> = {
   "item.recall": "戻す",
   "item.undoCopy": "元に戻す",
   "item.copyText": "本文をコピー",
+  "item.retryCopy": "もう一度コピー",
   "item.copyAttachment": "添付ファイルをコピー",
   "item.copyAttachmentArchive": "添付ファイルをコピーしてアーカイブ",
   "item.copyAttachmentsArchive": "添付ファイルをコピーしてアーカイブ",
