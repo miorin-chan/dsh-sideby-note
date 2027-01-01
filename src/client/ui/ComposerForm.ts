@@ -7,7 +7,6 @@ import { AttachmentMenuContext } from './attachmentMenu'
 import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
 import { VoiceControls } from './voice'
 import type { VoiceView } from '@miorin/dsh-voice-dictation/react'
-import { GlossaryReview } from './GlossaryReview'
 
 const h = React.createElement
 
@@ -51,12 +50,11 @@ interface ComposerFormProps {
   onBusy: () => void
   voice?: VoiceView
   blockSubmit: boolean
-  review?: Omit<React.ComponentProps<typeof GlossaryReview>, 'text' | 'inputRef'>
 }
 
 // @deepseek-ai/dsh-util-file-drag 0.2.2-rc.5, src/index.ts, FILE_DRAG_TOKEN_TYPE (MIT).
 const FILE_DRAG_TOKEN_TYPE = 'application/x-dsh-file'
-const SUB_OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [popover], [data-voice-activity], [data-term-review], audio, video'
+const SUB_OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [popover], [data-voice-activity], audio, video'
 const keepFocus = (event: React.MouseEvent) => event.preventDefault()
 
 export function ComposerForm(props: ComposerFormProps) {
@@ -73,7 +71,7 @@ export function ComposerForm(props: ComposerFormProps) {
   const [dropping, setDropping] = React.useState(false)
   const busy = isSubmitting || isRecalling
   const hasContent = draft.length > 0 || attachments.length > 0 || attachmentItems.length > 0
-  const { blockSubmit, review } = props
+  const { blockSubmit } = props
   const acceptsDrop = (transfer: DataTransfer) => transfer.types.includes('Files') || transfer.types.includes(FILE_DRAG_TOKEN_TYPE)
   const focusPickerFromCard = () => {
     if (document.activeElement?.closest('.dsh-an-attachment')) attachRef.current?.focus({ preventScroll: true })
@@ -208,7 +206,6 @@ export function ComposerForm(props: ComposerFormProps) {
     }, icon('IconPaperclipOutlineRegular')
       ? h(Glyph, { name: 'IconPaperclipOutlineRegular', size: 16 })
       : h('span', { 'aria-hidden': true }, '+'))),
-    review && h(GlossaryReview, { key: review.scopeKey, ...review, text: draft, inputRef }),
     voice && h(VoiceControls, { voice }),
     withTooltip(addLabel, h(
       'button',

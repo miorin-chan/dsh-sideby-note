@@ -127,14 +127,10 @@
 
 ### 草稿术语校对接入
 
-浮窗和全局面板共用 `GlossaryReview`，通过可选工厂 `dsh-draft-glossary.review` 在录入框原位显示对照。
-`editor()` 从 `inputRef` 取得当前 `textarea`。
-草稿有内容且可编辑、听写和润色未占用录入框时才挂载工厂。
-`scopeKey` 变化时重新挂载，旧实例无法再取得文本框、改写草稿或切换校对状态。
-
-`onReviewChange` 通知录入区暂停提交与语音输入，并把校对控件的按键和 Esc 留给工厂处理。
-单独采用一处建议时，隐藏的文本框无法测高，`useComposerDraft` 在退出校对后重新测量。
-`replaceDraftText` 比对当前和已存草稿，核对编辑状态和归属后经原写入路径保存整段正文。
+浮窗和全局面板不再通过独立工厂挂载校对界面，而是直接由共享的 `useVoiceDictation` 监听 `miorinDraftGlossary` 服务，
+将草稿归属（`workspaceId: owner`，未归属时传 `null`）与响应式的 `composing` 组字状态一并交给共享控制器。
+展开的 `[data-voice-review]` 仅通过 `usePanelEscape` 拦截 `Esc`，使 `Esc` 收起对照层而不关闭浮窗；
+聚焦在某个 `[data-voice-edit]` 修改词上时按 `Space` 切换该词，而在顶部录入区任一位置按 `Enter` 均直接保存眼前所见草稿。
 
 ## 2. 目录
 
@@ -196,7 +192,6 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | UI 组件 | `ui/NoteText.ts` | 便笺正文与长便笺折叠。按 `scrollHeight` 计算实际行数，宽度变化时重新判断，展开状态不落盘 |
 | UI 组件 | `PanelFooter` | 仅在写入失败时渲染面板底部的保存警告 |
 | UI 组件 | `ui/voice.ts` | 为[共享听写控件](#语音输入接入)绑定 React 和原生组件 |
-| UI 组件 | `ui/GlossaryReview.ts` | 为可选术语校对工厂提供当前可编辑的便笺草稿 |
 | UI hooks | `useSessionMemoStore` / `usePanelGeometry` / `useSections` / `useComposerDraft` / `useNoteActions` / `useRowReorder` / `useClearConfirm` / `useListEdge` / `usePanelEscape` | 把状态与副作用从 JSX 里分离；每个 hook 只做一件事 |
 | UI 基础设施 | `primitives` / `position` / `toastSeat` / `headerEntry` | 共享图标、Switch、SegmentedControl 与 Tooltip、浮层定位（右侧/`main` 区域居中与动态缩放角位）与吸顶、跨面板 Toast、可选宿主 header 入口与侧栏图标 |
 

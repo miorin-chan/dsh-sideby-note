@@ -4,131 +4,156 @@ import { bootBundle } from './testkit/bundle.mts'
 
 const key = 'dsh.sideby-note.drafts'
 
-test('glossary edits use the actual note owner, allow over-long drafts, and reject stale or detached requests without speech', async t => {
-  const stored = { version: 1, add: ' github ', linkedSessionId: null, workspaceId: 'target' }
-  let current
+function makeGlossary(matches = () => undefined) {
+  const calls = []
+  const subscribers = new Set()
+  return {
+    calls,
+    notify() { for (const fn of [...subscribers]) fn() },
+    service: {
+      subscribe(fn) { subscribers.add(fn); return () => { subscribers.delete(fn) } },
+      match(query) {
+        calls.push(query)
+        return matches(query)
+      },
+    },
+  }
+}
+
+test('glossary service receives actual note owner, supports over-long drafts, pauses on IME, and resets across sessions', async t => {
+  const stored = { version: 1, add: 'x'.repeat(281) + ' github ', linkedSessionId: null, workspaceId: 'target' }
+  const glossary = makeGlossary(({ text }) => {
+    const start = text.indexOf('github')
+    if (start < 0) return undefined
+    return {
+      version: 'v1',
+      label: '术语校对',
+      patches: [{ start, end: start + 6, to: 'GitHub', preselect: true, source: 'base' }],
+      sourceTitle: s => `术语校对 · ${s}`,
+    }
+  })
   const props = {
     useWorkspaces: select => select({ phase: 'ready', items: [
       { workspaceId: 'active', title: 'Active', sessionIds: ['session-1', 'session-2'] },
       { workspaceId: 'target', title: 'Notes', sessionIds: [] },
     ] }),
-    renderFactorySlot(name, editor, options) {
-      assert.equal(name, 'dsh-draft-glossary.review')
-      assert.equal(options.fallback, null)
-      current = editor
-      return null
-    },
   }
   const app = await bootBundle(t, {
-    props, prepare: window => window.localStorage.setItem(key, JSON.stringify(stored)),
+    props,
+    services: { miorinDraftGlossary: glossary.service },
+    prepare: window => window.localStorage.setItem(key, JSON.stringify(stored)),
   })
   const panel = await app.open()
   const field = panel.querySelector('.dsh-an-input')
-  assert.ok(panel.querySelector('[data-voice-action]') == null)
-  const original = current
-  assert.ok(original.editor() === field)
-  assert.equal(original.workspaceId, 'target')
-  assert.equal(original.read(), stored.add)
-  assert.equal(original.replace('github', 'wrong'), false)
-  const over = 'x'.repeat(281)
-  await app.act(async () => { assert.equal(original.replace(stored.add, over), true) })
-  assert.equal(field.value, over)
-  assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), { ...stored, add: over })
-  await app.act(async () => { assert.equal(original.replace(over, ' GitHub '), true) })
-  assert.equal(field.value, ' GitHub ')
-  assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), { ...stored, add: ' GitHub ' })
-  assert.equal(original.replace(stored.add, 'wrong'), false)
-  field.dispatchEvent(new app.window.CompositionEvent('compositionstart', { bubbles: true }))
-  assert.equal(current.read(), undefined)
-  assert.equal(current.replace(' GitHub ', 'wrong'), false)
-  field.dispatchEvent(new app.window.CompositionEvent('compositionend', { bubbles: true }))
-  await app.settle(20)
-  assert.equal(current.read(), ' GitHub ')
-  assert.equal(current.onReviewChange, original.onReviewChange)
-  await app.act(async () => original.onReviewChange(true))
+  await app.settle(220)
+  assert.ok(glossary.calls.length > 0)
+  assert.equal(glossary.calls.at(-1).workspaceId, 'target')
+  const trigger = panel.querySelector('[data-voice-action="glossary"]')
+  assert.ok(trigger, 'proactive glossary trigger appears without speech service')
+  await app.act(async () => { trigger.click() })
+  assert.ok(field.value.endsWith(' GitHub '))
+  assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), { ...stored, add: field.value })
+
+  // Switching to IME composition suppresses glossary matching until composition ends.
+  const beforeIme = glossary.calls.length
+  await app.act(async () => {
+    field.dispatchEvent(new app.window.CompositionEvent('compositionstart', { bubbles: true }))
+  })
+  await app.settle(220)
+  assert.equal(glossary.calls.length, beforeIme)
+  await app.act(async () => {
+    field.dispatchEvent(new app.window.CompositionEvent('compositionend', { bubbles: true }))
+    const setter = Object.getOwnPropertyDescriptor(app.window.HTMLTextAreaElement.prototype, 'value').set
+    setter.call(field, field.value + ' ')
+    field.dispatchEvent(new app.window.Event('input', { bubbles: true }))
+  })
+  await app.settle(220)
+  assert.ok(glossary.calls.length > beforeIme)
+
+  // Session switch resets the active review state cleanly.
   await app.render({ ...props, sessionId: 'session-2' })
-  assert.notEqual(current.contextId, original.contextId)
-  assert.ok(!original.editor())
-  assert.ok(current.editor() === field)
-  assert.equal(original.read(), undefined)
-  assert.equal(original.replace(' GitHub ', 'wrong'), false)
-  await app.act(async () => original.onReviewChange(true))
-  assert.ok(panel.querySelector('.dsh-an-addBtn:enabled'), 'a retired review cannot block the next one')
-  assert.equal(field.value, ' GitHub ')
-  await app.dispose()
-  assert.ok(!current.editor())
+  await app.settle(220)
+  assert.ok(!panel.querySelector('[data-voice-review]'))
 })
 
-test('the global view reviews its own textarea and preserves the pinned note destination', async t => {
+test('global surface preserves pinned workspace owner', async t => {
   const stored = { version: 1, add: 'github', linkedSessionId: 'session-1', workspaceId: 'notes' }
-  const app = await bootBundle(t, { prepare: win => win.localStorage.setItem(key, JSON.stringify(stored)) })
+  const glossary = makeGlossary()
+  const app = await bootBundle(t, {
+    services: { miorinDraftGlossary: glossary.service },
+    prepare: win => win.localStorage.setItem(key, JSON.stringify(stored)),
+  })
   const stage = app.document.createElement('div')
   app.document.body.append(stage)
   const main = app.registered.find(entry => entry.meta.name === 'main').component
   const root = app.ReactDOMClient.createRoot(stage)
-  let current
   try {
-    await app.act(async () => root.render(app.React.createElement(main, {
-      renderFactorySlot(_, request) { current = request; return null },
-    })))
-    const field = stage.querySelector('.dsh-an-input')
-    assert.ok(field && current.editor() === field)
-    assert.equal(current.workspaceId, stored.workspaceId)
-    await app.act(async () => { assert.equal(current.replace(stored.add, 'GitHub'), true) })
-    assert.equal(field.value, 'GitHub')
-    assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), { ...stored, add: 'GitHub' })
+    await app.act(async () => root.render(app.React.createElement(main, {})))
+    await app.settle(220)
+    assert.equal(glossary.calls.at(-1)?.workspaceId, 'notes')
   } finally {
     await app.act(async () => root.unmount())
   }
-  assert.ok(!current.editor())
 })
 
-test('inline term controls keep their keys, block saving and restore the multiline editor on exit', async t => {
-  const stored = { version: 1, add: 'github\napi', workspaceId: 'sideby-note:unassigned', linkedSessionId: null }
-  let current, open = false
+test('unassigned notes pass null workspaceId to glossary service', async t => {
+  const unassignedStored = { version: 1, add: 'github', linkedSessionId: null, workspaceId: 'sideby-note:unassigned' }
+  const unassignedGlossary = makeGlossary()
   const app = await bootBundle(t, {
+    services: { miorinDraftGlossary: unassignedGlossary.service },
+    prepare: win => win.localStorage.setItem(key, JSON.stringify(unassignedStored)),
+  })
+  await app.open()
+  await app.settle(220)
+  assert.equal(unassignedGlossary.calls.at(-1)?.workspaceId, null)
+})
+
+test('overlay edits toggle on Enter/Space without submitting, Escape closes only the overlay, and Enter on textarea saves', async t => {
+  const stored = { version: 1, add: 'github 和米奥林', workspaceId: 'sideby-note:unassigned', linkedSessionId: null }
+  const glossary = makeGlossary(({ text }) => {
+    const patches = []
+    const gh = text.indexOf('github')
+    if (gh >= 0) patches.push({ start: gh, end: gh + 6, to: 'GitHub', preselect: true, source: 'base' })
+    const mi = text.indexOf('米奥林')
+    if (mi >= 0) patches.push({ start: mi, end: mi + 3, to: 'Miorin', preselect: false, source: 'global' })
+    return patches.length ? { version: 'v1', label: '术语校对', patches, sourceTitle: s => `术语校对 · ${s}` } : undefined
+  })
+  const app = await bootBundle(t, {
+    services: { miorinDraftGlossary: glossary.service },
     prepare: win => win.localStorage.setItem(key, JSON.stringify(stored)),
-    props: {
-      renderFactorySlot(_, request) {
-        current = request
-        const h = app.React.createElement
-        return h(app.React.Fragment, null,
-          h('button', { type: 'button', 'aria-controls': open ? 'review' : undefined, 'aria-expanded': open }),
-          open && h('div', { id: 'review', 'data-term-review': '' }, h('button', { type: 'button' })))
-      },
-    },
   })
   const panel = await app.open()
   const field = panel.querySelector('.dsh-an-input')
-  const trigger = panel.querySelector('.dsh-an-composerTools button[aria-expanded=false]:not([aria-haspopup])')
-  const submit = panel.querySelector('.dsh-an-addBtn')
-  const press = (target, key, init = {}) => target.dispatchEvent(new app.window.KeyboardEvent('keydown', {
-    key, cancelable: true, bubbles: true, ...init,
+  const press = (target, keyName, init = {}) => target.dispatchEvent(new app.window.KeyboardEvent('keydown', {
+    key: keyName, cancelable: true, bubbles: true, ...init,
   }))
-  Object.defineProperty(field, 'scrollHeight', { get: () => open ? 0 : 60 })
-  await app.act(async () => { open = true; current.onReviewChange(true) })
-  const chip = panel.querySelector('[data-term-review] button')
-  assert.ok(submit.disabled)
-  await app.act(async () => {
-    assert.ok(press(chip, 'Enter'))
-    assert.ok(press(chip, ' '))
-    assert.ok(press(trigger, 'Enter'))
-    press(field, 'Enter', { ctrlKey: true })
-    field.form.dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
-    press(chip, 'Escape')
-  })
-  assert.ok(panel.isConnected)
+  await app.settle(220)
+  const trigger = panel.querySelector('[data-voice-action="glossary"]')
+  assert.ok(trigger)
+  await app.act(async () => { trigger.click() })
+  assert.equal(field.value, 'GitHub 和米奥林')
+  const edits = panel.querySelectorAll('[data-voice-edit]')
+  assert.equal(edits.length, 2)
+  assert.equal(edits[0].getAttribute('aria-pressed'), 'true')
+  assert.equal(edits[1].getAttribute('aria-pressed'), 'false')
+
+  // Pressing Space on a focused edit toggles it without submitting the note.
+  await app.act(async () => { press(edits[1], ' ') })
+  assert.equal(field.value, 'GitHub 和Miorin')
   assert.ok(!panel.querySelector('.dsh-an-text'))
-  assert.deepEqual(JSON.parse(app.window.localStorage.getItem(key)), stored)
-  await app.act(async () => { assert.equal(current.replace(stored.add, 'GitHub\napi'), true) })
-  await app.act(async () => { open = false; current.onReviewChange(false) })
-  assert.ok(!submit.disabled)
-  assert.ok(current.editor() === field)
-  assert.equal(field.style.height, '62px')
-  await app.act(async () => {
-    assert.ok(press(trigger, ' '))
-    assert.ok(!press(trigger, 'Enter'))
-  })
+  await app.act(async () => { press(edits[1], ' ') })
+  assert.equal(field.value, 'GitHub 和米奥林')
+  assert.ok(!panel.querySelector('.dsh-an-text'))
+
+  // Escape closes only the review overlay and keeps the floating popover open with the displayed draft.
+  await app.act(async () => { press(edits[1], 'Escape') })
+  assert.ok(panel.isConnected)
+  assert.ok(!panel.querySelector('[data-voice-review]'))
+  assert.equal(field.value, 'GitHub 和米奥林')
+  assert.ok(panel.querySelector('[data-voice-action="compare"]'))
+
+  // Pressing Enter submits the visible draft immediately.
+  await app.act(async () => { press(field, 'Enter') })
   assert.equal(field.value, '')
-  assert.equal(panel.querySelector('.dsh-an-text')?.textContent, 'GitHub\napi')
+  assert.equal(panel.querySelector('.dsh-an-text')?.textContent, 'GitHub 和米奥林')
 })

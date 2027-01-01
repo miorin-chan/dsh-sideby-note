@@ -89,16 +89,16 @@ export function useComposerDraft({
     notifyDraftAttachments()
   }
   const addRef = React.useRef<HTMLTextAreaElement>(null)
-  const [reviewingTerms, setReviewingTerms] = React.useState(false)
   /** The long text the user was asked about. Submitting it again unchanged saves it. */
   const askedText = React.useRef<string | undefined>(undefined)
+  const [composing, setComposing] = React.useState(false)
   const composingRef = React.useRef(false)
   // DSH 0.2.2-rc.5, ui-conversation/src/client/input/editor/keymap.ts,
   // registerComposerKeymap (MIT). Safari can deliver the closing key late.
   const composingUntil = React.useRef(0)
   const isComposing = () => composingRef.current || Date.now() < composingUntil.current
-  const onCompositionStart = () => { composingRef.current = true }
-  const onCompositionEnd = () => { composingRef.current = false; composingUntil.current = Date.now() + 10 }
+  const onCompositionStart = () => { composingRef.current = true; setComposing(true) }
+  const onCompositionEnd = () => { composingRef.current = false; composingUntil.current = Date.now() + 10; setComposing(false) }
 
   const resizeAdd = node => {
     if (!node) return
@@ -107,9 +107,8 @@ export function useComposerDraft({
   }
 
   React.useLayoutEffect(() => {
-    // Accepting one term can change the draft while the hidden textarea has zero height.
-    if (!reviewingTerms) resizeAdd(addRef.current)
-  }, [draft.add, reviewingTerms])
+    resizeAdd(addRef.current)
+  }, [draft.add])
 
   React.useLayoutEffect(() => {
     const node = addRef.current
@@ -363,18 +362,6 @@ export function useComposerDraft({
     resizeAdd(event.target)
   }
 
-  /** Glossary suggestions refer to the complete draft, including its original whitespace. */
-  const replaceDraftText = (expected: string, next: string) => {
-    if (draftLocked || activeAction || storageInUse || isComposing()) return false
-    const current = draftRef.current
-    const saved = readDraft()
-    if (expected !== current.add || expected !== saved.add || !sameDraftLocation(current, saved)) return false
-    if (writeDraftText(next).written) return true
-    showDraft(current)
-    report('saveFailed')
-    return false
-  }
-
   /** Insert a transcript over `range` and save the draft, or refuse while the composer is busy. */
   const insertDraftText = (text: string, range: DraftRange): InsertResult | { kind: 'blocked' } => {
     if (draftLocked || activeAction || storageInUse || isComposing()) return { kind: 'blocked' }
@@ -422,8 +409,7 @@ export function useComposerDraft({
   return {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     getDraftText: () => draftRef.current.add,
-    replaceDraftText, reviewingTerms, setReviewingTerms,
-    addRef, isComposing, onCompositionStart, onCompositionEnd,
+    addRef, composing, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, changeWorkspace, onDraftChange, onDraftKeyDown,
   }
 }

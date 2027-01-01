@@ -108,9 +108,9 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
   const {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
-    addRef, isComposing, onCompositionStart, onCompositionEnd,
+    addRef, composing, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, cycleBinding, onDraftChange, onDraftKeyDown,
-    getDraftText, insertDraftText, changeWorkspace, replaceDraftText, reviewingTerms, setReviewingTerms,
+    getDraftText, insertDraftText, changeWorkspace,
   } = useComposerDraft({ ...options, onSubmitStart: () => voice.clearAction(), onRecallStart: () => voice.cancel() })
   const destination = draft.workspaceId ?? workspaceId
   const destinationPending = !destination
@@ -122,7 +122,7 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
     locale: localeId,
     scopeKey,
     editorRef: addRef,
-    workspaceId: owner ?? undefined,
+    workspaceId: owner,
     sessionId: binding?.sessionId,
     copyText: text => { void copyText(text).then(ok => report(ok ? 'copied' : 'copyFailed')) },
     getDraft: getDraftText,
@@ -136,11 +136,12 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
       return { start: node.selectionStart, end: node.selectionEnd }
     },
     insertText: insertDraftText,
-    disabled: disabled || reviewingTerms,
+    composing,
+    disabled,
   })
-  const canReviewTerms = voice.state.phase === 'idle' && !voice.state.action?.review && voice.state.action?.kind !== 'busy'
-  const blockSubmit = reviewingTerms || voice.busy || voice.state.phase === 'review'
-  usePanelEscape(closing ? undefined : onPanelClose, () => voice.expanded || reviewingTerms)
+  const reviewingOverlay = voice.state.phase === 'idle' && Boolean(voice.state.action?.review)
+  const blockSubmit = voice.busy || voice.state.phase === 'review'
+  usePanelEscape(closing ? undefined : onPanelClose, () => voice.expanded || reviewingOverlay)
   React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
     recall: (item, takeBack) => {
       if (blockSubmit) {
@@ -216,12 +217,8 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
     onCompositionStart,
     onCompositionEnd,
     onKeyDown: event => onDraftKeyDown(event, blockSubmit),
-    voice: reviewingTerms ? undefined : voice,
+    voice,
     blockSubmit,
-    review: !disabled && canReviewTerms && draft.add && renderFactorySlot ? {
-      scopeKey, workspaceId: owner, getDraftText, isComposing, replaceDraftText, renderFactorySlot,
-      onReviewChange: setReviewingTerms,
-    } : undefined,
     onSubmit: event => {
       event.preventDefault()
       if (!isComposing() && !blockSubmit) void add()

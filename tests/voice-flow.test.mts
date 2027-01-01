@@ -69,7 +69,7 @@ const speech = {
   }),
 }
 
-async function startDictation(t, { transcribe = speech.transcribe, draft = '', selection, locale, touch = false, catalog = speech.catalog, plan, postProcess, props } = {}) {
+async function startDictation(t, { transcribe = speech.transcribe, draft = '', selection, locale, touch = false, catalog = speech.catalog, plan, postProcess, props, services = {} } = {}) {
   const stopTrack = t.mock.fn()
   const app = await bootBundle(t, {
     props,
@@ -79,7 +79,7 @@ async function startDictation(t, { transcribe = speech.transcribe, draft = '', s
       if (touch) window.matchMedia = () => ({ matches: false })
       installCaptureFakes(window, stopTrack)
     },
-    services: { remote: { speech: { catalog, transcribe } }, ...(locale && { locale }) },
+    services: { remote: { speech: { catalog, transcribe } }, ...(locale && { locale }), ...services },
   })
   await app.open()
   const textarea = app.document.querySelector('.dsh-an-input')
@@ -204,25 +204,38 @@ test('manual retry and the in-place comparison only replace the dictated selecti
 
 test('dictation, refinement and glossary review take turns using the note editor', async t => {
   const pending = Promise.withResolvers()
-  let glossary
-  const { app, textarea, stop, click } = await startDictation(t, {
+  const glossaryService = {
+    subscribe: () => () => {},
+    match({ text }) {
+      const start = text.indexOf('提醒')
+      if (start < 0) return undefined
+      return {
+        version: 'v1',
+        label: '术语校对',
+        patches: [{ start, end: start + 2, to: '记得', preselect: true, source: 'global' }],
+        sourceTitle: s => `术语校对 · ${s}`,
+      }
+    },
+  }
+  const { app, stop, click } = await startDictation(t, {
     draft: '提醒', transcribe: tomorrow, plan: planFor(() => pending.promise),
-    props: { renderFactorySlot(_, request) { glossary = request; return null } },
+    services: { miorinDraftGlossary: glossaryService },
   })
-  assert.ok(!glossary.editor(), 'recording retires the previous glossary context')
+  assert.ok(!voiceButton(app, 'glossary'), 'recording hides the proactive glossary trigger')
   await click(stop)
-  assert.ok(glossary.editor() === textarea)
-  await click(refinement(app))
-  assert.ok(!glossary.editor(), 'a pending refinement owns the editor')
+  await app.settle(220)
+  assert.ok(voiceButton(app, 'glossary') && voiceButton(app, 'refine'), 'glossary and manual refinement coexist after stopping')
+  await click(voiceButton(app, 'refine'))
+  assert.ok(!voiceButton(app, 'glossary'), 'a pending refinement hides the glossary trigger')
   await app.act(async () => { pending.resolve({ status: 'polished', text: '今天' }) })
   assert.ok(review(app))
-  assert.ok(!glossary.editor())
+  assert.ok(!voiceButton(app, 'glossary'), 'open review hides the glossary trigger')
   await click(voiceButton(app, 'done'))
-  assert.ok(glossary.editor() === textarea)
-  await app.act(async () => glossary.onReviewChange(true))
-  assert.ok(!voiceButton(app, 'start') && !voiceButton(app, 'compare'))
-  await app.act(async () => glossary.onReviewChange(false))
-  assert.ok(voiceButton(app, 'start') && voiceButton(app, 'compare'))
+  await app.settle(220)
+  assert.ok(voiceButton(app, 'glossary') && voiceButton(app, 'compare') && voiceButton(app, 'start'))
+  await click(voiceButton(app, 'glossary'))
+  assert.ok(review(app))
+  assert.equal(review(app).querySelectorAll('[data-voice-edit]').length, 2)
 })
 
 test('selecting draft text offers to refine it without a dictation', async t => {

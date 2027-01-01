@@ -47,8 +47,6 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 /* ── 4 添加区 · 嵌套表单组 R16，字段 0.5px 发丝线 ──────────────────── */
 .dsh-an-add{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--an-space-2);padding:var(--an-space-3);border:0.5px solid var(--dsw-alias-settings-card-stroke);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-settings-card-fill);transition:var(--an-transition)}
 .dsh-an-add:focus-within,.dsh-an-add[data-file-drag]{border-color:var(--dsw-alias-state-business-primary)}
-/* Keep wrapped review actions reachable even at the smallest panel height. */
-.dsh-an-add:has(>[data-term-review]){overflow-y:auto}
 .dsh-an-composerTools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--an-space-1)}
 .dsh-an-composerTools [data-voice-activity]{flex:1 1 0}
 .dsh-an-attachBtn{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
