@@ -101,16 +101,16 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   showBinding: boolean
   sessionTitle: (id: string) => string | undefined
   voiceRuntime: VoiceRuntime
-  onVoiceActiveChange?: (active: boolean) => void
+  onPanelClose?: () => void
 }
 
-function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onVoiceActiveChange, ...options }: MemoComposerProps) {
+function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onPanelClose, ...options }: MemoComposerProps) {
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
   const {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, cycleBinding, onDraftChange, onDraftKeyDown,
-    getDraftText, insertDraftText, changeWorkspace, replaceDraftText,
+    getDraftText, insertDraftText, changeWorkspace, replaceDraftText, reviewingTerms, setReviewingTerms,
   } = useComposerDraft({ ...options, onSubmitStart: () => voice.clearAction(), onRecallStart: () => voice.cancel() })
   const destination = draft.workspaceId ?? workspaceId
   const destinationPending = !destination
@@ -136,20 +136,21 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
       return { start: node.selectionStart, end: node.selectionEnd }
     },
     insertText: insertDraftText,
-    onActiveChange: onVoiceActiveChange,
-    disabled,
+    disabled: disabled || reviewingTerms,
   })
-  const voiceBusy = voice.busy || voice.state.phase === 'review'
+  const canReviewTerms = voice.state.phase === 'idle' && !voice.state.action?.review && voice.state.action?.kind !== 'busy'
+  const blockSubmit = reviewingTerms || voice.busy || voice.state.phase === 'review'
+  usePanelEscape(closing ? undefined : onPanelClose, () => voice.expanded || reviewingTerms)
   React.useImperativeHandle(composerRef, (): MemoComposerHandle => ({
     recall: (item, takeBack) => {
-      if (voiceBusy) {
+      if (blockSubmit) {
         report('recallBlocked')
         return Promise.resolve()
       }
       return recall(item, takeBack)
     },
     focus: () => addRef.current?.focus({ preventScroll: true }),
-  }), [recall, report, voiceBusy])
+  }), [recall, report, blockSubmit])
   const workspaceTitle = destination ? workspaceById(destination)?.title : undefined
   let destinationHint: string | undefined
   if (!destination) destinationHint = say('scope.loading')
@@ -214,15 +215,16 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
     onDraftChange,
     onCompositionStart,
     onCompositionEnd,
-    onKeyDown: event => onDraftKeyDown(event, voiceBusy),
-    voice,
-    voiceBusy,
-    review: !disabled && draft.add && renderFactorySlot ? {
+    onKeyDown: event => onDraftKeyDown(event, blockSubmit),
+    voice: reviewingTerms ? undefined : voice,
+    blockSubmit,
+    review: !disabled && canReviewTerms && draft.add && renderFactorySlot ? {
       scopeKey, workspaceId: owner, getDraftText, isComposing, replaceDraftText, renderFactorySlot,
+      onReviewChange: setReviewingTerms,
     } : undefined,
     onSubmit: event => {
       event.preventDefault()
-      if (!isComposing() && !voiceBusy) void add()
+      if (!isComposing() && !blockSubmit) void add()
     },
   })
 }
@@ -481,8 +483,6 @@ export function MemoPopover(props: MemoPopoverProps) {
       return move(item, index - first)
     },
   })
-  const [voiceActive, setVoiceActive] = React.useState(false)
-  usePanelEscape(props.closing ? undefined : props.onClose, () => voiceActive)
 
   const [revealedNote, setRevealedNote] = React.useState<{ note: NoteJump; highlighted: boolean }>()
   const revealRowRef = React.useRef<HTMLLIElement>(null)
@@ -919,7 +919,7 @@ export function MemoPopover(props: MemoPopoverProps) {
       sessionId,
       localeId,
       voiceRuntime: props.voiceRuntime,
-      onVoiceActiveChange: setVoiceActive,
+      onPanelClose: props.onClose,
       nameOfWorkspace,
       say,
       workspaceId,

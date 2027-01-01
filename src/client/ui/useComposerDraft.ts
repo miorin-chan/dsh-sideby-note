@@ -89,6 +89,7 @@ export function useComposerDraft({
     notifyDraftAttachments()
   }
   const addRef = React.useRef<HTMLTextAreaElement>(null)
+  const [reviewingTerms, setReviewingTerms] = React.useState(false)
   /** The long text the user was asked about. Submitting it again unchanged saves it. */
   const askedText = React.useRef<string | undefined>(undefined)
   const composingRef = React.useRef(false)
@@ -106,8 +107,9 @@ export function useComposerDraft({
   }
 
   React.useLayoutEffect(() => {
-    resizeAdd(addRef.current)
-  }, [draft.add])
+    // Accepting one term can change the draft while the hidden textarea has zero height.
+    if (!reviewingTerms) resizeAdd(addRef.current)
+  }, [draft.add, reviewingTerms])
 
   React.useLayoutEffect(() => {
     const node = addRef.current
@@ -420,7 +422,7 @@ export function useComposerDraft({
   return {
     draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     getDraftText: () => draftRef.current.add,
-    replaceDraftText,
+    replaceDraftText, reviewingTerms, setReviewingTerms,
     addRef, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, changeWorkspace, onDraftChange, onDraftKeyDown,
   }

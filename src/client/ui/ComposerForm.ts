@@ -36,7 +36,7 @@ interface ComposerFormProps {
   hasUnresolvedAttachments: boolean
   canUpload: boolean
   storageInUse: boolean
-  inputRef: React.Ref<HTMLTextAreaElement>
+  inputRef: React.RefObject<HTMLTextAreaElement | null>
   onDraftChange: React.ChangeEventHandler<HTMLTextAreaElement>
   onCompositionStart: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionEnd: React.CompositionEventHandler<HTMLTextAreaElement>
@@ -50,13 +50,13 @@ interface ComposerFormProps {
   onUnavailable: () => void
   onBusy: () => void
   voice?: VoiceView
-  voiceBusy?: boolean
-  review?: Omit<React.ComponentProps<typeof GlossaryReview>, 'text'>
+  blockSubmit: boolean
+  review?: Omit<React.ComponentProps<typeof GlossaryReview>, 'text' | 'inputRef'>
 }
 
 // @deepseek-ai/dsh-util-file-drag 0.2.2-rc.5, src/index.ts, FILE_DRAG_TOKEN_TYPE (MIT).
 const FILE_DRAG_TOKEN_TYPE = 'application/x-dsh-file'
-const SUB_OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [popover], [data-voice-activity], audio, video'
+const SUB_OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [popover], [data-voice-activity], [data-term-review], audio, video'
 const keepFocus = (event: React.MouseEvent) => event.preventDefault()
 
 export function ComposerForm(props: ComposerFormProps) {
@@ -73,7 +73,7 @@ export function ComposerForm(props: ComposerFormProps) {
   const [dropping, setDropping] = React.useState(false)
   const busy = isSubmitting || isRecalling
   const hasContent = draft.length > 0 || attachments.length > 0 || attachmentItems.length > 0
-  const { voiceBusy, review } = props
+  const { blockSubmit, review } = props
   const acceptsDrop = (transfer: DataTransfer) => transfer.types.includes('Files') || transfer.types.includes(FILE_DRAG_TOKEN_TYPE)
   const focusPickerFromCard = () => {
     if (document.activeElement?.closest('.dsh-an-attachment')) attachRef.current?.focus({ preventScroll: true })
@@ -100,13 +100,10 @@ export function ComposerForm(props: ComposerFormProps) {
         if (attachmentMenus.getMenus()?.active.getSnapshot()) return
         const overlay = target.closest(SUB_OVERLAY_SELECTOR)
         if (overlay && form.contains(overlay)) return
-        if (target.closest('[aria-haspopup][aria-expanded="true"]')) return
+        if (target.closest(':is([aria-haspopup], [aria-controls])[aria-expanded="true"]')) return
         onKeyDown(event)
       },
-      onSubmit: event => {
-        if (voiceBusy) { event.preventDefault(); return }
-        onSubmit(event)
-      },
+      onSubmit,
       onDragEnter: (event: React.DragEvent) => {
         if (!acceptsDrop(event.dataTransfer)) return
         event.preventDefault()
@@ -211,8 +208,7 @@ export function ComposerForm(props: ComposerFormProps) {
     }, icon('IconPaperclipOutlineRegular')
       ? h(Glyph, { name: 'IconPaperclipOutlineRegular', size: 16 })
       : h('span', { 'aria-hidden': true }, '+'))),
-    review && h('div', { style: { display: voice?.expanded ? 'none' : 'contents' } },
-      h(GlossaryReview, { key: review.scopeKey, ...review, text: draft })),
+    review && h(GlossaryReview, { key: review.scopeKey, ...review, text: draft, inputRef }),
     voice && h(VoiceControls, { voice }),
     withTooltip(addLabel, h(
       'button',
@@ -220,7 +216,7 @@ export function ComposerForm(props: ComposerFormProps) {
         type: 'submit',
         className: 'dsh-an-addBtn',
         'aria-label': addLabel,
-        disabled: destinationPending || storageInUse || busy || voiceBusy || hasUnresolvedAttachments || (!draft.trim() && !attachments.length),
+        disabled: destinationPending || storageInUse || busy || blockSubmit || hasUnresolvedAttachments || (!draft.trim() && !attachments.length),
         onMouseDown: keepFocus,
       },
       h('svg', {

@@ -202,6 +202,29 @@ test('manual retry and the in-place comparison only replace the dictated selecti
   assert.equal(refinement(app), null)
 })
 
+test('dictation, refinement and glossary review take turns using the note editor', async t => {
+  const pending = Promise.withResolvers()
+  let glossary
+  const { app, textarea, stop, click } = await startDictation(t, {
+    draft: '提醒', transcribe: tomorrow, plan: planFor(() => pending.promise),
+    props: { renderFactorySlot(_, request) { glossary = request; return null } },
+  })
+  assert.ok(!glossary.editor(), 'recording retires the previous glossary context')
+  await click(stop)
+  assert.ok(glossary.editor() === textarea)
+  await click(refinement(app))
+  assert.ok(!glossary.editor(), 'a pending refinement owns the editor')
+  await app.act(async () => { pending.resolve({ status: 'polished', text: '今天' }) })
+  assert.ok(review(app))
+  assert.ok(!glossary.editor())
+  await click(voiceButton(app, 'done'))
+  assert.ok(glossary.editor() === textarea)
+  await app.act(async () => glossary.onReviewChange(true))
+  assert.ok(!voiceButton(app, 'start') && !voiceButton(app, 'compare'))
+  await app.act(async () => glossary.onReviewChange(false))
+  assert.ok(voiceButton(app, 'start') && voiceButton(app, 'compare'))
+})
+
 test('selecting draft text offers to refine it without a dictation', async t => {
   const requests = []
   const plan = t.mock.fn(planFor(async (text, signal, trigger) => {
