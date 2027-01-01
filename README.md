@@ -102,9 +102,11 @@ The comparison button beside the microphone brings the edits back and names the 
 You can keep typing around a passage that can still be located.
 Editing the passage itself, switching chats or starting a new recording ends the previous action.
 
-With **Draft glossary** enabled, click the suggestion count to review and apply local corrections.
-This also works for typed or pasted text without a microphone.
-The note's destination determines which workspace terms apply.
+**Draft glossary** uses terms from the note's destination workspace.
+You can check typed or pasted text without a microphone.
+In either panel, click the suggestion count to review changes in the note input.
+Only the changes you apply update the draft. Press `Esc` to leave review and keep the panel open.
+Back in the input, press `Enter` to save the note.
 
 **Notes can be as long as you need.** When one runs past about 560 Latin letters
 or 280 Chinese characters, Sideby Note first tells you it is a bit long.
