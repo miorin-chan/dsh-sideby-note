@@ -164,15 +164,14 @@ test('空白会话旧链接不可用，工作区入口保留，实时空白状�
   f.sessions.byId.s.blank = false
   await f.app.render({ ...f.props, sessionId: 's', useSession: select => select({ blank: true }) })
   const panel = await f.app.open()
-  const destBtn = panel.querySelector('form .dsh-an-destBtn')
-  assert.equal(destBtn.dataset.binding, 'workspace')
-  await f.app.act(async () => destBtn.click())
-  assert.ok(!panel.querySelector('[role="menuitem"][data-menu-id="session"]'))
-  await f.app.act(async () => panel.querySelector('[role="menuitem"][data-menu-id="none"]').click())
-  assert.equal(destBtn.dataset.binding, 'none')
-  await f.app.act(async () => destBtn.click())
-  await f.app.act(async () => panel.querySelector('[role="menuitem"][data-menu-id="ws:w"]').click())
-  assert.equal(destBtn.dataset.binding, 'workspace')
+  const toggleBtn = panel.querySelector('form .dsh-an-bindingToggle')
+  assert.equal(toggleBtn.dataset.binding, 'workspace')
+  await f.app.act(async () => toggleBtn.click())
+  assert.equal(toggleBtn.dataset.binding, 'none')
+  assert.ok(!panel.querySelector('form .dsh-an-workspacePickerBtn'))
+  await f.app.act(async () => toggleBtn.click())
+  assert.equal(toggleBtn.dataset.binding, 'workspace')
+  assert.ok(panel.querySelector('form .dsh-an-workspacePickerBtn'))
   assert.deepEqual(f.stored().w.items, [note])
 })
 
@@ -216,7 +215,7 @@ test('工作区移除后显示状态，原会话仍可打开，支持行尾一�
   assert.equal(f.stored().other.items[0].linkedSessionId, undefined)
   assert.equal(f.stored().w?.items.length ?? 0, 0)
 
-  // Put the orphaned note back and verify rewind -> destination pill reassignment too.
+  // Put the orphaned note back and verify rewind -> toggle button strips orphaned workspace/session onto default workspace.
   await f.app.act(async () => {
     f.app.window.localStorage.setItem(key, JSON.stringify({ version: 1, workspaces: {
       w: { workspaceId: 'w', updatedAt: 1, items: [note] },
@@ -225,10 +224,13 @@ test('工作区移除后显示状态，原会话仍可打开，支持行尾一�
   })
   await f.click('.dsh-an-rewind')
   assert.equal(f.stage.querySelector('.dsh-an-input').value, note.text)
-  const destBtn = f.stage.querySelector('form .dsh-an-destBtn')
-  assert.match(destBtn.querySelector('.dsh-an-destText').textContent, /工作区已移除/)
-  await f.click('form .dsh-an-destBtn')
-  await f.app.act(async () => f.app.document.querySelector('[role="menuitem"][data-menu-id="ws:other"]').click())
+  const toggleBtn = f.stage.querySelector('form .dsh-an-bindingToggle')
+  assert.equal(toggleBtn.dataset.binding, 'session')
+  assert.match(f.stage.querySelector('form .dsh-an-composerWorkspaceName').textContent, /工作区已移除/)
+  assert.ok(!f.stage.querySelector('form .dsh-an-workspacePickerBtn'))
+  await f.click('form .dsh-an-bindingToggle')
+  assert.equal(toggleBtn.dataset.binding, 'workspace')
+  assert.equal(f.stage.querySelector('form .dsh-an-workspacePickerBtn .dsh-an-destText').textContent, '新归属')
   await f.click('.dsh-an-addBtn')
   assert.equal(f.stored().other.items[0].text, note.text)
   assert.equal(f.stored().other.items[0].linkedSessionId, undefined)
@@ -239,7 +241,7 @@ test('工作区移除后显示状态，原会话仍可打开，支持行尾一�
 test('退回编辑显示原会话的归档状态，保留原关联直到用户主动解除', async t => {
   const f = await setup(t, { archived: true })
   await f.click('.dsh-an-rewind')
-  const binding = f.stage.querySelector('form .dsh-an-destBtn')
+  const binding = f.stage.querySelector('form .dsh-an-bindingToggle')
   assert.match(binding.getAttribute('aria-label'), /会话已归档.*Target/)
   await f.click('.dsh-an-addBtn')
   assert.equal(f.stored().w.items[0].linkedSessionId, 's')
@@ -514,10 +516,13 @@ test('非对话主面板与归档查看器唤起浮窗时继承所属工作区�
   const viewerPopover = app.document.querySelector('.dsh-an-popover')
   assert.ok(viewerPopover)
   assert.equal(viewerPopover.querySelector('.dsh-an-scopeName')?.textContent, 'Demo')
-  assert.equal(viewerPopover.querySelector('form .dsh-an-destBtn')?.dataset.binding, 'workspace')
-  assert.equal(viewerPopover.querySelector('form .dsh-an-destText')?.textContent, 'Demo')
-  await app.act(async () => viewerPopover.querySelector('form .dsh-an-destBtn').click())
-  assert.ok(!viewerPopover.querySelector('[role="menuitem"][data-menu-id="session"]'), 'archived viewer keeps sessionId empty')
+  assert.equal(viewerPopover.querySelector('form .dsh-an-bindingToggle')?.dataset.binding, 'workspace')
+  assert.equal(viewerPopover.querySelector('form .dsh-an-workspacePickerBtn .dsh-an-destText')?.textContent, 'Demo')
+  await app.act(async () => viewerPopover.querySelector('form .dsh-an-bindingToggle').click())
+  assert.equal(viewerPopover.querySelector('form .dsh-an-bindingToggle')?.dataset.binding, 'none', 'archived viewer skips session state')
+  assert.ok(!viewerPopover.querySelector('form .dsh-an-workspacePickerBtn'))
+  await app.act(async () => viewerPopover.querySelector('form .dsh-an-bindingToggle').click())
+  assert.equal(viewerPopover.querySelector('form .dsh-an-bindingToggle')?.dataset.binding, 'workspace')
   await app.act(async () => command.resolve({ modal: null }).run())
 
   // Simulate non-conversation main panel with no viewing archive -> falls back to recentContextWorkspace().
@@ -527,6 +532,13 @@ test('非对话主面板与归档查看器唤起浮窗时继承所属工作区�
   const pluginsPopover = app.document.querySelector('.dsh-an-popover')
   assert.ok(pluginsPopover)
   assert.equal(pluginsPopover.querySelector('.dsh-an-scopeName')?.textContent, 'Demo')
-  assert.equal(pluginsPopover.querySelector('form .dsh-an-destText')?.textContent, 'Demo')
+  assert.equal(pluginsPopover.querySelector('form .dsh-an-workspacePickerBtn .dsh-an-destText')?.textContent, 'Demo')
   await app.dispose()
+})
+
+test('冷启动全局主面板列表默认全局筛选，录入区默认选中目录首个工作区而非未归属', async t => {
+  const f = await setup(t)
+  assert.equal(f.stage.querySelector('[data-scope-mode="global"]')?.getAttribute('aria-pressed'), 'true')
+  assert.equal(f.stage.querySelector('form .dsh-an-bindingToggle')?.dataset.binding, 'workspace')
+  assert.equal(f.stage.querySelector('form .dsh-an-workspacePickerBtn .dsh-an-destText')?.textContent, 'Demo')
 })

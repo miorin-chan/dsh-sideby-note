@@ -19,7 +19,6 @@ export const pt: Record<PanelKey, string> = {
   "scope.search": "Buscar espaços de trabalho",
   "scope.noMatches": "Nenhum espaço de trabalho encontrado",
   "add.changeWorkspace": "Alterar o espaço de trabalho do rascunho",
-  "add.changeDestination": "Escolher destino",
   "scope.filterBy": "Filtrar notas para {workspace}",
   "scope.globalHint": "Mostrar notas de todos os espaços de trabalho",
   "scope.workspaceHint": "Mostrar notas do espaço de trabalho atual",

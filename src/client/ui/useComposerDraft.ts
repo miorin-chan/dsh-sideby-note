@@ -308,7 +308,7 @@ export function useComposerDraft({
     return target
   }
 
-  const selectBinding = (target: NoteBinding): NoteBinding | null => {
+  const selectBinding = (target: NoteBinding, options?: { keepTriggerFocus?: boolean }): NoteBinding | null => {
     const saved = readDraft()
     const current = draftRef.current
     if (saved.add !== current.add || !sameDraftLocation(saved, current) || !sameAttachments(saved.attachments, current.attachments)) {
@@ -316,7 +316,7 @@ export function useComposerDraft({
       return null
     }
     const applied = applyBinding(target)
-    if (applied && addRef.current) focusOnDesktop(addRef.current)
+    if (applied && !options?.keepTriggerFocus && addRef.current) focusOnDesktop(addRef.current)
     return applied
   }
 

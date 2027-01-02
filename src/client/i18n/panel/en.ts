@@ -19,7 +19,6 @@ export const en: Record<PanelKey, string> = {
   "scope.search": "Search workspaces",
   "scope.noMatches": "No matching workspaces",
   "add.changeWorkspace": "Change draft workspace",
-  "add.changeDestination": "Choose destination",
   "scope.filterBy": "Filter notes to {workspace}",
   "scope.globalHint": "Show notes from all workspaces",
   "scope.workspaceHint": "Show notes from the current workspace",

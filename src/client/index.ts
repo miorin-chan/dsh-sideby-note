@@ -399,7 +399,7 @@ export function apply(ctx: PluginContext): void {
     }
   }
 
-  const openNoteSession = (sessionId: string, note: NoteJump) => {
+  const openNoteSession = (sessionId: string, note?: NoteJump) => {
     if (activePopover && sessionId !== activeSessionId) navigateSession(sessionId, note)
   }
 

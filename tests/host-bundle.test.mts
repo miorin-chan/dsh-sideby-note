@@ -2041,14 +2041,14 @@ test('附件在临时工作区上传，返回原工作区后保存不串会话�
   await act(async () => button.click())
   const panel = window.document.querySelector('.dsh-an-popover')
   const chooseDest = async id => {
-    await act(async () => panel.querySelector('form .dsh-an-destBtn').click())
+    await act(async () => panel.querySelector('form .dsh-an-workspacePickerBtn').click())
     await act(async () => panel.querySelector(`[role="menuitem"][data-menu-id="${id}"]`).click())
   }
   const chooseFilter = async id => {
     await act(async () => panel.querySelector('.dsh-an-scopePicker button').click())
     await act(async () => panel.querySelector(`[role="menuitem"][data-menu-id="${id}"]`).click())
   }
-  await chooseDest('ws:ws-2')
+  await chooseDest('ws-2')
   await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [new window.File(['data'], '跨区.txt')]))
   await chooseFilter('ws-1')
   await act(async () => requests[0].finish())
@@ -2068,17 +2068,19 @@ test('宿主模式归属菜单支持原地改绑与跨工作区迁移提示', as
   const { button } = await ctx.openPanel({ useWorkspaces })
   await act(async () => { button.click() })
   const popover = window.document.querySelector('.dsh-an-popover')
-  const composerDest = () => popover.querySelector('form .dsh-an-destBtn')
+  const composerToggle = () => popover.querySelector('form .dsh-an-bindingToggle')
   const chooseIn = async (trigger, menuId) => {
     await act(async () => { trigger.click() })
     await act(async () => { popover.querySelector(`[role="menuitem"][data-menu-id="${menuId}"]`).click() })
   }
   const toastText = () => window.document.querySelector('[data-test-toast]')?.textContent ?? ''
 
-  // Default composer binding is workspace-only; choose none -> lands in UNASSIGNED with toast.
-  assert.equal(composerDest().dataset.binding, 'workspace')
-  await chooseIn(composerDest(), 'none')
-  assert.equal(composerDest().dataset.binding, 'none')
+  // Default composer binding is workspace-only; cycle workspace -> session -> none -> lands in UNASSIGNED with toast.
+  assert.equal(composerToggle().dataset.binding, 'workspace')
+  await act(async () => { composerToggle().click() })
+  assert.equal(composerToggle().dataset.binding, 'session')
+  await act(async () => { composerToggle().click() })
+  assert.equal(composerToggle().dataset.binding, 'none')
   await addNote('宿主未归属便笺')
   assert.equal(toastText(), '已记到未归属，可在全局查看')
   const afterNothing = await store.snapshot()
@@ -2086,10 +2088,10 @@ test('宿主模式归属菜单支持原地改绑与跨工作区迁移提示', as
   assert.equal(afterNothing.data.workspaces[UNASSIGNED].items[0].linkedSessionId, undefined)
   assert.equal(afterNothing.data.workspaces['ws-1'], undefined)
 
-  // Choose session explicitly -> saves linked note in ws-1.
-  assert.equal(composerDest().dataset.binding, 'workspace')
-  await chooseIn(composerDest(), 'session')
-  assert.equal(composerDest().dataset.binding, 'session')
+  // Cycle workspace -> session -> saves linked note in ws-1.
+  assert.equal(composerToggle().dataset.binding, 'workspace')
+  await act(async () => { composerToggle().click() })
+  assert.equal(composerToggle().dataset.binding, 'session')
   await addNote('宿主工作区便笺')
   let snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')

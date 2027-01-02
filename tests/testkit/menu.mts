@@ -1,5 +1,5 @@
 /**
- * Stand-in for the host's `Menu` primitive (used by ScopePicker, BindingMenu, TargetWorkspacePicker)
+ * Stand-in for the host's `Menu` primitive (used by ScopePicker, WorkspacePicker, RowBindingMenu, TargetWorkspacePicker)
  * and row button helpers.
  */
 export function menuPrimitives(React) {

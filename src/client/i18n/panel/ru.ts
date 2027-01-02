@@ -19,7 +19,6 @@ export const ru: Record<PanelKey, string> = {
   "scope.search": "Поиск рабочих областей",
   "scope.noMatches": "Подходящих рабочих областей нет",
   "add.changeWorkspace": "Изменить рабочую область черновика",
-  "add.changeDestination": "Выбрать назначение",
   "scope.filterBy": "Показать заметки для «{workspace}»",
   "scope.globalHint": "Показать заметки всех рабочих областей",
   "scope.workspaceHint": "Показать заметки текущей рабочей области",

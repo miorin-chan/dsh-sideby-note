@@ -1415,13 +1415,13 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.equal(betaMenuItem.querySelector('.dsh-an-menuRowCount')?.textContent, '1')
   await app.act(async () => betaMenuItem.click())
   assert.equal(stage.querySelectorAll('.dsh-an-row').length, 1)
-  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '随手记一条')
+  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '关于Beta...', 'empty composer follows the filtered workspace')
   assert.equal(stage.querySelector('.dsh-an-leading .dsh-an-insert').getAttribute('aria-label'), '写入绑定会话的草稿并归档')
   assert.deepEqual(openedWorkspaces, [])
   await app.act(async () => stage.querySelector('[data-scope-mode="global"]').click())
   assert.equal(stage.querySelector('[data-scope-mode="global"]').getAttribute('aria-pressed'), 'true')
   assert.equal(stage.querySelector('.dsh-an-scopeWorkspace .dsh-an-scopeName')?.textContent, 'Beta', 'second segment remains mounted after returning to Global')
-  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '随手记一条')
+  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '关于Alpha...', 'returning to Global falls back to the recent workspace')
 
   // Escape does not dismiss the Global Panel.
   const mainInputForEscape = stage.querySelector('.dsh-an-input')
@@ -1456,8 +1456,12 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.equal(stage.querySelectorAll('.dsh-an-row').length, 1)
   await app.act(async () => stage.querySelector('[data-scope-mode="global"]').click())
 
-  // Typing in the Global Panel persists the single global draft and updates the trailing count on submit.
+  // Default Global Panel composer targets Alpha; toggling to Unassigned persists an unassigned note.
   const mainInput = stage.querySelector('.dsh-an-input')
+  const mainToggle = stage.querySelector('form .dsh-an-bindingToggle')
+  assert.equal(mainToggle.dataset.binding, 'workspace')
+  await app.act(async () => { mainToggle.click() })
+  assert.equal(mainToggle.dataset.binding, 'none')
   await typeInto(app, mainInput, '全局面板新草稿')
   const savedDrafts = JSON.parse(app.window.localStorage.getItem('dsh.sideby-note.drafts'))
   assert.equal(savedDrafts.add, '全局面板新草稿')

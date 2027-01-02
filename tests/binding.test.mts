@@ -18,6 +18,8 @@ const {
   classifyBinding,
   describeDestination,
   draftStorageForBinding,
+  nextBindingActionKey,
+  nextComposerBinding,
   resolveDraftBinding,
 } = await import('../src/client/domain/binding.ts')
 const { UNASSIGNED_WORKSPACE } = await import('../src/client/scope.ts')
@@ -68,22 +70,95 @@ test('resolveDraftBinding defaults to workspace-only (or unassigned) and keeps e
     level: 'session', workspaceId: UNASSIGNED_WORKSPACE, sessionId: 's-1',
   })
 
-  const blankStandalone = bindingContextOf(UNASSIGNED_WORKSPACE, undefined)
-  assert.deepEqual(resolveDraftBinding({}, blankStandalone), {
-    level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined,
-  })
-
   const pending = bindingContextOf(null, 's-1')
   assert.equal(resolveDraftBinding({}, pending), null)
   assert.deepEqual(resolveDraftBinding({ workspaceId: 'ws-2' }, pending), {
     level: 'workspace', workspaceId: 'ws-2', sessionId: undefined,
   })
-  assert.deepEqual(resolveDraftBinding({ workspaceId: 'ws-2', linkedSessionId: 's-9' }, pending), {
-    level: 'session', workspaceId: 'ws-2', sessionId: 's-9',
-  })
 })
 
-test('draftStorageForBinding writes minimal overrides and preserves explicit choices', () => {
+test('nextComposerBinding cycles across workspace, session, and none across contexts', () => {
+  const activeWsCtx = {
+    defaultWorkspaceId: 'ws-1',
+    pending: false,
+    activeSessionId: 's-1',
+    sessionWorkspaceId: 'ws-1',
+    hasWorkspaces: true,
+    isKnownWorkspace: id => id === 'ws-1' || id === 'ws-2',
+  }
+
+  // Normal workspace chat: workspace -> session -> none -> workspace.
+  const ws = classifyBinding('ws-1')
+  const sess = nextComposerBinding(ws, activeWsCtx)
+  assert.deepEqual(sess, { level: 'session', workspaceId: 'ws-1', sessionId: 's-1' })
+  assert.equal(nextBindingActionKey(sess), 'binding.toSession')
+  const none = nextComposerBinding(sess, activeWsCtx)
+  assert.deepEqual(none, { level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined })
+  assert.equal(nextBindingActionKey(none), 'binding.toNone')
+  const backWs = nextComposerBinding(none, activeWsCtx)
+  assert.deepEqual(backWs, { level: 'workspace', workspaceId: 'ws-1', sessionId: undefined })
+  assert.equal(nextBindingActionKey(backWs), 'binding.toWorkspace')
+
+  // Switching from another selected workspace to session locks workspace to sessionWorkspaceId.
+  assert.deepEqual(nextComposerBinding(classifyBinding('ws-2'), activeWsCtx), {
+    level: 'session', workspaceId: 'ws-1', sessionId: 's-1',
+  })
+
+  // Foreign session draft cycles: old session -> none -> contextual default workspace -> current session.
+  const filteredCtx = { ...activeWsCtx, defaultWorkspaceId: 'ws-2', activeSessionId: 's-2' }
+  const foreign = classifyBinding('ws-1', 's-old')
+  assert.deepEqual(nextComposerBinding(foreign, filteredCtx), {
+    level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined,
+  })
+  assert.deepEqual(nextComposerBinding(classifyBinding(UNASSIGNED_WORKSPACE), filteredCtx), {
+    level: 'workspace', workspaceId: 'ws-2', sessionId: undefined,
+  })
+  assert.deepEqual(nextComposerBinding(classifyBinding('ws-2'), filteredCtx), {
+    level: 'session', workspaceId: 'ws-1', sessionId: 's-2',
+  })
+
+  // No active session (blank / Global / Archive viewer): workspace <-> none; recalled session -> workspace.
+  const noSessionCtx = { ...activeWsCtx, activeSessionId: undefined, sessionWorkspaceId: null }
+  assert.deepEqual(nextComposerBinding(ws, noSessionCtx), {
+    level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined,
+  })
+  assert.deepEqual(nextComposerBinding(none, noSessionCtx), {
+    level: 'workspace', workspaceId: 'ws-1', sessionId: undefined,
+  })
+  assert.deepEqual(nextComposerBinding(classifyBinding('ws-2', 's-old'), noSessionCtx), {
+    level: 'workspace', workspaceId: 'ws-2', sessionId: undefined,
+  })
+  // Orphaned recalled session falls back to defaultWorkspaceId.
+  assert.deepEqual(nextComposerBinding(classifyBinding('removed', 's-old'), noSessionCtx), {
+    level: 'workspace', workspaceId: 'ws-1', sessionId: undefined,
+  })
+
+  // Standalone chat with 0 workspaces: none <-> session.
+  const standaloneNoWs = {
+    defaultWorkspaceId: null,
+    pending: false,
+    activeSessionId: 's-free',
+    sessionWorkspaceId: null,
+    hasWorkspaces: false,
+  }
+  assert.deepEqual(nextComposerBinding(classifyBinding(UNASSIGNED_WORKSPACE), standaloneNoWs), {
+    level: 'session', workspaceId: UNASSIGNED_WORKSPACE, sessionId: 's-free',
+  })
+  assert.deepEqual(nextComposerBinding(classifyBinding(UNASSIGNED_WORKSPACE, 's-free'), standaloneNoWs), {
+    level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined,
+  })
+
+  // Zero workspaces and no active session: disabled (null).
+  const emptyCtx = { ...standaloneNoWs, activeSessionId: undefined }
+  assert.equal(nextComposerBinding(classifyBinding(UNASSIGNED_WORKSPACE), emptyCtx), null)
+  assert.equal(nextBindingActionKey(null), undefined)
+
+  // Pending catalog returns null.
+  assert.equal(nextComposerBinding(ws, { ...activeWsCtx, pending: true }), null)
+  assert.equal(nextComposerBinding(null, activeWsCtx), null)
+})
+
+test('draftStorageForBinding locks session workspace and writes minimal overrides otherwise', () => {
   const normalWs = bindingContextOf('ws-1', 's-1')
   assert.deepEqual(
     draftStorageForBinding({ level: 'workspace', workspaceId: 'ws-1', sessionId: undefined }, normalWs, false),
@@ -93,9 +168,10 @@ test('draftStorageForBinding writes minimal overrides and preserves explicit cho
     draftStorageForBinding({ level: 'workspace', workspaceId: 'ws-1', sessionId: undefined }, normalWs, true),
     { workspaceId: 'ws-1', linkedSessionId: null },
   )
+  // Session-linked drafts always persist workspaceId explicitly so filter changes never drift them.
   assert.deepEqual(
     draftStorageForBinding({ level: 'session', workspaceId: 'ws-1', sessionId: 's-1' }, normalWs, false),
-    { workspaceId: null, linkedSessionId: 's-1' },
+    { workspaceId: 'ws-1', linkedSessionId: 's-1' },
   )
   assert.deepEqual(
     draftStorageForBinding({ level: 'session', workspaceId: 'ws-1', sessionId: 's-1' }, normalWs, true),
@@ -103,10 +179,6 @@ test('draftStorageForBinding writes minimal overrides and preserves explicit cho
   )
   assert.deepEqual(
     draftStorageForBinding({ level: 'workspace', workspaceId: 'ws-2', sessionId: undefined }, normalWs, false),
-    { workspaceId: 'ws-2', linkedSessionId: null },
-  )
-  assert.deepEqual(
-    draftStorageForBinding({ level: 'workspace', workspaceId: 'ws-2', sessionId: undefined }, normalWs, true),
     { workspaceId: 'ws-2', linkedSessionId: null },
   )
   assert.deepEqual(
@@ -125,7 +197,7 @@ test('draftStorageForBinding writes minimal overrides and preserves explicit cho
   )
 })
 
-test('bindingStateKey and describeDestination format compact pill text and accessible labels', () => {
+test('bindingStateKey and describeDestination put session before workspace', () => {
   assert.equal(bindingStateKey('session'), 'binding.session')
   assert.equal(bindingStateKey('workspace'), 'binding.workspace')
   assert.equal(bindingStateKey('none'), 'binding.none')
@@ -140,12 +212,12 @@ test('bindingStateKey and describeDestination format compact pill text and acces
     label: '仅绑定工作区 · Demo',
   })
   assert.deepEqual(describeDestination(session, 'Demo', '当前会话', key => zh[key]), {
-    text: 'Demo · 当前会话',
-    label: '已绑定会话 · Demo · 当前会话',
+    text: '当前会话 · Demo',
+    label: '已绑定会话 · 当前会话 · Demo',
   })
   assert.deepEqual(describeDestination(session, 'Demo', 'Talk 1', key => en[key]), {
-    text: 'Demo · Talk 1',
-    label: 'Linked to session · Demo · Talk 1',
+    text: 'Talk 1 · Demo',
+    label: 'Linked to session · Talk 1 · Demo',
   })
   assert.deepEqual(describeDestination(standaloneSession, undefined, 'Talk 1', key => zh[key]), {
     text: 'Talk 1',

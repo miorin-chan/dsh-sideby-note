@@ -674,8 +674,8 @@ test('icon-only controls use the shared tooltip', () => {
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
   const iconButtons = [...client.matchAll(/className: (?:'dsh-an-iconBtn[^']*'|primaryAction\.kind === 'jump' \? 'dsh-an-iconBtn dsh-an-jump' : 'dsh-an-iconBtn dsh-an-insert'),[\s\S]{0,160}?'aria-label': (?:say\([^)]+\)|primaryAction\.label|archiveLabel|label)/g)]
   assert.equal(iconButtons.length, 6, 'leading action, target workspace picker, row binding menu, 退回, copy-progress undo and the archive toggle are icon actions')
-  assert.match(client, /anchor: withTooltip\(tooltip, button/)
-  assert.match(client, /anchor: withTooltip\(label, h\('button',\s*\{\s*type: 'button',\s*ref: triggerRef,\s*className: 'dsh-an-iconBtn dsh-an-insert'/)
+  assert.match(client, /anchor: withTooltip\(tooltip, renderTrigger\(/)
+  assert.match(read('src/client/ui/MemoPopover.ts'), /withTooltip\(toggleTooltip, h\('button', \{\s*type: 'button',\s*className: 'dsh-an-bindingToggle'/)
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
 })
@@ -818,8 +818,12 @@ test('multiline notes use the full composer width above the actions', () => {
   assert.match(css, /\.dsh-an-add\{[^}]*grid-template-columns:minmax\(0,1fr\);/)
   assert.match(css, /\.dsh-an-input\{[^}]*width:100%;[^}]*max-height:120px;[^}]*overflow-y:auto/)
   assert.match(css, /\.dsh-an-composerTools\{[^}]*justify-content:flex-end;/)
+  assert.match(css, /\.dsh-an-composerTools \.dsh-an-composerBinding\{[^}]*height:28px;[^}]*overflow:hidden/)
+  assert.match(css, /\.dsh-an-bindingToggle\{[^}]*flex:none;width:28px;height:28px;/)
+  assert.doesNotMatch(css, /dsh-an-dest(?:Btn|Picker)/)
   const form = read('src/client/ui/ComposerForm.ts')
-  assert.match(form, /h\('textarea',[\s\S]*?h\('div', \{ className: 'dsh-an-composerTools' \}/)
+  assert.match(form, /h\('textarea',[\s\S]*?h\('div', \{ className: 'dsh-an-composerTools' \},\s*!voice\?\.expanded && bindingControl,/)
+  assert.doesNotMatch(form, /draftPicker|destBtn|destPicker/)
 })
 
 test('the composer adds on Enter and preserves Shift+Enter and IME', () => {

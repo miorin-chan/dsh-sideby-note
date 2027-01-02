@@ -13,12 +13,16 @@ import {
   bindingContextOf,
   classifyBinding,
   describeDestination,
+  nextBindingActionKey,
+  nextComposerBinding,
+  type ComposerBindingContext,
   type NoteBinding,
 } from '../domain/binding'
 import type { LocaleLike } from '../i18n'
 import type { PanelMessageKey } from '../i18n/panel'
 import {
   bindableSessionId,
+  recentContextWorkspace,
   UNASSIGNED_WORKSPACE,
   workspaceById,
   workspaceCatalogReady,
@@ -74,11 +78,11 @@ import {
 import { appendToConversation, type ComposerInputForSession } from '../domain/forward'
 
 import { TodoRow, type ArchiveActionView, type PrimaryAction } from './TodoRow'
-import { Button } from './primitives'
+import { BindingGlyph, Button, withTooltip } from './primitives'
 import { PanelHead } from './PanelHead'
 import { PanelFooter } from './PanelFooter'
 import { ComposerForm } from './ComposerForm'
-import { BindingMenu } from './WorkspacePicker'
+import { RowBindingMenu, WorkspacePicker } from './WorkspacePicker'
 import { NoteList } from './NoteList'
 
 const h = React.createElement
@@ -108,26 +112,35 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   say: (key: PanelMessageKey, vars?: Record<string, string>) => string
   renderFactorySlot?: RenderFactorySlot
   readFileDrag: FileDragService['read']
-  sessionTitle: (id: string) => string | undefined
+  rawSessionTitle: (id: string) => string | undefined
+  sessionIssue: (id: string) => PanelMessageKey | undefined
+  onOpenSession: (sessionId: string) => void
   voiceRuntime: VoiceRuntime
   onPanelClose?: () => void
 }
 
 function MemoComposer({
   composerRef, closing, sessionId, sessionWorkspaceId, localeId, nameOfWorkspace, say, renderFactorySlot,
-  readFileDrag, sessionTitle, voiceRuntime, onPanelClose, ...options
+  readFileDrag, rawSessionTitle, sessionIssue, onOpenSession, voiceRuntime, onPanelClose, ...options
 }: MemoComposerProps) {
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
+  const workspacePickerBtnRef = React.useRef<HTMLButtonElement>(null)
   const {
     draft, binding, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, composing, isComposing, onCompositionStart, onCompositionEnd,
     add, recall, addFiles, removeAttachment, removeUpload, retryUpload, selectBinding, onDraftChange, onDraftKeyDown,
     getDraftText, insertDraftText,
   } = useComposerDraft({ ...options, onSubmitStart: () => voice.clearAction(), onRecallStart: () => voice.cancel() })
-  const destination = draft.workspaceId ?? workspaceId
+  const boundSessionWorkspaceId = binding?.level === 'session'
+    ? (workspaceForAnySession(binding.sessionId)?.workspaceId ?? (binding.workspaceId !== UNASSIGNED_WORKSPACE ? binding.workspaceId : undefined))
+    : undefined
+  const effectiveBinding: NoteBinding | null = binding?.level === 'session'
+    ? { ...binding, workspaceId: boundSessionWorkspaceId ?? UNASSIGNED_WORKSPACE }
+    : binding
+  const destination = effectiveBinding?.workspaceId ?? draft.workspaceId ?? workspaceId
   const destinationPending = !destination
   const owner = destination === UNASSIGNED_WORKSPACE ? null : destination
-  const scopeKey = JSON.stringify([workspaceId, sessionId, destination, binding?.sessionId, closing])
+  const scopeKey = JSON.stringify([workspaceId, sessionId, destination, effectiveBinding?.sessionId, closing])
   const disabled = draftLocked || isSubmitting || isRecalling || storageInUse || destinationPending || !!closing
   const voice = useVoiceDictation({
     runtime: voiceRuntime,
@@ -181,36 +194,109 @@ function MemoComposer({
       : say('add.placeholder')
 
   const bindableId = getBindableSessionId?.()
-  const bindingWorkspaceName = binding && binding.level !== 'none'
-    ? (workspaceById(binding.workspaceId)?.title || nameOfWorkspace(binding.workspaceId))
-    : undefined
-  const bindingSessionName = binding?.level === 'session'
-    ? (binding.sessionId === sessionId ? say('session.current') : sessionTitle(binding.sessionId))
-    : undefined
-  const destCopy = binding
-    ? describeDestination(binding, bindingWorkspaceName, bindingSessionName, say)
-    : { text: say('scope.loading'), label: say('scope.loading') }
-  const destinationPicker = h(BindingMenu, {
-    say,
-    current: binding,
-    variant: 'composer',
-    pillText: destCopy.text,
-    label: destCopy.label,
-    tooltip: `${destCopy.label} · ${say('add.changeDestination')}`,
+  const composerBindingCtx: ComposerBindingContext = {
+    defaultWorkspaceId: workspaceId && workspaceId !== UNASSIGNED_WORKSPACE ? workspaceId : null,
     pending: destinationPending,
-    disabled: storageInUse || draftLocked || isSubmitting || isRecalling,
-    sessionWorkspaceId,
-    contextWorkspaceId: workspaceId,
     activeSessionId: bindableId,
-    currentSessionTitle: binding?.level === 'session' ? sessionTitle(binding.sessionId) : undefined,
-    onSelect: target => {
-      const current = bindingContextOf(workspaceId, bindableId)
-      if (binding && target.level === binding.level && target.workspaceId === binding.workspaceId && target.sessionId === binding.sessionId) {
-        return
-      }
-      if (!current.pending) selectBinding(target)
-    },
-  })
+    sessionWorkspaceId: sessionWorkspaceId ?? null,
+    hasWorkspaces: workspaceChoices().length > 0,
+    isKnownWorkspace: id => Boolean(workspaceById(id)),
+  }
+  const bindingWorkspaceName = effectiveBinding && effectiveBinding.level !== 'none'
+    ? (workspaceById(effectiveBinding.workspaceId)?.title || nameOfWorkspace(effectiveBinding.workspaceId))
+    : undefined
+  const linkedIssue = effectiveBinding?.level === 'session' ? sessionIssue(effectiveBinding.sessionId) : undefined
+  const rawLinkedTitle = effectiveBinding?.level === 'session' ? rawSessionTitle(effectiveBinding.sessionId)?.trim() : undefined
+  const bindingSessionName = effectiveBinding?.level === 'session'
+    ? (effectiveBinding.sessionId === sessionId
+        ? (rawLinkedTitle || say('session.current'))
+        : linkedIssue
+          ? [say(linkedIssue), rawLinkedTitle].filter(Boolean).join(' · ')
+          : (rawLinkedTitle || say('session.linked')))
+    : undefined
+  const destCopy = effectiveBinding
+    ? describeDestination(effectiveBinding, bindingWorkspaceName, bindingSessionName, say)
+    : { text: say('scope.loading'), label: say('scope.loading') }
+  const nextTarget = nextComposerBinding(effectiveBinding, composerBindingCtx)
+  const nextActionKey = nextBindingActionKey(nextTarget)
+  const nextActionLabel = nextActionKey ? say(nextActionKey) : undefined
+  const toggleTooltip = nextActionLabel ? `${destCopy.label} · ${nextActionLabel}` : destCopy.label
+  const controlsDisabled = destinationPending || storageInUse || draftLocked || isSubmitting || isRecalling
+  const keepComposerFocus = (event: React.MouseEvent) => event.preventDefault()
+
+  let companion: React.ReactNode
+  if (!effectiveBinding) {
+    companion = h('span', { className: 'dsh-an-composerUnassigned' }, say('scope.loading'))
+  } else if (effectiveBinding.level === 'workspace') {
+    companion = h(WorkspacePicker, {
+      say,
+      selectedId: workspaceById(effectiveBinding.workspaceId) ? effectiveBinding.workspaceId : 'keep-ws',
+      workspaceName: bindingWorkspaceName || effectiveBinding.workspaceId,
+      sessionWorkspaceId,
+      disabled: controlsDisabled,
+      buttonRef: workspacePickerBtnRef,
+      onSelect: (wsId, hadFocus) => {
+        if (wsId !== effectiveBinding.workspaceId) {
+          selectBinding({ level: 'workspace', workspaceId: wsId, sessionId: undefined }, { keepTriggerFocus: hadFocus })
+        }
+        if (hadFocus && typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => workspacePickerBtnRef.current?.focus({ preventScroll: true }))
+        }
+      },
+    })
+  } else if (effectiveBinding.level === 'session') {
+    const canJumpSession = effectiveBinding.sessionId !== sessionId && !linkedIssue
+    const jumpLabel = rawLinkedTitle ? `${say('session.open')} — ${rawLinkedTitle}` : say('session.open')
+    const sessionNode = canJumpSession
+      ? withTooltip(jumpLabel, h('button', {
+          type: 'button',
+          className: 'dsh-an-composerSessionJump',
+          'aria-label': jumpLabel,
+          onMouseDown: keepComposerFocus,
+          onClick: () => onOpenSession(effectiveBinding.sessionId),
+        },
+        h('bdi', { className: 'dsh-an-composerSessionName' }, bindingSessionName),
+        h('span', { className: 'dsh-an-sessionGlyph', 'aria-hidden': true }, '↗')))
+      : h('bdi', { className: 'dsh-an-composerSessionName' }, bindingSessionName)
+    companion = h('div', { className: 'dsh-an-composerSession', title: destCopy.text },
+      sessionNode,
+      boundSessionWorkspaceId && h('span', { className: 'dsh-an-composerMetaSep', 'aria-hidden': true }, '·'),
+      boundSessionWorkspaceId && h('bdi', { className: 'dsh-an-composerWorkspaceName' }, bindingWorkspaceName),
+    )
+  } else {
+    companion = h('span', { className: 'dsh-an-composerUnassigned' }, say('scope.unassigned'))
+  }
+
+  const bindingControl = h('div', { className: 'dsh-an-composerBinding' },
+    withTooltip(toggleTooltip, h('button', {
+      type: 'button',
+      className: 'dsh-an-bindingToggle',
+      'data-binding': effectiveBinding?.level ?? 'none',
+      'aria-label': destCopy.label,
+      'aria-description': nextActionLabel,
+      disabled: controlsDisabled || !nextTarget,
+      onMouseDown: keepComposerFocus,
+      onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+        const trigger = event.currentTarget
+        const hadTriggerFocus = document.activeElement === trigger
+        const currentCtx: ComposerBindingContext = {
+          defaultWorkspaceId: workspaceId && workspaceId !== UNASSIGNED_WORKSPACE ? workspaceId : null,
+          pending: bindingContextOf(workspaceId, getBindableSessionId?.()).pending,
+          activeSessionId: getBindableSessionId?.(),
+          sessionWorkspaceId: sessionWorkspaceId ?? null,
+          hasWorkspaces: workspaceChoices().length > 0,
+          isKnownWorkspace: id => Boolean(workspaceById(id)),
+        }
+        const target = nextComposerBinding(effectiveBinding, currentCtx)
+        if (!target) return
+        const applied = selectBinding(target, { keepTriggerFocus: hadTriggerFocus })
+        if (applied && hadTriggerFocus && !nextComposerBinding(applied, currentCtx)) {
+          addRef.current?.focus({ preventScroll: true })
+        }
+      },
+    }, h(BindingGlyph, { size: 16, level: effectiveBinding?.level ?? 'none' }))),
+    companion,
+  )
 
   return h(ComposerForm, {
     say,
@@ -218,7 +304,7 @@ function MemoComposer({
     placeholder,
     destination: destinationHint,
     destinationPending,
-    destinationPicker,
+    bindingControl,
     attachments: draft.attachments,
     attachmentItems,
     renderFactorySlot,
@@ -304,7 +390,7 @@ interface MemoPopoverProps {
   placement: string
   focusComposerOnMount: boolean
   onClose?: (restoreFocus?: boolean) => void
-  onOpenSession: (sessionId: string, note: NoteJump) => void
+  onOpenSession: (sessionId: string, note?: NoteJump) => void
   archiveLink: (sessionId: string) => (() => void) | undefined
   useSessionAccess?: PropsRuntime<'main'>['useSessionAccess']
   openInsertTarget?: (target: InsertTarget, operation: AbortController) => Promise<string | undefined>
@@ -386,6 +472,17 @@ export function MemoPopover(props: MemoPopoverProps) {
     : mode === 'workspace' && !showLinkedNote
       ? inheritedWorkspace?.workspaceId ?? null
       : null
+  const filterRealWorkspace = workspaceFilter && workspaceFilter !== UNASSIGNED_WORKSPACE
+    ? workspaceById(workspaceFilter)
+    : undefined
+  const defaultComposerWorkspace = filterRealWorkspace
+    ?? sessionWorkspace
+    ?? props.contextWorkspace
+    ?? recentContextWorkspace()
+    ?? workspaceForAnySession(props.getActiveSessionId())
+    ?? workspaceChoices()[0]
+    ?? null
+  const composerWorkspaceId = defaultComposerWorkspace?.workspaceId ?? (catalogReady ? UNASSIGNED_WORKSPACE : null)
   const getBindableSessionId = () => bindableSessionId(sessionId)
   const effectiveMode: ScopeMode = workspaceFilter ? 'workspace' : 'global'
   const nameOfWorkspace = (id: string) => {
@@ -1003,15 +1100,14 @@ export function MemoPopover(props: MemoPopoverProps) {
       ? (currentSession ? say('session.current') : issue ? [say(issue), linkedTitle].filter(Boolean).join(' · ') : linkedTitle)
       : undefined
     const rowDesc = describeDestination(rowBinding, rowWorkspaceName, rowSessionName, say)
-    const bindingControl = countsAvailable ? h(BindingMenu, {
+    const bindingControl = countsAvailable ? h(RowBindingMenu, {
       say,
       current: rowBinding,
-      variant: 'row',
       label: rowDesc.label,
       tooltip: `${rowDesc.label} · ${say('binding.change')}`,
       disabled: insertPending || archiving.has(key),
       sessionWorkspaceId: sessionWorkspace?.workspaceId,
-      contextWorkspaceId: workspaceId,
+      contextWorkspaceId: composerWorkspaceId,
       activeSessionId: getBindableSessionId(),
       currentSessionTitle: rowSessionName,
       onSelect: (target, hadFocus) => { void setRowBinding(item, target, hadFocus) },
@@ -1108,12 +1204,10 @@ export function MemoPopover(props: MemoPopoverProps) {
       onPanelClose: props.onClose,
       nameOfWorkspace,
       say,
-      workspaceId,
-      sessionTitle: id => {
-        const issue = props.sessionIssue(id)
-        const title = props.sessionTitle(id)
-        return issue ? [say(issue), title].filter(Boolean).join(' · ') : title
-      },
+      workspaceId: composerWorkspaceId,
+      rawSessionTitle: props.sessionTitle,
+      sessionIssue: id => props.sessionIssue(id),
+      onOpenSession: id => { props.onOpenSession(id) },
       getBindableSessionId,
       commit,
       report,

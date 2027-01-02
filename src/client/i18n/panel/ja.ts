@@ -19,7 +19,6 @@ export const ja: Record<PanelKey, string> = {
   "scope.search": "ワークスペースを検索",
   "scope.noMatches": "一致するワークスペースがありません",
   "add.changeWorkspace": "下書きのワークスペースを変更",
-  "add.changeDestination": "保存先を選択",
   "scope.filterBy": "{workspace} のメモを表示",
   "scope.globalHint": "すべてのワークスペースのメモを表示",
   "scope.workspaceHint": "現在のワークスペースのメモを表示",

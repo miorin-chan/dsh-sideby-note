@@ -19,7 +19,6 @@ export const de: Record<PanelKey, string> = {
   "scope.search": "Arbeitsbereiche durchsuchen",
   "scope.noMatches": "Keine passenden Arbeitsbereiche",
   "add.changeWorkspace": "Arbeitsbereich des Entwurfs ändern",
-  "add.changeDestination": "Ziel wählen",
   "scope.filterBy": "Notizen nach {workspace} filtern",
   "scope.globalHint": "Notizen aus allen Arbeitsbereichen anzeigen",
   "scope.workspaceHint": "Notizen aus dem aktuellen Arbeitsbereich anzeigen",

@@ -1,4 +1,4 @@
-/** The add form: one growing textarea, a persistent destination pill, and actions. */
+/** The add form: one growing textarea, a fixed bottom-left binding control, and actions. */
 import React from 'react'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import { AttachmentList } from './AttachmentList'
@@ -15,7 +15,7 @@ interface ComposerFormProps {
   placeholder: string
   destination?: string
   destinationPending: boolean
-  destinationPicker?: React.ReactNode
+  bindingControl?: React.ReactNode
   attachments: React.ComponentProps<typeof AttachmentList>['attachments']
   attachmentItems: React.ComponentProps<typeof AttachmentList>['attachmentItems']
   renderFactorySlot?: React.ComponentProps<typeof AttachmentList>['renderFactorySlot']
@@ -50,7 +50,7 @@ const keepFocus = (event: React.MouseEvent) => event.preventDefault()
 
 export function ComposerForm(props: ComposerFormProps) {
   const {
-    say, draft, placeholder, destination, destinationPending, destinationPicker, attachments, attachmentItems, renderFactorySlot,
+    say, draft, placeholder, destination, destinationPending, bindingControl, attachments, attachmentItems, renderFactorySlot,
     readFileDrag, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, canUpload,
     inputRef, onDraftChange, onCompositionStart, onCompositionEnd, onKeyDown, onSubmit,
     onFiles, onRemove, onRemoveUpload, onRetryUpload, onReadFailed, onUnavailable, onBusy, voice,
@@ -175,7 +175,7 @@ export function ComposerForm(props: ComposerFormProps) {
       },
     }),
     h('div', { className: 'dsh-an-composerTools' },
-    !voice?.expanded && destinationPicker,
+    !voice?.expanded && bindingControl,
     !voice?.expanded && withTooltip(attachLabel, h('button', {
       type: 'button',
       ref: attachRef,

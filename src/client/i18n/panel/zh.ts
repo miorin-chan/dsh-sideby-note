@@ -17,7 +17,6 @@ export const zh = {
   "scope.search": "搜索工作区",
   "scope.noMatches": "没有匹配的工作区",
   "add.changeWorkspace": "更改草稿工作区",
-  "add.changeDestination": "选择写入归属",
   "scope.filterBy": "只看 {workspace} 的便笺",
   "scope.globalHint": "查看所有工作区的便笺",
   "scope.workspaceHint": "只看当前工作区的便笺",
