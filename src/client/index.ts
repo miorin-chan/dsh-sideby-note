@@ -7,7 +7,7 @@
  * which runs when the panel is first shown.
  */
 import React from 'react'
-import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
+import { createPortal } from '@miorin/workbench-ui/portal'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -28,7 +28,7 @@ import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, Shortcut
 
 import CSS from './styles/entry.css?inline'
 import { createLazyPart, LazyPanel, type LazyPanelProps, type PanelFile } from '@miorin/dsh-client-micro-ui/lazy-panel'
-import { mountPluginStyle } from '@miorin/dsh-client-micro-ui/style'
+import { mountPluginStyle } from '@miorin/workbench-ui/style'
 import { FileDragActionsContext, registerFileDragActions } from './ui/attachmentDrag'
 import { AttachmentMenuContext, isAttachmentMenuClick, registerAttachmentMenus } from './ui/attachmentMenu'
 import { NS, PANEL_ID, PANEL_NS, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPACE_STORAGE_KEY } from './constants'

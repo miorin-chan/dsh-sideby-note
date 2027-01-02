@@ -1,4 +1,4 @@
-import { matchesMedia } from '@miorin/dsh-client-micro-ui/media'
+import { matchesMedia } from '@miorin/workbench-ui/media'
 import { PRIMITIVES } from './primitives'
 
 /** Focus without calling up a phone's on-screen keyboard. Returns whether the focus moved. */
