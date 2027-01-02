@@ -43,10 +43,13 @@ or **Centered** in the main area).
 
 **Filter notes** with the scope pill and arrow at the top of either panel to view **Global**,
 any workspace, or **Unassigned** (with open counts).
-Changing the list filter never moves your current draft.
-Use the persistent **destination pill** at the bottom-left of the note editor to choose which workspace
-(or **Unassigned**) receives the note, or explicitly link it to the active chat.
-Manual notes default to the current workspace only (no session link), while summaries link to the source chat.
+Changing the list filter never moves an existing draft or saved note.
+At the bottom-left of the note editor, click the fixed-position link button repeatedly
+to cycle between **Workspace only**, **Linked to session**, and **Unassigned** without moving the cursor:
+**Workspace only** pairs with a workspace dropdown (defaulting to the contextual current workspace),
+**Linked to session** locks to the session's workspace and shows the session before the workspace
+with no dropdown, and **Unassigned** shows a static label with no dropdown.
+Manual notes default to the workspace only (no session link), while summaries link to the source chat.
 
 **Want to save a note straight from the chat input?** Type `/sideby-note` at the start
 of the input (or select it from the slash menu / press `Space`), type your text,

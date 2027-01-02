@@ -167,7 +167,7 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 入口 | `index.ts` | 注入样式 → 注册字典 → 座位入口/Toast/slot，首次显示面板时执行 `panel-chunk.ts` |
 | 身份 | `constants.ts` | 包与插件的 id、`dsh-an-*` 相关的键与上限 |
 | 文案 | `i18n/`、`i18n/panel/` | 两处的 `zh.ts` 分别定义 `MessageKey` 与 `PanelKey`；其余 7 种 DSH 官方语言用 `Record<…, string>`，缺键编译失败；`makeSay` 的键类型只含对应字典，启动部分误用面板文案也编译失败；运行时未知语言或缺键一律回退英文 |
-| 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、默认仅绑工作区的草稿解析与一步归属映射 |
+| 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、默认仅绑工作区的草稿解析、录入区循环切换（`nextComposerBinding` / `nextBindingActionKey`）与标签文案格式化（`describeDestination`） |
 | 领域 | `domain/budget.ts` | 按文字密度计算长度的 `textWeight` 与两个长度 budget |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
 | 领域 | `domain/clipboard.ts` | 纯文本复制、浏览器单图转 PNG 写入，以及本机多附件剪贴板探测与调用 |
@@ -242,13 +242,18 @@ docs/assets/screenshots/ # README、详情页与市场截图
 便笺关联由存储归属（真实工作区或 `sideby-note:unassigned`）与可选的 `linkedSessionId` 共
 同构成三态模型（`domain/binding.ts`）：`session`（绑定会话，保留其工作区归属）、`workspace`（仅绑定工作区，
 无 `linkedSessionId`）、`none`（未绑定，存于 `sideby-note:unassigned` 且无 `linkedSessionId`）。
-手动新草稿与 `/sideby-note` 默认仅绑定当前可用工作区（无工作区时为 `none`），不自动写入 `linkedSessionId`；
-仅会话总结或用户通过录入区归属胶囊 / 行尾归属菜单显式选择「关联当前会话」时才写入 `linkedSessionId`。
-录入区工具栏左侧常驻单胶囊归属菜单（`ComposerDestination`），
-行尾归属按钮统一展示当前状态并打开一步改绑菜单（`RowBindingMenu`），
-支持跨工作区原子迁移 `list.move`（按 `opId` 幂等去重、遇同 ID 重新分配、不误删附件）或浏览器单次原子写入。
-在非对话主面板或 `miorinArchivedSessionViewer` 查看归档会话时唤起浮窗，
-经 `workspaceForAnySession` 与 `recentContextWorkspace` 继承对应工作区上下文。
+手动新草稿与 `/sideby-note` 默认仅绑定语境推导出的默认工作区（无工作区时为 `none`），不自动写入 `linkedSessionId`；
+仅会话总结或用户通过录入区左下角切换按钮 / 行尾归属菜单显式选择「绑定到当前会话」时才写入 `linkedSessionId`。
+`MemoPopover.ts` 对空白未钉住的录入草稿按 6 级优先级推导默认工作区：
+顶栏当前显式筛选的真实工作区 → 当前对话所属工作区 → `miorinArchivedSessionViewer` 正在查看的归档会话所属
+工作区 → `recentContextWorkspace()` 最近活跃对话所属工作区 → 当前可见活跃会话所属工作区 → 工作区目录首项，
+仅当目录为空时回退为 `UNASSIGNED_WORKSPACE`。
+录入区工具栏左下角由固定原点 `28×28` 切换钮（`nextComposerBinding`）与伴随区组成（「仅工作区」接纯工作区下拉
+`WorkspacePicker`，「绑定会话」锁定为会话工作区并按「先会话、后工作区」展示且无下拉框，
+「不绑定」显示静态「未归属」且无下拉框），行尾归属按钮统一展示当前状态并打开一步改绑菜单（`RowBindingMenu`）；
+`ui/WorkspacePicker.ts` 收敛唯一一套 `WorkspaceMenu` 内核，统一承载 `WorkspacePicker`、`ScopePicker`、
+`TargetWorkspacePicker` 与 `RowBindingMenu`，支持跨工作区原子迁移 `list.move`（按 `opId` 幂等去重、
+遇同 ID 重新分配、不误删附件）或浏览器单次原子写入。
 旧记录缺少 `linkedSessionId` 时按归属读作 `workspace` 或 `none`，旧会话清单迁移也不推断会话绑定。
 引用失效不会删除条目或附件，可以继续通过归属菜单改绑或解除。
 切回不识别 `linkedSessionId` 的旧版或上游插件并改写条目时，会话绑定可能丢失。
