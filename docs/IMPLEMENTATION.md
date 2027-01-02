@@ -167,13 +167,13 @@ docs/assets/screenshots/ # README、详情页与市场截图
 | 入口 | `index.ts` | 注入样式 → 注册字典 → 座位入口/Toast/slot，首次显示面板时执行 `panel-chunk.ts` |
 | 身份 | `constants.ts` | 包与插件的 id、`dsh-an-*` 相关的键与上限 |
 | 文案 | `i18n/`、`i18n/panel/` | 两处的 `zh.ts` 分别定义 `MessageKey` 与 `PanelKey`；其余 7 种 DSH 官方语言用 `Record<…, string>`，缺键编译失败；`makeSay` 的键类型只含对应字典，启动部分误用面板文案也编译失败；运行时未知语言或缺键一律回退英文 |
-| 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、循环状态迁移、草稿落盘映射与提示文案拼装 |
+| 领域 | `domain/binding.ts` | 三态关联（`session` / `workspace` / `none`）的归一化分类、默认仅绑工作区的草稿解析与一步归属映射 |
 | 领域 | `domain/budget.ts` | 按文字密度计算长度的 `textWeight` 与两个长度 budget |
 | 领域 | `domain/items.ts` | `normalizeItems`（防御性清洗、去重）、归档排序、`moveOpenItem`（只重排待续，归档留在原槽位）、相对时间文案 |
 | 领域 | `domain/clipboard.ts` | 纯文本复制、浏览器单图转 PNG 写入，以及本机多附件剪贴板探测与调用 |
 | 领域 | `domain/takeout.ts` | 逐件复制并归档的纯步骤规划（`planCopyArchiveStep`）与剩余内容投影 |
 | 领域 | `domain/editor.ts` | 找到页面上属于某个会话且可编辑的输入框 |
-| 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，并核对提交到草稿后的结果 |
+| 领域 | `domain/forward.ts` | 确定目标会话，经原生粘贴交接有序附件与正文，支持插入 `@deepseek-ai/dsh-session-reference/grammar` 跨会话引用芯片并核对草稿结果 |
 | 存储 | `storage/copyProgress.ts` | 页内内存态消费进度（按 `noteContentKey` 索引，支持订阅、推进与一键撤销） |
 | 存储 | `storage/draftUploads.ts` | 按草稿跟踪上传状态和顺序，逐个保存成功的原件引用 |
 | 存储 | `storage/workspace.ts` | 读写各工作区清单，供面板筛选和汇总。宿主写入使用 `list.patch` diff，本地写入先合并并发变更 |
@@ -242,17 +242,15 @@ docs/assets/screenshots/ # README、详情页与市场截图
 便笺关联由存储归属（真实工作区或 `sideby-note:unassigned`）与可选的 `linkedSessionId` 共
 同构成三态模型（`domain/binding.ts`）：`session`（绑定会话，保留其工作区归属）、`workspace`（仅绑定工作区，
 无 `linkedSessionId`）、`none`（未绑定，存于 `sideby-note:unassigned` 且无 `linkedSessionId`）。
-点击链接按钮按 `session → workspace → none → session` 循环，
-自动跳过当前上下文不可用的层级（如空白工作区会话在 `workspace` 与 `none` 间切换，
-独立会话在 `session` 与 `none` 间切换）。
-新草稿在开始录入或添加附件时按当前状态记录目标工作区与会话关联，手动切换、
-退回或上下文切换的结果在附件上传和重开面板期间保留；空白草稿跟随当前上下文，提交后下一份新草稿恢复默认。
-退回编辑时草稿保留原归属与绑定状态，也可继续切换。
-已有条目在同一工作区内调整 `linkedSessionId` 时沿用 `list.patch`；
-跨工作区（工作区 ↔ 未分配工作区）变更时走宿主原子操作 `list.move`（按 `opId` 幂等去重、
-遇同 ID 重新分配、不误删附件）或浏览器单次原子写入。
+手动新草稿与 `/sideby-note` 默认仅绑定当前可用工作区（无工作区时为 `none`），不自动写入 `linkedSessionId`；
+仅会话总结或用户通过录入区归属胶囊 / 行尾归属菜单显式选择「关联当前会话」时才写入 `linkedSessionId`。
+录入区工具栏左侧常驻单胶囊归属菜单（`ComposerDestination`），
+行尾归属按钮统一展示当前状态并打开一步改绑菜单（`RowBindingMenu`），
+支持跨工作区原子迁移 `list.move`（按 `opId` 幂等去重、遇同 ID 重新分配、不误删附件）或浏览器单次原子写入。
+在非对话主面板或 `miorinArchivedSessionViewer` 查看归档会话时唤起浮窗，
+经 `workspaceForAnySession` 与 `recentContextWorkspace` 继承对应工作区上下文。
 旧记录缺少 `linkedSessionId` 时按归属读作 `workspace` 或 `none`，旧会话清单迁移也不推断会话绑定。
-引用失效不会删除条目或附件，可以继续通过链接按钮降级或解除。
+引用失效不会删除条目或附件，可以继续通过归属菜单改绑或解除。
 切回不识别 `linkedSessionId` 的旧版或上游插件并改写条目时，会话绑定可能丢失。
 
 ### 旧会话便笺迁移
@@ -322,12 +320,17 @@ DSH 在同一进程中只允许一个使用者打开同一领域。
 普通录入时按 Enter 添加便笺，按 Shift+Enter 换行，输入法选词时的 Enter 交给输入法。
 
 「填入」把原始附件追加到当前会话草稿，并在已有正文之后另起一行追加便笺正文。
-浮窗中已绑定便笺只可填入对应会话，链接只导航。会话归档后，
-两处面板都通过构建时内联的 `@miorin/dsh-session-list/archive` 请求可选客户端服务 `miorinArchivedSessionViewer`。
-链接按会话订阅读取和跟随权限。点击时复核目录和归档状态，查看器接受请求后收起浮窗，拒绝时保留原面板并提示。
+双面板统一由左侧主操作承担写入、跳转或跨会话召回续接：浮窗中绑定了另一条未归档会话的条目改为跳转按钮，
+点击导航至原会话并定位该条目；绑定会话已归档时（浮窗与全局面板一致），
+在所属工作区（未归属或已移除时取原归档会话所属工作区或经菜单选定目标工作区）开启新会话，
+借助 `@deepseek-ai/dsh-session-reference/grammar` 与 `SessionInput.addReferences` 插入
+`appearance: 'session'` 的原会话引用芯片，再追加便笺附件与正文，确认写入后归档原便笺。
+底部工作区与会话标签在两处面板均只承担筛选或导航：会话归档后，
+通过构建时内联的 `@miorin/dsh-session-list/archive` 请求可选客户端服务 `miorinArchivedSessionViewer`，
+链接按会话订阅读取和跟随权限，点击复核目录和归档状态，查看器接受请求后收起浮窗，拒绝时保留原面板并提示；
 只读跳转不进入草稿写入流程。
 
-全局面板的待续条目通过 `uiWorkspace.openSession` 打开未归档的绑定会话，
+全局面板（及无活跃对话时的浮窗）通过 `uiWorkspace.openSession` 打开未归档的绑定会话，
 或从 `uiWorkspace.openWorkspace` 的 `beforeOpen` 取得工作区的新会话 ID。
 打开工作区前，客户端向现有同源存储端点提交 `workspace.check` 和工作区 ID。
 宿主通过 `workspaceRegistry.get(id)` 找到登记项，调用 `status()` 并复核登记项，仅返回可用性。

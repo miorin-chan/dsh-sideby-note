@@ -41,10 +41,12 @@ on the plugin's detail page you can toggle its visibility and choose the **Float
 by default — revealing the top-right entry button while the floating window is open even when hidden at rest —
 or **Centered** in the main area).
 
-**Switch workspaces temporarily** with the small arrow beside the scope at the top of either panel.
-View and create notes in another workspace while staying in the same chat.
-Select **Global** or close the panel to leave. An existing draft keeps its destination.
-Click **Add to…** in the editor to change it.
+**Filter notes** with the scope pill and arrow at the top of either panel to view **Global**,
+any workspace, or **Unassigned** (with open counts).
+Changing the list filter never moves your current draft.
+Use the persistent **destination pill** at the bottom-left of the note editor to choose which workspace
+(or **Unassigned**) receives the note, or explicitly link it to the active chat.
+Manual notes default to the current workspace only (no session link), while summaries link to the source chat.
 
 **Want to save a note straight from the chat input?** Type `/sideby-note` at the start
 of the input (or select it from the slash menu / press `Space`), type your text,
@@ -64,10 +66,14 @@ The button always uses the default style and leaves the text in your input alone
 If the write fails, your request stays in the input.
 Click the button or run the same command before restarting DSH to retry saving the original summary.
 
-In the global view, click a workspace name with a pen icon to open a new chat there,
-or click a session name with a pen icon to return to the linked chat.
-Both actions append the note and attachments to the selected draft and archive the note without sending a message.
-In the floating window, use **Insert** at the start of the row for the current chat.
+Both the floating window and the global view put the primary action at the start of each open row:
+**Insert** appends the note and attachments to the chat draft and archives it (opening the linked chat
+or a new chat in the chosen workspace from the global view).
+In the floating window, a note linked to another active chat shows a jump button so you can switch there directly.
+If a note is linked to an archived chat, the primary action starts a new chat
+with a native session-reference chip plus the note.
+Labels below a note only navigate or filter: clicking another workspace name filters the list,
+and clicking a session name only opens that chat.
 
 Enable **View archived chats** and click a session name with an eye icon to read the archived chat.
 This works for open and archived notes in both the floating window and the global view.
@@ -76,11 +82,10 @@ If the viewer is disabled or you lack access, the session is marked as archived 
 
 In a blank chat, choose a workspace or leave the note unlinked.
 Links to blank or missing sessions show their status and are disabled.
-Notes from removed workspaces stay in **Global**.
-Unlink a note or choose **Rewind**, select a different workspace under **Add to…**, and save it again.
+Notes from removed workspaces stay in **Global**; use the row's link menu to move them directly to another workspace.
 
-Hovering a note shows the link step, **Rewind** (edit again), and **Copy and archive** (**Archive**
-for attachment-only notes; **Unarchive** on archived notes) at the row's end.
+Hovering a note shows the link menu (showing the current link state), **Rewind** (edit again),
+and **Copy and archive** (**Archive** for attachment-only notes; **Unarchive** on archived notes) at the row's end.
 If a text note is archived but copying fails, click **Copy again** below the note input to copy the archived text.
 Notes persist in the host file `~/.dsh/storages/sideby_note.json` (with browser fallback), while unsent drafts,
 header button visibility, and panel size stay in the current browser.
