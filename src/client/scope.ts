@@ -13,10 +13,12 @@ let binding: { sessionId: string; workspace: NoteWorkspace | null; ready: boolea
   sessionId: '', workspace: null, ready: true, canBind: () => false, catalogReady: false,
 }
 let workspaces: NoteWorkspace[] = []
+let lastActiveWorkspaceId: string | undefined
 
 export function bindWorkspace(sessionId: string, workspace: NoteWorkspace | null, ready: boolean, catalog: NoteWorkspace[] | null, canBind: () => boolean) {
   binding = { sessionId, workspace, ready, canBind, catalogReady: catalog !== null }
   workspaces = catalog ?? []
+  if (workspace?.workspaceId) lastActiveWorkspaceId = workspace.workspaceId
 }
 
 export function syncWorkspaceCatalog(catalog: NoteWorkspace[] | null) {
@@ -26,6 +28,18 @@ export function syncWorkspaceCatalog(catalog: NoteWorkspace[] | null) {
 
 export function workspaceForSession(sessionId: string) {
   return binding.sessionId === sessionId ? binding.workspace : null
+}
+
+/** Resolve the owning workspace of any catalogued session, including archived or background chats. */
+export function workspaceForAnySession(sessionId: string): NoteWorkspace | null {
+  if (!sessionId) return null
+  return workspaces.find(workspace => workspace.sessionIds.includes(sessionId)) ?? null
+}
+
+/** Return the most recently active conversation's workspace when it is still in the catalog. */
+export function recentContextWorkspace(): NoteWorkspace | null {
+  if (!lastActiveWorkspaceId) return null
+  return workspaceById(lastActiveWorkspaceId) ?? null
 }
 
 export function workspaceCatalogReady() {

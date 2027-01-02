@@ -53,6 +53,7 @@ export const ja: Record<MessageKey, string> = {
   "toast.insertFailed": "会話の下書きに追加できませんでした。メモはそのままです。",
   "toast.archiveFailed": "会話の下書きに挿入しました。「アーカイブを再試行」で保存を完了できます。",
   "toast.insertedWithAttachments": "挿入してアーカイブしました。アップロード状況は会話の添付欄で確認できます。",
+  "toast.insertedWithRecall": "新しい会話にアーカイブ済みセッションの参照とメモを挿入しました",
   "toast.insertPartial": "メモの一部が会話の下書きに入りました。変更を取り消してから再試行してください。",
   "toast.archived": "アーカイブしました",
   "toast.copiedArchived": "コピーしてアーカイブしました",

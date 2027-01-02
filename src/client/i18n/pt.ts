@@ -53,6 +53,7 @@ export const pt: Record<MessageKey, string> = {
   "toast.insertFailed": "O rascunho do chat não pôde receber o conteúdo. A nota continua aberta.",
   "toast.archiveFailed": "Inserida no rascunho do chat. Use «Tentar arquivar novamente» para concluir.",
   "toast.insertedWithAttachments": "Inserida e arquivada. Veja o estado do envio nos anexos do chat.",
+  "toast.insertedWithRecall": "Nova conversa iniciada com a referência arquivada e nota inserida",
   "toast.insertPartial": "O rascunho do chat recebeu parte da nota. Desfaça essas alterações antes de tentar de novo.",
   "toast.archived": "Arquivada",
   "toast.copiedArchived": "Copiada e arquivada",

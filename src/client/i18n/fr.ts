@@ -53,6 +53,7 @@ export const fr: Record<MessageKey, string> = {
   "toast.insertFailed": "Le brouillon de la conversation n’a pas pu recevoir le contenu. La note reste ouverte.",
   "toast.archiveFailed": "Insérée dans le brouillon. Choisissez « Réessayer l’archivage » pour terminer.",
   "toast.insertedWithAttachments": "Insérée et archivée. Suivez l’envoi dans les pièces jointes de la conversation.",
+  "toast.insertedWithRecall": "Nouvelle discussion ouverte avec la référence archivée et note insérée",
   "toast.insertPartial": "Une partie de la note a été insérée dans le brouillon. Annulez ces modifications avant de réessayer.",
   "toast.archived": "Note archivée",
   "toast.copiedArchived": "Copiée et archivée",

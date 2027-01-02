@@ -53,6 +53,7 @@ export const es: Record<MessageKey, string> = {
   "toast.insertFailed": "El borrador del chat no pudo recibir el contenido. La nota sigue abierta.",
   "toast.archiveFailed": "Insertada en el borrador del chat. Elija «Volver a archivar» para terminar de guardarla.",
   "toast.insertedWithAttachments": "Insertada y archivada. Consulta el estado de la subida en los adjuntos del chat.",
+  "toast.insertedWithRecall": "Se inició un chat nuevo con la referencia archivada y se insertó la nota",
   "toast.insertPartial": "El borrador del chat recibió parte de la nota. Deshaz esos cambios antes de volver a intentarlo.",
   "toast.archived": "Archivada",
   "toast.copiedArchived": "Copiada y archivada",

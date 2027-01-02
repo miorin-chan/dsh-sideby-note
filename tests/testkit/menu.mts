@@ -1,20 +1,32 @@
 /**
- * Stand-in for the host's `Menu` primitive (used by WorkspacePicker) and row button helpers.
+ * Stand-in for the host's `Menu` primitive (used by ScopePicker, BindingMenu, TargetWorkspacePicker)
+ * and row button helpers.
  */
 export function menuPrimitives(React) {
   const h = React.createElement
-  function Menu({ open, anchor, items, selectedId, onSelect, className, search }) {
+  function Menu({ open, anchor, items, selectedId, onSelect, className, listClassName, search }) {
     const root = React.useRef(null)
     return h('span', { ref: root, className, 'data-test-menu': '' }, anchor, open ? h('div', {
       role: 'menu',
+      className: listClassName,
       onClick: event => {
         event.stopPropagation()
         root.current?.querySelector('button')?.focus()
       },
     }, search && h('input', { 'aria-label': search.label, value: search.value, onChange: event => search.onChange(event.target.value) }),
-    items?.map(({ id, label }) => h('button', {
-      key: id, type: 'button', role: 'menuitem', 'aria-current': id === selectedId, onClick: () => onSelect(id),
-    }, label))) : null)
+    items?.map(entry => {
+      if (entry.type === 'separator') return h('div', { key: entry.id, role: 'separator' })
+      if (entry.type === 'label') return h('div', { key: entry.id }, entry.text)
+      return h('button', {
+        key: entry.id,
+        type: 'button',
+        role: 'menuitem',
+        'data-menu-id': entry.id,
+        'aria-current': entry.id === selectedId,
+        disabled: Boolean(entry.disabled),
+        onClick: () => { if (!entry.disabled) onSelect?.(entry.id) },
+      }, entry.icon, entry.label)
+    })) : null)
   }
   return { Menu }
 }

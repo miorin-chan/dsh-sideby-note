@@ -564,7 +564,7 @@ test('直输 /sideby-note 拒绝附件与未知前缀，超出 budget 先提示�
   assert.deepEqual(await first, { kind: 'success' })
   assert.equal((await second).kind, 'error')
   assert.deepEqual((await notes()).map(({ text, done, linkedSessionId }) => ({ text, done, linkedSessionId })),
-    [{ text: limit, done: false, linkedSessionId: 'session-1' }])
+    [{ text: limit, done: false, linkedSessionId: undefined }])
   assert.equal(writes, 2)
   assert.equal(snapshot().draft, '')
 })
@@ -2040,13 +2040,17 @@ test('附件在临时工作区上传，返回原工作区后保存不串会话�
   const { button } = await ctx.openPanel({ useWorkspaces: select => select({ items, phase: 'ready' }) })
   await act(async () => button.click())
   const panel = window.document.querySelector('.dsh-an-popover')
-  const choose = async label => {
-    await act(async () => panel.querySelector('.dsh-an-scopePicker button').click())
-    await act(async () => [...panel.querySelectorAll('[role="menuitem"]')].find(node => node.textContent === label).click())
+  const chooseDest = async id => {
+    await act(async () => panel.querySelector('form .dsh-an-destBtn').click())
+    await act(async () => panel.querySelector(`[role="menuitem"][data-menu-id="${id}"]`).click())
   }
-  await choose('Beta')
+  const chooseFilter = async id => {
+    await act(async () => panel.querySelector('.dsh-an-scopePicker button').click())
+    await act(async () => panel.querySelector(`[role="menuitem"][data-menu-id="${id}"]`).click())
+  }
+  await chooseDest('ws:ws-2')
   await act(async () => transferFiles(window, panel.querySelector('form'), 'drop', [new window.File(['data'], '跨区.txt')]))
-  await choose('当前工作区：Alpha')
+  await chooseFilter('ws-1')
   await act(async () => requests[0].finish())
   await act(async () => panel.querySelector('.dsh-an-addBtn').click())
   const saved = (await store.snapshot()).data.workspaces['ws-2'].items[0]
@@ -2055,7 +2059,7 @@ test('附件在临时工作区上传，返回原工作区后保存不串会话�
   assert.equal(window.document.querySelector('[data-test-toast]').textContent, '已记到Beta，可在全局查看')
 })
 
-test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选提示', async t => {
+test('宿主模式归属菜单支持原地改绑与跨工作区迁移提示', async t => {
   const ctx = await setup()
   const { window, act, store, addNote } = ctx
   t.after(() => window.close())
@@ -2064,15 +2068,17 @@ test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选�
   const { button } = await ctx.openPanel({ useWorkspaces })
   await act(async () => { button.click() })
   const popover = window.document.querySelector('.dsh-an-popover')
-  const composerLink = () => popover.querySelector('form .dsh-an-sessionBinding')
+  const composerDest = () => popover.querySelector('form .dsh-an-destBtn')
+  const chooseIn = async (trigger, menuId) => {
+    await act(async () => { trigger.click() })
+    await act(async () => { popover.querySelector(`[role="menuitem"][data-menu-id="${menuId}"]`).click() })
+  }
   const toastText = () => window.document.querySelector('[data-test-toast]')?.textContent ?? ''
 
-  // Save a nothing-linked note while in Workspace filter: lands in UNASSIGNED and shows toast.
-  assert.equal(composerLink().dataset.binding, 'session')
-  await act(async () => { composerLink().click() })
-  assert.equal(composerLink().dataset.binding, 'workspace')
-  await act(async () => { composerLink().click() })
-  assert.equal(composerLink().dataset.binding, 'none')
+  // Default composer binding is workspace-only; choose none -> lands in UNASSIGNED with toast.
+  assert.equal(composerDest().dataset.binding, 'workspace')
+  await chooseIn(composerDest(), 'none')
+  assert.equal(composerDest().dataset.binding, 'none')
   await addNote('宿主未归属便笺')
   assert.equal(toastText(), '已记到未归属，可在全局查看')
   const afterNothing = await store.snapshot()
@@ -2080,28 +2086,38 @@ test('宿主模式三态链接循环支持跨工作区迁移与工作区筛选�
   assert.equal(afterNothing.data.workspaces[UNASSIGNED].items[0].linkedSessionId, undefined)
   assert.equal(afterNothing.data.workspaces['ws-1'], undefined)
 
-  // Save a session-linked note in ws-1, then cycle its row: session -> workspace -> none (moves on host + toast).
-  assert.equal(composerLink().dataset.binding, 'session')
+  // Choose session explicitly -> saves linked note in ws-1.
+  assert.equal(composerDest().dataset.binding, 'workspace')
+  await chooseIn(composerDest(), 'session')
+  assert.equal(composerDest().dataset.binding, 'session')
   await addNote('宿主工作区便笺')
   let snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')
 
   const rowOf = text => [...popover.querySelectorAll('.dsh-an-row')]
     .find(row => row.querySelector('.dsh-an-text')?.textContent === text)
+  const rowLink = text => rowOf(text).querySelector('.dsh-an-sessionBinding')
 
-  await pressRowButton(act, rowOf('宿主工作区便笺'), '改为仅绑定工作区')
+  assert.equal(rowLink('宿主工作区便笺').dataset.binding, 'session')
+  await chooseIn(rowLink('宿主工作区便笺'), 'ws:ws-1')
   snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, undefined)
 
-  await pressRowButton(act, rowOf('宿主工作区便笺'), '解除绑定')
+  // Rebind workspace-only row to current session in-place without leaving Workspace filter.
+  await chooseIn(rowLink('宿主工作区便笺'), 'session')
+  snap = await store.snapshot()
+  assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')
+  assert.ok(rowOf('宿主工作区便笺'))
+
+  await chooseIn(rowLink('宿主工作区便笺'), 'none')
   assert.equal(toastText(), '已解除绑定，可在全局查看')
   snap = await store.snapshot()
   assert.deepEqual(snap.data.workspaces['ws-1'].items, [])
   assert.equal(snap.data.workspaces[UNASSIGNED].items.some(item => item.text === '宿主工作区便笺'), true)
 
-  // Switch to Global and cycle none -> session: moves back to ws-1 with session-1 link.
+  // Switch to Global and bind unassigned row directly to current session.
   await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
-  await pressRowButton(act, rowOf('宿主工作区便笺'), '绑定到当前会话')
+  await chooseIn(rowLink('宿主工作区便笺'), 'session')
   snap = await store.snapshot()
   assert.equal(snap.data.workspaces['ws-1'].items[0].text, '宿主工作区便笺')
   assert.equal(snap.data.workspaces['ws-1'].items[0].linkedSessionId, 'session-1')

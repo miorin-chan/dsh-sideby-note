@@ -76,54 +76,78 @@ async function fixture(t, options: {
   return { app, items: workspaceItems, panel, row, field, chat, click, type, add, selectSession, get navigation() { return navigation } }
 }
 
-test('临时切换清单与新便笺归属，退出后恢复会话且不覆盖筛选偏好', async t => {
+test('顶部范围筛选仅切换列表且保留偏好，显示计数与未归属', async t => {
   let items = [...workspaces, { workspaceId: 'other', title: 'Other', sessionIds: [] }]
   const f = await fixture(t, { useWorkspaces: select => select({ items, phase: 'ready' }) })
   const store = f.app.window.localStorage
   const scopeKey = 'dsh.sideby-note.scope-mode'
   const preference = store.getItem(scopeKey)
-  const switchToOther = async () => {
+  const switchFilter = async (menuId: string) => {
     await f.click(clickOf(f.panel(), '切换边记部工作区'))
-    const button = [...f.panel().querySelectorAll('[role="menuitem"]')].find(node => node.textContent === 'Other')!
+    const button = f.panel().querySelector<HTMLButtonElement>(`[role="menuitem"][data-menu-id="${menuId}"]`)!
+    assert.ok(button, `menu item ${menuId}`)
     await f.click(button)
   }
+  const destBtn = () => f.panel().querySelector<HTMLButtonElement>('form .dsh-an-destBtn')!
   try {
-    await switchToOther()
+    await f.click(clickOf(f.panel(), '切换边记部工作区'))
+    assert.equal(f.panel().querySelector('[data-menu-id="workspace-1"] .dsh-an-menuRowCount')?.textContent, '1')
+    assert.equal(f.panel().querySelector('[data-menu-id="global"] .dsh-an-menuRowCount')?.textContent, '1')
+    assert.ok(f.panel().querySelector(`[data-menu-id="${UNASSIGNED}"]`))
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-menu-id="other"]')!)
     assert.equal(f.navigation, undefined)
     assert.equal(f.row('旧便笺'), undefined)
-    assert.equal(f.field().placeholder, '关于Other...')
+    assert.equal(f.panel().querySelector('.dsh-an-scopeWorkspace')?.getAttribute('data-visiting'), 'true')
+    // Top filter never alters the composer's default destination.
+    assert.equal(destBtn().dataset.binding, 'workspace')
+    assert.equal(destBtn().querySelector('.dsh-an-destText')?.textContent, 'Demo')
+    assert.equal(f.field().placeholder, '关于Demo...')
+
+    // Save a draft specifically to Other via the composer destination pill.
+    await f.click(destBtn())
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-menu-id="ws:other"]')!)
+    assert.equal(destBtn().querySelector('.dsh-an-destText')?.textContent, 'Other')
     await f.type('另一工作区')
     await f.add()
     assert.equal(f.items('other')[0].text, '另一工作区')
     assert.equal(f.items('other')[0].linkedSessionId, undefined)
-    assert.equal(f.panel().querySelector('.dsh-an-scopeWorkspace .dsh-an-scopeCount').textContent, '1')
+    assert.equal(f.panel().querySelector('.dsh-an-scopeWorkspace .dsh-an-scopeCount')?.textContent, '1')
+
+    // Draft pinned to Other stays visible and unchanged when switching the list filter to Global.
+    await f.click(destBtn())
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-menu-id="ws:other"]')!)
     await f.type('跨面板草稿')
-    await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="global"]')!)
     assert.ok(f.row('旧便笺'))
-    assert.equal(f.panel().querySelector('.dsh-an-draftPicker button').textContent, '记到 Other')
+    assert.equal(destBtn().querySelector('.dsh-an-destText')?.textContent, 'Other')
     await f.click(clickOf(f.panel(), '关闭边记部'))
     await f.app.open()
-    assert.equal(f.panel().querySelector('.dsh-an-scopeName').textContent, 'Demo')
+    assert.equal(f.panel().querySelector('.dsh-an-scopeName')?.textContent, 'Demo')
     await f.type('跨面板草稿续写')
     await f.add()
     assert.equal(f.items('other')[0].text, '跨面板草稿续写')
     assert.equal(f.items('other')[0].linkedSessionId, undefined)
-    await f.type('回到当前会话')
+    // Next fresh draft defaults back to Demo workspace-only (no linkedSessionId).
+    assert.equal(destBtn().dataset.binding, 'workspace')
+    assert.equal(destBtn().querySelector('.dsh-an-destText')?.textContent, 'Demo')
+    await f.type('回到当前工作区')
     await f.add()
-    assert.equal(f.items()[0].linkedSessionId, 'session-1')
-    await switchToOther()
+    assert.equal(f.items()[0].text, '回到当前工作区')
+    assert.equal(f.items()[0].linkedSessionId, undefined)
+
+    await switchFilter('other')
     await f.selectSession('session-2')
-    assert.equal(f.field().placeholder, '关于Demo...')
-    await switchToOther()
+    assert.equal(f.panel().querySelector('.dsh-an-scopeName')?.textContent, 'Demo')
+    await switchFilter('other')
     items = workspaces
     await f.selectSession('session-2')
     assert.equal(f.field().placeholder, '关于Demo...')
-    assert.ok(!f.panel().querySelector('.dsh-an-pickerBtn'))
+    assert.ok(!f.panel().querySelector('.dsh-an-pickerBtn'), 'single workspace with 0 unassigned notes hides picker')
     assert.equal(store.getItem(scopeKey), preference)
   } finally { await f.app.dispose() }
 })
 
-test('切换时保留已有草稿和选区，单独改记才解除原会话关联，工作区多时可搜索', async t => {
+test('筛选与归属菜单均支持超 8 工作区搜索，切换筛选保留草稿与选区', async t => {
   const items = [...workspaces, ...Array.from({ length: 8 }, (_, i) => ({ workspaceId: `w${i}`, title: `Team ${i}`, sessionIds: [] }))]
   const f = await fixture(t, { useWorkspaces: select => select({ items, phase: 'ready' }) })
   try {
@@ -132,20 +156,33 @@ test('切换时保留已有草稿和选区，单独改记才解除原会话关�
     const snapshot = () => f.app.window.localStorage.getItem(DRAFTS)
     const before = snapshot()
     await f.click(clickOf(f.panel(), '切换边记部工作区'))
-    const input = f.panel().querySelector<HTMLInputElement>('input[aria-label="搜索工作区"]')!
+    const filterSearch = f.panel().querySelector<HTMLInputElement>('input[aria-label="搜索工作区"]')!
     await f.app.act(async () => {
-      Object.getOwnPropertyDescriptor(f.app.window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'team 7')
-      input.dispatchEvent(new f.app.window.Event('input', { bubbles: true }))
+      Object.getOwnPropertyDescriptor(f.app.window.HTMLInputElement.prototype, 'value')!.set!.call(filterSearch, 'team 7')
+      filterSearch.dispatchEvent(new f.app.window.Event('input', { bubbles: true }))
     })
     const matches = f.panel().querySelectorAll('[role="menuitem"]')
     assert.equal(matches.length, 1)
-    await f.click(matches[0])
+    assert.equal(matches[0].getAttribute('data-menu-id'), 'w7')
+    await f.click(matches[0] as HTMLElement)
     assert.equal(snapshot(), before)
     assert.equal(f.field().value, '保留这段文字')
     assert.deepEqual([f.field().selectionStart, f.field().selectionEnd], [1, 3])
-    await f.click(f.panel().querySelector('.dsh-an-draftPicker button')!)
-    await f.click([...f.panel().querySelectorAll('[role="menuitem"]')].find(node => node.textContent === 'Team 7')!)
-    assert.ok(!f.panel().querySelector('.dsh-an-draftPicker'))
+
+    // Persistent destination pill stays visible while typing and supports searching workspaces.
+    const destBtn = f.panel().querySelector<HTMLButtonElement>('form .dsh-an-destBtn')!
+    assert.ok(destBtn)
+    await f.click(destBtn)
+    const destSearch = f.panel().querySelector<HTMLInputElement>('input[aria-label="搜索工作区"]')!
+    await f.app.act(async () => {
+      Object.getOwnPropertyDescriptor(f.app.window.HTMLInputElement.prototype, 'value')!.set!.call(destSearch, 'team 7')
+      destSearch.dispatchEvent(new f.app.window.Event('input', { bubbles: true }))
+    })
+    const destMatches = f.panel().querySelectorAll('[role="menuitem"]')
+    assert.equal(destMatches.length, 1)
+    assert.equal(destMatches[0].getAttribute('data-menu-id'), 'ws:w7')
+    await f.click(destMatches[0] as HTMLElement)
+    assert.equal(destBtn.querySelector('.dsh-an-destText')?.textContent, 'Team 7')
     await f.add()
     assert.equal(f.items('w7')[0].text, '保留这段文字')
     assert.equal(f.items('w7')[0].linkedSessionId, undefined)
@@ -153,85 +190,85 @@ test('切换时保留已有草稿和选区，单独改记才解除原会话关�
   } finally { await f.app.dispose() }
 })
 
-test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑定」循环且随退回保留', async t => {
+test('归属胶囊与行尾菜单均显示当前态复合图标并支持原地一步改绑', async t => {
   const f = await fixture(t)
+  const chooseIn = async (trigger: HTMLButtonElement, menuId: string) => {
+    await f.click(trigger)
+    const item = f.panel().querySelector<HTMLButtonElement>(`[role="menuitem"][data-menu-id="${menuId}"]`)
+    assert.ok(item, `menu item ${menuId}`)
+    await f.click(item)
+  }
   try {
     assert.equal(f.items()[0].linkedSessionId, undefined, 'legacy session migration does not infer a link')
-    const composerLink = () => f.panel().querySelector<HTMLButtonElement>('form .dsh-an-sessionBinding')!
+    const destBtn = () => f.panel().querySelector<HTMLButtonElement>('form .dsh-an-destBtn')!
+    const destText = () => destBtn().querySelector('.dsh-an-destText')?.textContent
 
-    // Fresh draft starts linked to the active conversation.
-    assert.equal(composerLink().dataset.binding, 'session')
-    assert.equal(composerLink().getAttribute('aria-label'), '已绑定会话 · Talk 1')
-    assert.equal(composerLink().getAttribute('aria-description'), toWorkspaceOnlyLabel)
-    assert.ok(composerLink().querySelector('[data-binding-glyph="session"][data-chain="intact"]'))
+    // Fresh draft defaults to workspace-only with composite masked link + folder glyph.
+    assert.equal(destBtn().dataset.binding, 'workspace')
+    assert.equal(destText(), 'Demo')
+    assert.equal(destBtn().getAttribute('aria-label'), '仅绑定工作区 · Demo')
+    const wsGlyph = destBtn().querySelector('[data-binding-glyph="workspace"]')
+    assert.ok(wsGlyph)
+    assert.ok(wsGlyph.querySelector('mask'), 'composite workspace glyph uses SVG mask cutout')
+    assert.ok(wsGlyph.querySelector('g[mask] path'), 'link chain paths sit behind the mask')
+    assert.equal(wsGlyph.querySelectorAll('svg > path').length, 1, 'bottom-right folder badge overlays the link')
     assert.equal(f.field().placeholder, '关于Demo...')
     assert.ok(!f.panel().querySelector('.dsh-an-destination'))
 
-    // Existing workspace-only row shows the next step: unlink to nothing.
+    // Row-end button shows CURRENT state (workspace), matching the composer.
     const oldRowLink = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding')!
-    assert.equal(oldRowLink.dataset.binding, undefined, 'row link buttons stay unhighlighted')
-    assert.equal(oldRowLink.dataset.bindingAction, 'none')
-    assert.equal(oldRowLink.getAttribute('aria-label'), toNoneLabel)
-    assert.ok(oldRowLink.querySelector('[data-binding-glyph="none"][data-chain="slashed"]'))
+    assert.equal(oldRowLink.dataset.binding, 'workspace')
+    assert.equal(oldRowLink.getAttribute('aria-label'), '仅绑定工作区 · Demo')
+    assert.ok(oldRowLink.querySelector('[data-binding-glyph="workspace"] mask'))
 
-    // Save default (link conversation).
+    // Explicit session link shows "Demo · 当前会话" in session-1 and "Demo · Talk 1" in session-2.
+    await chooseIn(destBtn(), 'session')
+    assert.equal(destBtn().dataset.binding, 'session')
+    assert.equal(destText(), 'Demo · 当前会话')
+    assert.ok(destBtn().querySelector('[data-binding-glyph="session"][data-chain="intact"]'))
     await f.type('绑定便笺')
-    await f.add()
-    assert.equal(f.items().find(note => note.text === '绑定便笺').linkedSessionId, 'session-1')
-    assert.equal(composerLink().dataset.binding, 'session', 'each new draft resets to session link')
-
-    // Click 1: session -> only workspace.
-    await f.click(composerLink())
-    assert.equal(composerLink().dataset.binding, 'workspace')
-    assert.equal(composerLink().getAttribute('aria-label'), '仅绑定工作区 · Demo')
-    assert.equal(composerLink().getAttribute('aria-description'), toNoneLabel)
-    assert.ok(composerLink().querySelector('[data-binding-glyph="workspace"]'))
-    assert.equal(f.field().placeholder, '关于Demo...')
-    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
-    await f.type('仅工作区便笺')
     const openPanel = f.panel()
     await f.selectSession('session-2')
     assert.equal(f.panel(), openPanel, 'the open panel follows the session')
-    assert.equal(composerLink().dataset.binding, 'workspace', 'only-workspace choice survives switching sessions')
+    assert.equal(destBtn().dataset.binding, 'session')
+    assert.equal(destText(), 'Demo · Talk 1', 'foreign session link is visible while typing')
+    await f.selectSession('session-1')
+    await f.add()
+    assert.equal(f.items().find(note => note.text === '绑定便笺').linkedSessionId, 'session-1')
+    assert.equal(destBtn().dataset.binding, 'workspace', 'next fresh draft resets to workspace-only')
+
+    // Save workspace-only note explicitly across session switch.
+    await f.type('仅工作区便笺')
+    await f.selectSession('session-2')
+    assert.equal(destBtn().dataset.binding, 'workspace')
     await f.add()
     assert.equal(f.items().find(note => note.text === '仅工作区便笺').linkedSessionId, undefined)
-    assert.equal(composerLink().dataset.binding, 'session', 'saving resets the override for the next note')
 
-    // Click 1 -> workspace, Click 2 -> nothing (unassigned).
-    await f.click(composerLink())
-    assert.equal(composerLink().dataset.binding, 'workspace')
-    await f.click(composerLink())
-    assert.equal(composerLink().dataset.binding, 'none')
-    assert.equal(composerLink().getAttribute('aria-label'), '未绑定')
-    assert.equal(composerLink().getAttribute('aria-description'), toSessionLabel)
-    assert.ok(composerLink().querySelector('[data-binding-glyph="none"][data-chain="slashed"]'))
+    // Choose unassigned (none) and verify slashed chain glyph + persistence across session switch.
+    await chooseIn(destBtn(), 'none')
+    assert.equal(destBtn().dataset.binding, 'none')
+    assert.equal(destText(), '未归属')
+    assert.equal(destBtn().getAttribute('aria-label'), '未绑定 · 未归属')
+    assert.ok(destBtn().querySelector('[data-binding-glyph="none"][data-chain="slashed"]'))
     assert.equal(f.field().placeholder, '随手记一条')
-    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
-    const unassignedDesc = f.app.document.getElementById(f.field().getAttribute('aria-describedby')!)
-    assert.equal(unassignedDesc?.hidden, true)
-    assert.equal(unassignedDesc?.textContent, '记到 未归属')
-    // Leading whitespace must not drop the pre-selected nothing state.
     await f.type('   ')
-    assert.equal(composerLink().dataset.binding, 'none')
+    assert.equal(destBtn().dataset.binding, 'none')
     assert.equal(f.field().placeholder, '')
     await f.type('全局无归属便笺')
-    assert.equal(f.field().placeholder, '')
-    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
     await f.selectSession('session-1')
-    assert.equal(composerLink().dataset.binding, 'none', 'nothing choice survives switching sessions')
+    assert.equal(destBtn().dataset.binding, 'none')
     await f.add()
     assert.equal(f.items().some(note => note.text === '全局无归属便笺'), false)
     assert.deepEqual(
       f.items(UNASSIGNED).map(({ text, linkedSessionId }) => ({ text, linkedSessionId })),
       [{ text: '全局无归属便笺', linkedSessionId: undefined }],
     )
-    assert.equal(composerLink().dataset.binding, 'session')
+    assert.equal(destBtn().dataset.binding, 'workspace')
 
-    // Click 3 cycles cleanly back to session and prunes an empty draft record.
-    await f.click(composerLink())
-    await f.click(composerLink())
-    await f.click(composerLink())
-    assert.equal(composerLink().dataset.binding, 'session')
+    // Choosing none then back to workspace prunes empty draft record cleanly.
+    await chooseIn(destBtn(), 'none')
+    await chooseIn(destBtn(), `ws:${workspaceId}`)
+    assert.equal(destBtn().dataset.binding, 'workspace')
     assert.deepEqual(JSON.parse(f.app.window.localStorage.getItem(DRAFTS)!), { version: 1 })
 
     // Recall preserves all three binding states across panel close/reopen.
@@ -240,56 +277,57 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
     await f.click(f.app.button)
     await f.app.open()
     assert.equal(f.field().value, '绑定便笺')
-    assert.equal(composerLink().dataset.binding, 'session')
+    assert.equal(destBtn().dataset.binding, 'session')
     await f.selectSession('session-2')
+    assert.equal(destText(), 'Demo · Talk 1')
     await f.type('编辑后的便笺')
     await f.add()
     const recalled = f.items().find(note => note.text === '编辑后的便笺')
     assert.equal(recalled.linkedSessionId, 'session-1', 'recall does not rebind to the editing session')
 
-    // Recall an unassigned (nothing) note from Global view preserves nothing state.
-    await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
+    // Recall an unassigned note from Global view preserves none state.
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="global"]')!)
     await pressRowButton(f.app.act, f.row('全局无归属便笺'), '退回')
-    assert.equal(composerLink().dataset.binding, 'none')
-    assert.ok(!f.panel().querySelector('.dsh-an-destination'))
-    assert.equal(f.field().placeholder, '')
-    const recalledUnassignedDesc = f.app.document.getElementById(f.field().getAttribute('aria-describedby')!)
-    assert.equal(recalledUnassignedDesc?.hidden, true)
-    assert.equal(recalledUnassignedDesc?.textContent, '记到 未归属')
+    assert.equal(destBtn().dataset.binding, 'none')
+    assert.equal(destText(), '未归属')
     await f.add()
     assert.equal(f.items(UNASSIGNED).some(note => note.text === '全局无归属便笺'), true)
 
-    // Row link cycles session -> workspace -> none -> session in Global view, keeping keyboard focus.
+    // Row menu binds a workspace-only note to current session IN-PLACE inside Workspace filter.
     const rowLink = (text: string) => f.row(text)!.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding')!
-    assert.equal(rowLink('编辑后的便笺').dataset.bindingAction, 'workspace')
-    assert.equal(rowLink('编辑后的便笺').getAttribute('aria-label'), toWorkspaceOnlyLabel)
-    rowLink('编辑后的便笺').focus()
-    await f.click(rowLink('编辑后的便笺'))
-    assert.equal(f.items().find(note => note.id === recalled.id).linkedSessionId, undefined)
-    assert.equal(rowLink('编辑后的便笺').dataset.bindingAction, 'none')
-    assert.ok(f.app.document.activeElement === rowLink('编辑后的便笺'), 'same-workspace step keeps focus on row link')
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="workspace"]')!)
+    assert.ok(f.row('旧便笺'))
+    await chooseIn(rowLink('旧便笺'), 'session')
+    assert.ok(f.row('旧便笺'), 'binding in-place does not leave Workspace filter')
+    assert.equal(f.items().find(note => note.id === 'old').linkedSessionId, 'session-2')
+    assert.equal(rowLink('旧便笺').dataset.binding, 'session')
 
-    // Workspace -> none moves note to UNASSIGNED and restores keyboard focus on the moved row.
-    await f.click(rowLink('编辑后的便笺'))
+    // Unlink to workspace-only, then move to unassigned and back from Global with keyboard focus restored.
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="global"]')!)
+    assert.equal(rowLink('编辑后的便笺').dataset.binding, 'session')
+    rowLink('编辑后的便笺').focus()
+    await chooseIn(rowLink('编辑后的便笺'), `ws:${workspaceId}`)
+    assert.equal(f.items().find(note => note.id === recalled.id).linkedSessionId, undefined)
+    assert.equal(rowLink('编辑后的便笺').dataset.binding, 'workspace')
+    assert.ok(f.app.document.activeElement === rowLink('编辑后的便笺'))
+
+    await chooseIn(rowLink('编辑后的便笺'), 'none')
     await f.app.act(async () => { await new Promise(resolve => f.app.window.requestAnimationFrame(resolve)) })
     assert.equal(f.items().some(note => note.id === recalled.id), false)
     assert.equal(f.items(UNASSIGNED).find(note => note.text === '编辑后的便笺')?.linkedSessionId, undefined)
-    assert.equal(rowLink('编辑后的便笺').dataset.bindingAction, 'session')
-    assert.equal(rowLink('编辑后的便笺').getAttribute('aria-label'), toSessionLabel)
-    assert.ok(f.app.document.activeElement === rowLink('编辑后的便笺'), 'moving to unassigned restores focus on row link')
+    assert.equal(rowLink('编辑后的便笺').dataset.binding, 'none')
+    assert.ok(f.app.document.activeElement === rowLink('编辑后的便笺'))
 
-    // None -> session moves note back to current workspace and links to active session-2.
-    await f.click(rowLink('编辑后的便笺'))
+    await chooseIn(rowLink('编辑后的便笺'), 'session')
     await f.app.act(async () => { await new Promise(resolve => f.app.window.requestAnimationFrame(resolve)) })
     assert.equal(f.items().find(note => note.text === '编辑后的便笺')?.linkedSessionId, 'session-2')
     assert.equal(f.items(UNASSIGNED).some(note => note.text === '编辑后的便笺'), false)
-    assert.ok(f.app.document.activeElement === rowLink('编辑后的便笺'), 'moving back to workspace restores focus on row link')
+    assert.ok(f.app.document.activeElement === rowLink('编辑后的便笺'))
 
-    // In Workspace filter, unlinking a workspace-only row moves it to UNASSIGNED (leaving the workspace list).
-    await f.click(f.panel().querySelector('[data-scope-mode="workspace"]')!)
-    assert.ok(f.row('旧便笺'))
-    await f.click(rowLink('旧便笺'))
-    assert.equal(f.row('旧便笺'), undefined, 'unlinked note leaves the workspace filter')
+    // Moving to unassigned from Workspace filter removes the row from that filtered view.
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="workspace"]')!)
+    await chooseIn(rowLink('旧便笺'), 'none')
+    assert.equal(f.row('旧便笺'), undefined)
     assert.equal(f.items(UNASSIGNED).some(note => note.text === '旧便笺'), true)
 
     // Cross-tab draft replacement still blocks combining mismatched text and binding.
@@ -310,18 +348,12 @@ test('录入区与条目的链接按钮按「会话 → 仅工作区 → 未绑�
   }
 })
 
-test('独立会话与空白独立会话跳过工作区层级并正确处理焦点与禁用态', async t => {
-  const noWorkspaces = select => select({ items: [], phase: 'ready' })
+test('独立会话按目录区分范围与禁用态，有工作区时保留双段胶囊', async t => {
+  let catalog = []
   let blank = false
-  const listeners = new Set<() => void>()
-  const useSessions = select => {
-    // Minimal synchronous selector for this test harness.
-    void listeners
-    return select({ byId: { 'session-1': { id: 'session-1', blank } } })
-  }
   const f = await fixture(t, {
-    useWorkspaces: noWorkspaces,
-    useSessions,
+    useWorkspaces: select => select({ items: catalog, phase: 'ready' }),
+    useSessions: select => select({ byId: { 'session-1': { id: 'session-1', blank } } }),
     prepare(window) {
       window.localStorage.setItem(WORKSPACES, JSON.stringify({
         version: 1,
@@ -336,41 +368,50 @@ test('独立会话与空白独立会话跳过工作区层级并正确处理焦�
       }))
     },
   })
+  const chooseIn = async (trigger: HTMLButtonElement, menuId: string) => {
+    await f.click(trigger)
+    const item = f.panel().querySelector<HTMLButtonElement>(`[role="menuitem"][data-menu-id="${menuId}"]`)
+    assert.ok(item, `menu item ${menuId}`)
+    await f.click(item)
+  }
   try {
-    const composerLink = () => f.panel().querySelector<HTMLButtonElement>('form .dsh-an-sessionBinding')!
-    // Normal standalone session cycles directly between session <-> none (no workspace level).
-    assert.equal(composerLink().dataset.binding, 'session')
-    assert.equal(composerLink().getAttribute('aria-description'), toNoneLabel)
-    await f.click(composerLink())
-    assert.equal(composerLink().dataset.binding, 'none')
-    assert.equal(composerLink().getAttribute('aria-description'), toSessionLabel)
-    await f.click(composerLink())
-    assert.equal(composerLink().dataset.binding, 'session')
+    const destBtn = () => f.panel().querySelector<HTMLButtonElement>('form .dsh-an-destBtn')!
+    // Standalone session with 0 workspaces defaults to none and supports session <-> none.
+    assert.equal(destBtn().dataset.binding, 'none')
+    await chooseIn(destBtn(), 'session')
+    assert.equal(destBtn().dataset.binding, 'session')
+    await chooseIn(destBtn(), 'none')
+    assert.equal(destBtn().dataset.binding, 'none')
 
-    // Switch to blank standalone session: fresh draft is none (disabled), existing session link can step down to none.
+    // Blank standalone session offers no session option while existing session-linked row can clear to none.
     blank = true
     await f.selectSession('session-1')
-    assert.equal(composerLink().dataset.binding, 'none')
-    assert.equal(composerLink().disabled, true)
+    assert.equal(destBtn().dataset.binding, 'none')
+    await f.click(destBtn())
+    assert.ok(!f.panel().querySelector('[role="menuitem"][data-menu-id="session"]'))
+    await f.click(destBtn())
 
     const rowLink = () => f.row('独立会话便笺')!.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding')!
-    assert.equal(rowLink().disabled, false)
-    assert.equal(rowLink().dataset.bindingAction, 'none')
+    assert.equal(rowLink().dataset.binding, 'session')
     rowLink().focus()
-    await f.click(rowLink())
+    await chooseIn(rowLink(), 'none')
     await f.app.act(async () => { await new Promise(resolve => f.app.window.requestAnimationFrame(resolve)) })
     assert.equal(f.items(UNASSIGNED)[0].linkedSessionId, undefined)
-    assert.ok(!rowLink(), 'a blank standalone session never offers a session link')
-    assert.ok(
-      f.app.document.activeElement === f.row('独立会话便笺')!.querySelector('button[aria-label="退回"]'),
-      'removing the row link button moves focus to rewind',
-    )
-  } finally {
-    await f.app.dispose()
-  }
+    assert.equal(rowLink().dataset.binding, 'none')
+
+    // Standalone session when workspaces exist keeps the 2nd pill tab after clicking Global.
+    catalog = workspaces
+    await f.selectSession('session-1')
+    await f.click(clickOf(f.panel(), '切换边记部工作区'))
+    await f.click(f.panel().querySelector<HTMLButtonElement>(`[role="menuitem"][data-menu-id="${workspaceId}"]`)!)
+    assert.equal(f.panel().querySelector('.dsh-an-scopeName')?.textContent, 'Demo')
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="global"]')!)
+    assert.equal(f.panel().querySelector('[data-scope-mode="global"]')?.getAttribute('aria-pressed'), 'true')
+    assert.equal(f.panel().querySelector('.dsh-an-scopeName')?.textContent, 'Demo', 'second segment stays mounted for quick toggling back')
+  } finally { await f.app.dispose() }
 })
 
-test('绑定便笺只在目标会话填入且返回本身不写草稿', async t => {
+test('浮窗绑定其他活跃会话时左侧变为跳转按钮，到达后再填入', async t => {
   const f = await fixture(t, {
     prepare(window) {
       window.localStorage.setItem(WORKSPACES, JSON.stringify({
@@ -390,27 +431,34 @@ test('绑定便笺只在目标会话填入且返回本身不写草稿', async t 
     const openPanel = f.panel()
     await f.selectSession('session-2')
     assert.equal(f.panel(), openPanel, 'the open panel follows the session')
-    const insert = () => f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-insert')!
-    assert.equal(insert().getAttribute('aria-disabled'), 'true')
-    await f.click(insert())
-    assert.equal(f.chat('session-2').value, '')
-    assert.equal(f.items()[0].done, false)
+    assert.ok(!f.row('旧便笺')!.querySelector('.dsh-an-insert'), 'popover does not render disabled insert for foreign session')
+    const jump = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-leading .dsh-an-jump')!
+    assert.ok(jump)
+    assert.equal(jump.getAttribute('aria-label'), `${openLabel} — Talk 1`)
     assert.ok(!f.row('旧便笺')!.querySelector('.dsh-an-contextDivider'), 'a lone session link needs no separator')
-    await f.click(f.panel().querySelector('[data-scope-mode="global"]')!)
-    const returnButton = clickOf(f.row('旧便笺'), `${openLabel} — Talk 1`)
-    const context = returnButton.closest('.dsh-an-rowContext')!
-    assert.ok(context.querySelector('.dsh-an-workspaceJump'), 'the workspace remains a separate action')
+
+    // In Global view on session-2, workspace tag is static "• Demo" separated from session jump by "/".
+    await f.click(f.panel().querySelector<HTMLButtonElement>('[data-scope-mode="global"]')!)
+    const context = f.row('旧便笺')!.querySelector('.dsh-an-rowContext')!
+    const staticWs = context.querySelector('.dsh-an-workspaceStatic')!
+    assert.equal(staticWs.getAttribute('aria-current'), 'location')
+    assert.equal(staticWs.textContent, '• Demo')
     assert.equal(context.querySelector('.dsh-an-contextDivider')?.textContent, '/')
-    returnButton.focus()
-    await f.click(returnButton)
+    assert.ok(clickOf(context, `${openLabel} — Talk 1`))
+
+    const globalJump = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-leading .dsh-an-jump')!
+    globalJump.focus()
+    await f.click(globalJump)
     assert.equal(f.navigation, 'session-1')
     assert.equal(f.chat('session-1').value, '')
     assert.equal(f.items()[0].done, false)
     await f.selectSession(f.navigation!)
     assert.ok(f.panel(), 'opening the linked session preserves the panel')
-    assert.ok(f.app.document.activeElement === f.row('旧便笺'), 'keyboard return moves focus to the revealed note')
-    assert.notEqual(insert().getAttribute('aria-disabled'), 'true')
-    await f.click(insert())
+    assert.ok(f.app.document.activeElement === f.row('旧便笺'), 'keyboard jump moves focus to the revealed note')
+    const insert = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-insert')!
+    assert.equal(insert.getAttribute('aria-label'), '填入')
+    assert.notEqual(insert.getAttribute('aria-disabled'), 'true')
+    await f.click(insert)
     assert.equal(f.chat('session-1').value, '旧便笺')
     assert.equal(f.chat('session-2').value, '')
     assert.equal(f.items()[0].done, true)
@@ -420,7 +468,7 @@ test('绑定便笺只在目标会话填入且返回本身不写草稿', async t 
   }
 })
 
-test('会话不可用或绑定刚变更时不填入', async t => {
+test('会话不可用或绑定刚变更时不填入，行尾一步改为仅工作区后可填入', async t => {
   const f = await fixture(t)
   try {
     const store = JSON.parse(f.app.window.localStorage.getItem(WORKSPACES))
@@ -428,7 +476,7 @@ test('会话不可用或绑定刚变更时不填入', async t => {
     // Before a different tab's storage event reaches the view, the stale row
     // still offers Insert. The action must consult the authoritative local copy.
     f.app.window.localStorage.setItem(WORKSPACES, JSON.stringify(store))
-    await f.click(f.row('旧便笺')!.querySelector('.dsh-an-insert')!)
+    await f.click(f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-insert')!)
     assert.equal(f.chat('session-1').value, '')
     assert.equal(f.items()[0].done, false)
     await f.app.act(async () => {
@@ -438,10 +486,12 @@ test('会话不可用或绑定刚变更时不填入', async t => {
     assert.match(f.row('旧便笺')!.textContent, /会话已失效/)
     assert.equal(f.navigation, undefined, 'an absent session is not reopened or silently replaced')
     assert.equal(f.items()[0].linkedSessionId, 'deleted-session')
-    // Stepping from session -> workspace drops the stale session link while staying in the workspace.
-    await pressRowButton(f.app.act, f.row('旧便笺'), toWorkspaceOnlyLabel)
+    // Stepping from session -> workspace via row BindingMenu drops the stale session link cleanly.
+    const rowLink = f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-sessionBinding')!
+    await f.click(rowLink)
+    await f.click(f.panel().querySelector<HTMLButtonElement>(`[role="menuitem"][data-menu-id="ws:${workspaceId}"]`)!)
     assert.equal(f.items()[0].linkedSessionId, undefined)
-    await f.click(f.row('旧便笺')!.querySelector('.dsh-an-insert')!)
+    await f.click(f.row('旧便笺')!.querySelector<HTMLButtonElement>('.dsh-an-insert')!)
     assert.equal(f.chat('session-1').value, '旧便笺', 'workspace-only notes fill the current session')
     assert.equal(f.items()[0].done, true)
   } finally {

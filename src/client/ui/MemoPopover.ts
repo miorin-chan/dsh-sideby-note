@@ -1,5 +1,5 @@
 /**
- * The floating notes panel.
+ * The notes panel shared by the floating popover and the main global view.
  *
  * State, handlers and effects for the list in view; the markup lives in the
  * sibling components, the geometry in usePanelGeometry and the store in
@@ -10,15 +10,24 @@ import type { PropsRuntime, RenderFactorySlot, SessionIdOf } from '@deepseek-ai/
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import { SCOPE_MODE_KEY } from '../constants'
 import {
-  bindingActionKey,
   bindingContextOf,
   classifyBinding,
-  describeComposerBinding,
-  nextBinding,
+  describeDestination,
+  type NoteBinding,
 } from '../domain/binding'
 import type { LocaleLike } from '../i18n'
 import type { PanelMessageKey } from '../i18n/panel'
-import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceChoices, workspaceForSession, workspaceById, type ScopeMode } from '../scope'
+import {
+  bindableSessionId,
+  UNASSIGNED_WORKSPACE,
+  workspaceById,
+  workspaceCatalogReady,
+  workspaceChoices,
+  workspaceForAnySession,
+  workspaceForSession,
+  type NoteWorkspace,
+  type ScopeMode,
+} from '../scope'
 import { STORE_READY_LISTENERS, TODO_LISTENERS, notifyTodoChange } from '../storage/events'
 import { retryStorage } from '../storage/boot'
 import { readScopeMode, readSectionOrders, writeScopeMode, writeSectionOrders } from '../storage/prefs'
@@ -64,12 +73,12 @@ import {
 } from '../domain/takeout'
 import { appendToConversation, type ComposerInputForSession } from '../domain/forward'
 
-import { TodoRow, type ArchiveActionView, type WriteLink } from './TodoRow'
+import { TodoRow, type ArchiveActionView, type PrimaryAction } from './TodoRow'
 import { Button } from './primitives'
 import { PanelHead } from './PanelHead'
 import { PanelFooter } from './PanelFooter'
 import { ComposerForm } from './ComposerForm'
-import { WorkspacePicker } from './WorkspacePicker'
+import { BindingMenu } from './WorkspacePicker'
 import { NoteList } from './NoteList'
 
 const h = React.createElement
@@ -94,23 +103,26 @@ type MemoComposerProps = Parameters<typeof useComposerDraft>[0] & {
   closing?: boolean
   localeId: string
   sessionId: string
+  sessionWorkspaceId?: string
   nameOfWorkspace: (id: string) => string
   say: (key: PanelMessageKey, vars?: Record<string, string>) => string
   renderFactorySlot?: RenderFactorySlot
   readFileDrag: FileDragService['read']
-  showBinding: boolean
   sessionTitle: (id: string) => string | undefined
   voiceRuntime: VoiceRuntime
   onPanelClose?: () => void
 }
 
-function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspace, say, renderFactorySlot, readFileDrag, showBinding, sessionTitle, voiceRuntime, onPanelClose, ...options }: MemoComposerProps) {
+function MemoComposer({
+  composerRef, closing, sessionId, sessionWorkspaceId, localeId, nameOfWorkspace, say, renderFactorySlot,
+  readFileDrag, sessionTitle, voiceRuntime, onPanelClose, ...options
+}: MemoComposerProps) {
   const { workspaceId, getBindableSessionId, canUpload, storageInUse, report } = options
   const {
-    draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
+    draft, binding, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     addRef, composing, isComposing, onCompositionStart, onCompositionEnd,
-    add, recall, addFiles, removeAttachment, removeUpload, retryUpload, cycleBinding, onDraftChange, onDraftKeyDown,
-    getDraftText, insertDraftText, changeWorkspace,
+    add, recall, addFiles, removeAttachment, removeUpload, retryUpload, selectBinding, onDraftChange, onDraftKeyDown,
+    getDraftText, insertDraftText,
   } = useComposerDraft({ ...options, onSubmitStart: () => voice.clearAction(), onRecallStart: () => voice.cancel() })
   const destination = draft.workspaceId ?? workspaceId
   const destinationPending = !destination
@@ -152,7 +164,10 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
     },
     focus: () => addRef.current?.focus({ preventScroll: true }),
   }), [recall, report, blockSubmit])
-  const workspaceTitle = destination ? workspaceById(destination)?.title : undefined
+
+  const workspaceTitle = destination && destination !== UNASSIGNED_WORKSPACE
+    ? workspaceById(destination)?.title
+    : undefined
   let destinationHint: string | undefined
   if (!destination) destinationHint = say('scope.loading')
   else if (destination !== UNASSIGNED_WORKSPACE && !workspaceById(destination)) destinationHint = nameOfWorkspace(destination)
@@ -164,37 +179,46 @@ function MemoComposer({ composerRef, closing, sessionId, localeId, nameOfWorkspa
     : workspaceTitle
       ? say('add.workspacePlaceholder', { workspace: workspaceTitle })
       : say('add.placeholder')
-  const bindingTargetName = binding?.level === 'session'
-    ? sessionTitle(binding.sessionId)
-    : binding?.level === 'workspace'
-      ? (workspaceById(binding.workspaceId)?.title || nameOfWorkspace(binding.workspaceId))
-      : undefined
-  const bindingCopy = binding ? describeComposerBinding(binding, nextBindingTarget, bindingTargetName, say) : undefined
-  const differentOwner = draft.workspaceId && draft.workspaceId !== workspaceId &&
-    (draft.add.trim() || attachmentItems.length) && workspaceChoices().some(choice => choice.workspaceId !== draft.workspaceId)
+
+  const bindableId = getBindableSessionId?.()
+  const bindingWorkspaceName = binding && binding.level !== 'none'
+    ? (workspaceById(binding.workspaceId)?.title || nameOfWorkspace(binding.workspaceId))
+    : undefined
+  const bindingSessionName = binding?.level === 'session'
+    ? (binding.sessionId === sessionId ? say('session.current') : sessionTitle(binding.sessionId))
+    : undefined
+  const destCopy = binding
+    ? describeDestination(binding, bindingWorkspaceName, bindingSessionName, say)
+    : { text: say('scope.loading'), label: say('scope.loading') }
+  const destinationPicker = h(BindingMenu, {
+    say,
+    current: binding,
+    variant: 'composer',
+    pillText: destCopy.text,
+    label: destCopy.label,
+    tooltip: `${destCopy.label} · ${say('add.changeDestination')}`,
+    pending: destinationPending,
+    disabled: storageInUse || draftLocked || isSubmitting || isRecalling,
+    sessionWorkspaceId,
+    contextWorkspaceId: workspaceId,
+    activeSessionId: bindableId,
+    currentSessionTitle: binding?.level === 'session' ? sessionTitle(binding.sessionId) : undefined,
+    onSelect: target => {
+      const current = bindingContextOf(workspaceId, bindableId)
+      if (binding && target.level === binding.level && target.workspaceId === binding.workspaceId && target.sessionId === binding.sessionId) {
+        return
+      }
+      if (!current.pending) selectBinding(target)
+    },
+  })
+
   return h(ComposerForm, {
     say,
     draft: draft.add,
     placeholder,
     destination: destinationHint,
     destinationPending,
-    draftPicker: differentOwner && !storageInUse && !draftLocked && !isSubmitting && !destinationPending
-      ? h(WorkspacePicker, { say, destination: destinationHint, selectedId: draft.workspaceId, onSelect: changeWorkspace })
-      : null,
-    noteBinding: showBinding || (binding && binding.level !== 'none') ? {
-      level: binding?.level ?? 'none',
-      label: bindingCopy?.label ?? say('binding.none'),
-      actionLabel: bindingCopy?.actionLabel,
-      tooltip: bindingCopy?.tooltip ?? say('scope.loading'),
-      disabled: !nextBindingTarget,
-      onCycle: (event: React.MouseEvent<HTMLButtonElement>) => {
-        const hadFocus = document.activeElement === event.currentTarget
-        const next = cycleBinding()
-        if (next && hadFocus && !nextBinding(next, bindingContextOf(workspaceId, getBindableSessionId?.()))) {
-          addRef.current?.focus({ preventScroll: true })
-        }
-      },
-    } : undefined,
+    destinationPicker,
     attachments: draft.attachments,
     attachmentItems,
     renderFactorySlot,
@@ -265,6 +289,7 @@ export type InsertTarget = { workspaceId: string } | { sessionId: string }
 
 interface MemoPopoverProps {
   sessionId: string
+  contextWorkspace?: NoteWorkspace | null
   surface?: 'popover' | 'main'
   closing?: boolean
   noteToReveal?: NoteJump
@@ -279,7 +304,6 @@ interface MemoPopoverProps {
   placement: string
   focusComposerOnMount: boolean
   onClose?: (restoreFocus?: boolean) => void
-  onOpenWorkspace?: (note: NoteJump) => void
   onOpenSession: (sessionId: string, note: NoteJump) => void
   archiveLink: (sessionId: string) => (() => void) | undefined
   useSessionAccess?: PropsRuntime<'main'>['useSessionAccess']
@@ -335,23 +359,35 @@ export function MemoPopover(props: MemoPopoverProps) {
     }
   }, [])
   const sessionWorkspace = workspaceForSession(sessionId)
+  const inheritedWorkspace = sessionWorkspace ?? props.contextWorkspace ?? null
   const catalogReady = workspaceCatalogReady()
-  // A visit belongs to this panel only. Returning to Global also leaves the saved filter alone.
-  const [visit, setVisit] = React.useState<{ sessionId: string; workspaceId: string | null }>()
-  const visiting = visit?.workspaceId ? workspaceById(visit.workspaceId) : undefined
-  const validVisit = visit?.sessionId === sessionId && (visit.workspaceId === null || Boolean(visiting))
+  // Pure list-filter override. Keeps the second segment pinned in Global/standalone panels.
+  const [filterOverride, setFilterOverride] = React.useState<{ sessionId: string; targetId: string | null }>()
+  const [pinnedFilter, setPinnedFilter] = React.useState<{ sessionId: string; targetId: string }>()
+  const filterTargetValid = (id: string | null | undefined) =>
+    id === null || id === UNASSIGNED_WORKSPACE || Boolean(id && workspaceById(id))
+  const validOverride = filterOverride?.sessionId === sessionId && filterTargetValid(filterOverride.targetId)
+  const validPinned = pinnedFilter?.sessionId === sessionId && Boolean(pinnedFilter.targetId) && filterTargetValid(pinnedFilter.targetId)
   React.useLayoutEffect(() => {
-    if (visit && !validVisit && (catalogReady || visit.sessionId !== sessionId)) setVisit(undefined)
-  }, [visit, validVisit, catalogReady, sessionId])
-  const workspace = validVisit && visiting ? visiting : sessionWorkspace
-  const workspaceId = workspace?.workspaceId ?? (catalogReady ? UNASSIGNED_WORKSPACE : null)
+    if (filterOverride && !validOverride && (catalogReady || filterOverride.sessionId !== sessionId)) {
+      setFilterOverride(undefined)
+    }
+    if (pinnedFilter && !validPinned && (catalogReady || pinnedFilter.sessionId !== sessionId)) {
+      setPinnedFilter(undefined)
+    }
+  }, [filterOverride, validOverride, pinnedFilter, validPinned, catalogReady, sessionId])
+
+  const workspaceId = inheritedWorkspace?.workspaceId ?? (catalogReady ? UNASSIGNED_WORKSPACE : null)
   const [dismissedSessionJump, dismissSessionJump] = React.useState<NoteJump>()
   const jump = props.noteToReveal
-  const showLinkedNote = jump?.viaSession && jump !== dismissedSessionJump && jump.workspaceId !== workspace?.workspaceId
-  const workspaceFilter = validVisit ? visit.workspaceId
-    : mode === 'workspace' && !showLinkedNote ? workspace?.workspaceId ?? null : null
-  const getBindableSessionId = () => workspace?.workspaceId === sessionWorkspace?.workspaceId ? bindableSessionId(sessionId) : undefined
-  const effectiveMode = workspaceFilter ? 'workspace' : 'global'
+  const showLinkedNote = jump?.viaSession && jump !== dismissedSessionJump && jump.workspaceId !== inheritedWorkspace?.workspaceId
+  const workspaceFilter = validOverride
+    ? filterOverride.targetId
+    : mode === 'workspace' && !showLinkedNote
+      ? inheritedWorkspace?.workspaceId ?? null
+      : null
+  const getBindableSessionId = () => bindableSessionId(sessionId)
+  const effectiveMode: ScopeMode = workspaceFilter ? 'workspace' : 'global'
   const nameOfWorkspace = (id: string) => {
     if (id === UNASSIGNED_WORKSPACE) return say('scope.unassigned')
     if (!catalogReady) return say('scope.loading')
@@ -360,12 +396,9 @@ export function MemoPopover(props: MemoPopoverProps) {
   }
   const report = typeof props.onToast === 'function' ? props.onToast : () => {}
   const { allItems, syncError, commit, moveNote } = useMemoStore(workspaceFilter)
-  const workspaceItems = React.useMemo(() => workspace
-    ? allItems.filter(item => item.workspaceId === workspace.workspaceId)
-    : [], [allItems, workspace])
   const items = React.useMemo(() => workspaceFilter
-    ? workspaceItems.map(item => ({ ...item, id: item.noteId }))
-    : allItems, [allItems, workspaceFilter, workspaceItems])
+    ? allItems.filter(item => item.workspaceId === workspaceFilter).map(item => ({ ...item, id: item.noteId }))
+    : allItems, [allItems, workspaceFilter])
   const storeMode = React.useSyncExternalStore(subscribeStorageStatus, storageMode, storageMode)
   React.useSyncExternalStore(subscribeCopyProgress, copyProgressRevision, copyProgressRevision)
   const hostFilesSupported = React.useSyncExternalStore(
@@ -381,8 +414,17 @@ export function MemoPopover(props: MemoPopoverProps) {
     browserImage: storeMode === 'host' && canCopyBrowserImage(),
   }
   const countsAvailable = storeMode === 'host' || storeMode === 'local'
+  const openCountsByWorkspace = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    if (!countsAvailable) return counts
+    for (const item of allItems) {
+      if (!item.done) counts.set(item.workspaceId, (counts.get(item.workspaceId) ?? 0) + 1)
+    }
+    return counts
+  }, [allItems, countsAvailable])
   const globalOpenCount = countsAvailable ? allItems.filter(item => !item.done).length : null
-  const workspaceOpenCount = countsAvailable && workspace ? workspaceItems.filter(item => !item.done).length : null
+  const unassignedOpenCount = countsAvailable ? (openCountsByWorkspace.get(UNASSIGNED_WORKSPACE) ?? 0) : null
+  const workspaceOpenCount = (id: string) => countsAvailable ? (openCountsByWorkspace.get(id) ?? 0) : null
   const countStatus = storeMode === 'error' ? say('storage.hostError') : say('storage.loading')
   const failure = React.useSyncExternalStore(subscribeStorageStatus, storageFailure, storageFailure)
   const connectionError = storeMode === 'error' || (storeMode === 'host' && isHostConnectionFailure(failure))
@@ -433,7 +475,7 @@ export function MemoPopover(props: MemoPopoverProps) {
     report(copied ? 'copied' : 'copyFailed')
   }
 
-  const inserting = React.useRef(new Map<string, { operation: AbortController; target?: WriteLink }>())
+  const inserting = React.useRef(new Map<string, { operation: AbortController }>())
   const [inserts, setInserts] = React.useState(() => new Map(inserting.current))
   React.useLayoutEffect(() => {
     const operations = inserting.current
@@ -462,8 +504,8 @@ export function MemoPopover(props: MemoPopoverProps) {
     setOrders(current => ({ ...current, ...patch }))
     writeSectionOrders(patch)
   }
-  const openItems = orderNotes(items, 'open', orders.open, workspace?.workspaceId, sessionId)
-  const doneItems = orderNotes(items, 'done', orders.done, workspace?.workspaceId, sessionId)
+  const openItems = orderNotes(items, 'open', orders.open, inheritedWorkspace?.workspaceId, sessionId)
+  const doneItems = orderNotes(items, 'done', orders.done, inheritedWorkspace?.workspaceId, sessionId)
   const manualOrder = orders.open === 'manual'
   const openCount = openItems.length
   const total = items.length
@@ -484,7 +526,7 @@ export function MemoPopover(props: MemoPopoverProps) {
   const [revealedNote, setRevealedNote] = React.useState<{ note: NoteJump; highlighted: boolean }>()
   const revealRowRef = React.useRef<HTMLLIElement>(null)
   const noteToReveal = props.noteToReveal
-  const revealItem = noteToReveal && (noteToReveal.viaSession || workspace?.workspaceId === noteToReveal.workspaceId)
+  const revealItem = noteToReveal && (noteToReveal.viaSession || inheritedWorkspace?.workspaceId === noteToReveal.workspaceId)
     ? items.find(item => item.workspaceId === noteToReveal.workspaceId && item.noteId === noteToReveal.noteId)
     : undefined
   React.useLayoutEffect(() => {
@@ -540,32 +582,50 @@ export function MemoPopover(props: MemoPopoverProps) {
     onConfirm: clearDone,
   })
 
-  const chooseScope = (next: ScopeMode) => {
-    if (next === effectiveMode) return
+  const selectFilter = (target: 'global' | string) => {
     if (jump?.viaSession) dismissSessionJump(jump)
     dismissClearConfirm()
-    if (validVisit && next === 'global') {
-      setVisit({ sessionId, workspaceId: null })
+    if (target === 'global') {
+      if (inheritedWorkspace && !validPinned) {
+        setFilterOverride(undefined)
+        writeScopeMode('global')
+        setMode('global')
+        notifyTodoChange()
+      } else {
+        setFilterOverride({ sessionId, targetId: null })
+      }
       return
     }
-    setVisit(undefined)
-    writeScopeMode(next)
-    setMode(next)
-    notifyTodoChange()
+    if (target === sessionWorkspace?.workspaceId) {
+      setPinnedFilter(undefined)
+      setFilterOverride(undefined)
+      writeScopeMode('workspace')
+      setMode('workspace')
+      notifyTodoChange()
+      return
+    }
+    setPinnedFilter({ sessionId, targetId: target })
+    setFilterOverride({ sessionId, targetId: target })
   }
 
-  const chooseWorkspace = (workspaceId: string) => {
-    if (jump?.viaSession) dismissSessionJump(jump)
-    dismissClearConfirm()
-    setVisit({ sessionId, workspaceId })
+  const chooseScope = (next: ScopeMode, targetId?: string) => {
+    if (next === 'global') {
+      if (effectiveMode === 'global') return
+      selectFilter('global')
+      return
+    }
+    const desired = targetId ?? (validPinned ? pinnedFilter.targetId : inheritedWorkspace?.workspaceId)
+    if (!desired) return
+    if (effectiveMode === 'workspace' && workspaceFilter === desired) return
+    selectFilter(desired)
   }
 
-  const insertItem = async (item: WorkspaceNote, trigger: HTMLButtonElement, target?: WriteLink) => {
+  const insertItem = async (item: WorkspaceNote, trigger: HTMLButtonElement, options?: { targetWorkspaceId?: string; archivedRecall?: boolean }) => {
     const key = noteKey(item)
     const contentKey = noteContentKey(item)
     if (inserting.current.has(key) || pendingWrites.current.has(key)) return
-    const mode = storageMode()
-    if (mode === 'probing' || mode === 'error') {
+    const currentStoreMode = storageMode()
+    if (currentStoreMode === 'probing' || currentStoreMode === 'error') {
       report('saveFailed')
       return
     }
@@ -581,20 +641,41 @@ export function MemoPopover(props: MemoPopoverProps) {
     if (!unchanged()) return noteChanged()
     const retryArchive = hasArchiveRetry(contentKey)
     const operation = new AbortController()
-    inserting.current.set(key, { operation, target })
+    inserting.current.set(key, { operation })
     setInserts(new Map(inserting.current))
     try {
+      const archivedRecall = Boolean(options?.archivedRecall && item.linkedSessionId)
       if (!retryArchive) {
         let destination = sessionId
-        if (target) {
-          const address = target === 'workspace' ? { workspaceId: item.workspaceId }
-            : item.linkedSessionId ? { sessionId: item.linkedSessionId } : undefined
-          if (!address || !props.openInsertTarget) return
-          const opened = await props.openInsertTarget(address, operation)
+        let allowBlank = false
+        let payload: Parameters<typeof appendToConversation>[1] = item
+        if (options?.targetWorkspaceId) {
+          if (!props.openInsertTarget) return
+          const opened = await props.openInsertTarget({ workspaceId: options.targetWorkspaceId }, operation)
           if (!opened || operation.signal.aborted) return
           destination = opened
+          allowBlank = true
+          payload = archivedRecall
+            ? {
+                text: item.text,
+                attachments: item.attachments,
+                sessionReference: {
+                  sessionId: item.linkedSessionId!,
+                  label: props.sessionTitle(item.linkedSessionId!) || item.linkedSessionId!,
+                },
+              }
+            : { text: item.text, attachments: item.attachments }
+        } else if (isMainSurface && item.linkedSessionId && !props.sessionIssue(item.linkedSessionId)) {
+          if (!props.openInsertTarget) return
+          const opened = await props.openInsertTarget({ sessionId: item.linkedSessionId }, operation)
+          if (!opened || operation.signal.aborted) return
+          destination = opened
+          allowBlank = false
+          payload = item
+        } else {
+          allowBlank = !item.linkedSessionId || Boolean(props.sessionIssue(item.linkedSessionId))
+          payload = item.linkedSessionId === sessionId ? item : { text: item.text, attachments: item.attachments }
         }
-        const allowBlank = target === 'workspace' || !item.linkedSessionId
         const bindingIsCurrent = () => props.getActiveSessionId() === destination && !props.sessionIssue(destination, allowBlank) && unchanged()
         if (!unchanged()) return noteChanged()
         if (props.sessionIssue(destination, allowBlank)) return report('sessionUnavailable')
@@ -606,8 +687,6 @@ export function MemoPopover(props: MemoPopoverProps) {
           return
         }
         partialForwards.delete(partialKey)
-        // Address only this transfer to the selected editor. Archive against the original binding.
-        const payload = target ? { ...item, linkedSessionId: destination } : item
         const result = await appendToConversation(destination, payload, props.getComposerInput, operation.signal, bindingIsCurrent)
         if (result.status === 'partial') {
           partialForwards.set(partialKey, result)
@@ -626,12 +705,19 @@ export function MemoPopover(props: MemoPopoverProps) {
       if (ok) {
         setArchiveRetry(contentKey, false)
         clearCopyProgress(contentKey)
-        if (restoreFocus) requestAnimationFrame(() => {
+        if (restoreFocus && typeof window !== 'undefined') window.requestAnimationFrame(() => {
+          if (typeof window === 'undefined' || typeof document === 'undefined' || !panelRef.current?.isConnected) return
           if (document.activeElement !== document.body && document.activeElement !== trigger) return
           panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle')?.focus({ preventScroll: true })
         })
       }
-      const success = retryArchive ? 'archived' : item.attachments?.length ? 'insertedWithAttachments' : 'inserted'
+      const success = retryArchive
+        ? 'archived'
+        : archivedRecall
+          ? 'insertedWithRecall'
+          : item.attachments?.length
+            ? 'insertedWithAttachments'
+            : 'inserted'
       report(ok ? success : 'archiveFailed')
     } finally {
       operation.abort()
@@ -664,7 +750,8 @@ export function MemoPopover(props: MemoPopoverProps) {
     const hadFocus = document.activeElement === trigger
     const rowEl = trigger.closest('.dsh-an-row')
     clearCopyProgress(noteContentKey(item))
-    if (hadFocus) requestAnimationFrame(() => {
+    if (hadFocus && typeof window !== 'undefined') window.requestAnimationFrame(() => {
+      if (typeof window === 'undefined' || typeof document === 'undefined' || !panelRef.current?.isConnected) return
       if (document.activeElement !== document.body && document.activeElement !== trigger) return
       rowEl?.querySelector<HTMLElement>('.dsh-an-archive')?.focus({ preventScroll: true })
     })
@@ -687,17 +774,20 @@ export function MemoPopover(props: MemoPopoverProps) {
     const key = noteKey(item)
     const contentKey = noteContentKey(item)
     if (inserting.current.has(key) || pendingWrites.current.has(key)) return
-    const mode = storageMode()
-    if (mode === 'probing' || mode === 'error') { report('saveFailed'); return }
+    const currentStoreMode = storageMode()
+    if (currentStoreMode === 'probing' || currentStoreMode === 'error') { report('saveFailed'); return }
     const done = item.done !== true
     const hadFocus = document.activeElement === trigger
     const rows = trigger.closest('.dsh-an-rows')
-    const index = rows ? [...rows.children].findIndex(node => node.contains(trigger)) : -1
+    const dataRows = () => rows?.isConnected ? [...rows.children].filter((node): node is HTMLElement => node instanceof HTMLElement && Boolean(node.dataset.rowId)) : []
+    const index = rows ? dataRows().findIndex(node => node.contains(trigger)) : -1
     const moveFocusAfterLeave = () => {
       if (!hadFocus) return
-      requestAnimationFrame(() => {
+      if (typeof window === 'undefined') return
+      window.requestAnimationFrame(() => {
+        if (typeof window === 'undefined' || typeof document === 'undefined' || !panelRef.current?.isConnected) return
         if (document.activeElement !== document.body && document.activeElement !== trigger) return
-        const remaining = rows?.isConnected ? [...rows.children] : []
+        const remaining = dataRows()
         const next = remaining[Math.min(index, remaining.length - 1)]?.querySelector<HTMLElement>('.dsh-an-archive')
         ;(next ?? panelRef.current?.querySelector<HTMLElement>('.dsh-an-doneToggle'))?.focus({ preventScroll: true })
       })
@@ -753,30 +843,33 @@ export function MemoPopover(props: MemoPopoverProps) {
     }
   }
 
-  const cycleRowBinding = async (item: WorkspaceNote, hadFocus: boolean) => {
+  const setRowBinding = async (item: WorkspaceNote, target: NoteBinding, hadFocus: boolean) => {
     const key = noteKey(item)
     const pending = pendingWrites.current
     if (inserting.current.has(key) || pending.has(key) || !countsAvailable) return false
-    const ctx = bindingContextOf(workspaceId, getBindableSessionId())
     const current = classifyBinding(item.workspaceId, item.linkedSessionId)
-    const target = nextBinding(current, ctx)
-    if (!target) return false
+    if (target.level === current.level && target.workspaceId === current.workspaceId && target.sessionId === current.sessionId) {
+      return false
+    }
     pending.add(key)
     try {
       const movedAcrossWorkspaces = target.workspaceId !== item.workspaceId
       const result = await setNoteBinding(item, target)
       if (!result.ok) return false
-      const leftWorkspaceFilter = Boolean(workspaceFilter && target.workspaceId !== workspaceFilter)
-      if (leftWorkspaceFilter) report('unlinkedGlobal')
-      // Follow a moved row or a link that disappears after the last available step.
-      if (hadFocus && (movedAcrossWorkspaces || !nextBinding(target, ctx))) {
+      const leftFilter = Boolean(workspaceFilter && target.workspaceId !== workspaceFilter)
+      if (leftFilter) {
+        if (target.level === 'none') report('unlinkedGlobal')
+        else report('savedElsewhere', { workspace: nameOfWorkspace(target.workspaceId) })
+      }
+      if (hadFocus && (movedAcrossWorkspaces || leftFilter)) {
         const nextRowId = workspaceFilter
           ? (result.noteId ?? item.noteId)
           : JSON.stringify([target.workspaceId, result.noteId ?? item.noteId])
-        requestAnimationFrame(() => {
+        if (typeof window !== 'undefined') window.requestAnimationFrame(() => {
+          if (typeof window === 'undefined' || typeof document === 'undefined' || !panelRef.current?.isConnected) return
           const active = document.activeElement
           if (active && active !== document.body && panelRef.current?.contains(active)) return
-          if (leftWorkspaceFilter) {
+          if (leftFilter) {
             composerRef.current?.focus()
             return
           }
@@ -793,38 +886,142 @@ export function MemoPopover(props: MemoPopoverProps) {
     }
   }
 
-  const row = (item: WorkspaceNote) => {
+  const row = (item: WorkspaceNote, grouped = false) => {
     const owner: string = item.workspaceId
     const linkedSessionId = item.linkedSessionId
     const issue = linkedSessionId && props.sessionIssue(linkedSessionId)
     const currentSession = !issue && linkedSessionId === sessionId
     const viewArchive = linkedSessionId && issue === 'session.archived' && props.archiveLink(linkedSessionId)
+    const linkedTitle = linkedSessionId ? props.sessionTitle(linkedSessionId) : undefined
     const sessionLink = linkedSessionId ? {
       current: currentSession,
       archive: viewArchive && props.useSessionAccess ? {
         id: linkedSessionId as SessionIdOf, open: viewArchive, useSessionAccess: props.useSessionAccess,
       } : undefined,
       unavailable: issue ? say(issue) : undefined,
-      title: props.sessionTitle(linkedSessionId),
+      title: linkedTitle,
       onOpen: currentSession || issue ? undefined : (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenSession(linkedSessionId, {
         workspaceId: owner, noteId: item.noteId, viaSession: true,
         keyboardTrigger: event.detail === 0 && event.currentTarget === document.activeElement ? event.currentTarget : undefined,
       }),
     } : undefined
-    const rowCtx = bindingContextOf(workspaceId, getBindableSessionId())
-    const rowBinding = classifyBinding(owner, linkedSessionId)
-    const rowNext = nextBinding(rowBinding, rowCtx)
-    const bindingAction = countsAvailable && rowNext ? {
-      actionLevel: rowNext.level,
-      label: say(bindingActionKey(rowBinding, rowNext)),
-      onCycle: (hadFocus: boolean) => cycleRowBinding(item, hadFocus),
-    } : undefined
-    const showWorkspace = isMainSurface || effectiveMode === 'global'
-    const canOpenWorkspace = showWorkspace && owner !== UNASSIGNED_WORKSPACE
-      && workspaceById(owner) !== undefined && props.onOpenWorkspace
+
     const key = noteKey(item)
     const contentKey = noteContentKey(item)
     const archived = item.done === true
+    const retryArchive = hasArchiveRetry(contentKey)
+    const insertPending = inserts.has(key)
+
+    let primaryAction: PrimaryAction | undefined
+    if (!archived) {
+      if (retryArchive) {
+        primaryAction = {
+          kind: 'retryArchive',
+          label: say('item.retryArchive'),
+          pending: insertPending,
+          onRun: trigger => { void insertItem(item, trigger) },
+        }
+      } else if (linkedSessionId && issue === 'session.archived') {
+        const recallWs = (owner !== UNASSIGNED_WORKSPACE && workspaceById(owner) ? owner : undefined)
+          ?? workspaceForAnySession(linkedSessionId)?.workspaceId
+          ?? sessionWorkspace?.workspaceId
+          ?? (workspaceChoices().length === 1 ? workspaceChoices()[0].workspaceId : undefined)
+        const recallLabel = say('item.recallArchived')
+        if (!props.openInsertTarget || (!recallWs && workspaceChoices().length === 0)) {
+          primaryAction = { kind: 'disabled', label: recallLabel, reason: say('toast.workspaceUnavailable') }
+        } else if (recallWs) {
+          primaryAction = {
+            kind: 'recallArchived',
+            label: recallLabel,
+            pending: insertPending,
+            onRun: trigger => { void insertItem(item, trigger, { targetWorkspaceId: recallWs, archivedRecall: true }) },
+          }
+        } else {
+          primaryAction = {
+            kind: 'pickWorkspace',
+            label: recallLabel,
+            pending: insertPending,
+            onPick: (wsId, trigger) => { void insertItem(item, trigger, { targetWorkspaceId: wsId, archivedRecall: true }) },
+          }
+        }
+      } else if (linkedSessionId && (issue === 'session.loading' || issue === 'toast.sessionUnavailable')) {
+        primaryAction = { kind: 'disabled', label: say('item.insert'), reason: say(issue) }
+      } else if (linkedSessionId && !issue && linkedSessionId !== sessionId) {
+        if (!isMainSurface) {
+          const jumpLabel = linkedTitle ? `${say('session.open')} — ${linkedTitle}` : say('session.open')
+          primaryAction = {
+            kind: 'jump',
+            label: jumpLabel,
+            onRun: trigger => props.onOpenSession(linkedSessionId, {
+              workspaceId: owner,
+              noteId: item.noteId,
+              viaSession: true,
+              keyboardTrigger: trigger === document.activeElement ? trigger : undefined,
+            }),
+          }
+        } else {
+          primaryAction = {
+            kind: 'insert',
+            label: say('item.writeSession'),
+            pending: insertPending,
+            onRun: trigger => { void insertItem(item, trigger) },
+          }
+        }
+      } else if (!isMainSurface && sessionId) {
+        primaryAction = {
+          kind: 'insert',
+          label: say('item.insert'),
+          pending: insertPending,
+          onRun: trigger => { void insertItem(item, trigger) },
+        }
+      } else {
+        const targetWs = (owner !== UNASSIGNED_WORKSPACE && workspaceById(owner) ? owner : undefined)
+          ?? (workspaceChoices().length === 1 ? workspaceChoices()[0].workspaceId : undefined)
+        if (!props.openInsertTarget || (!targetWs && workspaceChoices().length === 0)) {
+          primaryAction = { kind: 'disabled', label: say('item.insert'), reason: say('toast.workspaceUnavailable') }
+        } else if (targetWs) {
+          primaryAction = {
+            kind: 'insert',
+            label: say('item.writeWorkspace', { workspace: nameOfWorkspace(targetWs) }),
+            pending: insertPending,
+            onRun: trigger => { void insertItem(item, trigger, { targetWorkspaceId: targetWs }) },
+          }
+        } else {
+          primaryAction = {
+            kind: 'pickWorkspace',
+            label: say('item.insertPickWorkspace'),
+            pending: insertPending,
+            onPick: (wsId, trigger) => { void insertItem(item, trigger, { targetWorkspaceId: wsId }) },
+          }
+        }
+      }
+    }
+
+    const rowBinding = classifyBinding(owner, linkedSessionId)
+    const rowWorkspaceName = rowBinding.level !== 'none' ? nameOfWorkspace(owner) : undefined
+    const rowSessionName = rowBinding.level === 'session'
+      ? (currentSession ? say('session.current') : issue ? [say(issue), linkedTitle].filter(Boolean).join(' · ') : linkedTitle)
+      : undefined
+    const rowDesc = describeDestination(rowBinding, rowWorkspaceName, rowSessionName, say)
+    const bindingControl = countsAvailable ? h(BindingMenu, {
+      say,
+      current: rowBinding,
+      variant: 'row',
+      label: rowDesc.label,
+      tooltip: `${rowDesc.label} · ${say('binding.change')}`,
+      disabled: insertPending || archiving.has(key),
+      sessionWorkspaceId: sessionWorkspace?.workspaceId,
+      contextWorkspaceId: workspaceId,
+      activeSessionId: getBindableSessionId(),
+      currentSessionTitle: rowSessionName,
+      onSelect: (target, hadFocus) => { void setRowBinding(item, target, hadFocus) },
+    }) : undefined
+
+    const showWorkspace = effectiveMode === 'global' && !grouped
+    const isCurrentWorkspace = sessionWorkspace?.workspaceId === owner
+    const canFilterWorkspace = showWorkspace && !isCurrentWorkspace && workspaceChoices().length > 0
+      && (owner === UNASSIGNED_WORKSPACE || workspaceById(owner) !== undefined)
+
     const progress = archived ? undefined : readCopyProgress(contentKey)
     const view = archived ? undefined : remainingNoteView(item, progress)
     const archivePending = archiving.has(key)
@@ -835,28 +1032,18 @@ export function MemoPopover(props: MemoPopoverProps) {
       key: item.id,
       item,
       archived,
-      insertPending: inserts.has(key),
-      pendingLink: inserts.get(key)?.target,
-      main: isMainSurface,
-      retryArchive: hasArchiveRetry(contentKey),
+      primaryAction,
       sessionLink,
-      bindingAction,
+      bindingControl,
       workspaceName: showWorkspace ? nameOfWorkspace(owner) : undefined,
       removedWorkspaceId: catalogReady && owner !== UNASSIGNED_WORKSPACE && !workspaceById(owner) ? owner : undefined,
-      isCurrentWorkspace: sessionWorkspace?.workspaceId === owner,
-      onOpenWorkspace: canOpenWorkspace
-        ? (event: React.MouseEvent<HTMLButtonElement>) => props.onOpenWorkspace({
-            workspaceId: owner,
-            noteId: item.noteId,
-            keyboardTrigger: event.detail === 0 && event.currentTarget === document.activeElement ? event.currentTarget : undefined,
-          })
-        : undefined,
+      isCurrentWorkspace,
+      onFilterWorkspace: canFilterWorkspace ? () => selectFilter(owner) : undefined,
       rowRef: item === revealItem ? revealRowRef : undefined,
       highlighted: item === revealItem && revealedNote?.note === noteToReveal && revealedNote.highlighted,
       say,
       renderFactorySlot: props.renderFactorySlot,
       localeId,
-      onInsert: insertItem,
       onRecall: recallItem,
       onUndoCopy: view?.hasProgress ? undoCopyProgress : undefined,
       onToggleArchive: toggleArchive,
@@ -872,17 +1059,18 @@ export function MemoPopover(props: MemoPopoverProps) {
     h(PanelHead, {
       say,
       surface: isMainSurface ? 'main' : 'popover',
+      scopeMode: effectiveMode,
+      activeFilterId: workspaceFilter,
+      pinnedFilterId: validPinned ? pinnedFilter.targetId : null,
       globalOpenCount,
+      unassignedOpenCount,
       workspaceOpenCount,
-      workspaceName: workspace ? workspace.title || say('scope.workspace') : null,
-      workspaceId: workspace?.workspaceId,
       sessionWorkspaceId: sessionWorkspace?.workspaceId,
-      onWorkspaceChange: chooseWorkspace,
-      workspacePending: !workspace && !catalogReady,
+      workspacePending: !inheritedWorkspace && !catalogReady,
       countStatus,
       onClose: isMainSurface ? undefined : props.onClose,
-      scopeMode: effectiveMode,
       onScopeChange: chooseScope,
+      onFilterSelect: selectFilter,
     }),
     connectionError && h('div', { className: 'dsh-an-storageStatus' },
       h('div', { role: 'status' },
@@ -914,13 +1102,13 @@ export function MemoPopover(props: MemoPopoverProps) {
       composerRef,
       closing: props.closing,
       sessionId,
+      sessionWorkspaceId: sessionWorkspace?.workspaceId,
       localeId,
       voiceRuntime: props.voiceRuntime,
       onPanelClose: props.onClose,
       nameOfWorkspace,
       say,
       workspaceId,
-      showBinding: Boolean(sessionId),
       sessionTitle: id => {
         const issue = props.sessionIssue(id)
         const title = props.sessionTitle(id)
@@ -966,6 +1154,10 @@ export function MemoPopover(props: MemoPopoverProps) {
       doneItems,
       orders,
       chooseOrder,
+      groupGlobal: effectiveMode === 'global',
+      nameOfWorkspace,
+      sessionWorkspaceId: sessionWorkspace?.workspaceId,
+      onFilterWorkspace: selectFilter,
       clearConfirmText: say(workspaceFilter ? 'popover.clearConfirm' : 'popover.clearGlobalConfirm', { n: doneItems.length }),
       confirmClear,
       askClearConfirm,

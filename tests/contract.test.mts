@@ -669,11 +669,13 @@ test('notes stay behind one host-owned domain file', () => {
 })
 
 test('icon-only controls use the shared tooltip', () => {
-  const client = read('src/client/index.ts') + read('src/client/ui/primitives.ts') + read('src/client/ui/TodoRow.ts')
+  const client = read('src/client/index.ts') + read('src/client/ui/primitives.ts') + read('src/client/ui/TodoRow.ts') + read('src/client/ui/WorkspacePicker.ts')
   assert.match(client, /function withTooltip\(/)
   assert.match(client, /h\(Tooltip, \{ label, side: 'top'/)
-  const iconButtons = [...client.matchAll(/className: 'dsh-an-iconBtn[^']*',\n\s+'aria-label': (?:say\([^)]+\)|insertLabel|archiveLabel|bindingAction\.label)/g)]
-  assert.equal(iconButtons.length, 6, 'insert, main archive retry, the link step, 退回, copy-progress undo and the archive toggle are icon actions')
+  const iconButtons = [...client.matchAll(/className: (?:'dsh-an-iconBtn[^']*'|primaryAction\.kind === 'jump' \? 'dsh-an-iconBtn dsh-an-jump' : 'dsh-an-iconBtn dsh-an-insert'),[\s\S]{0,160}?'aria-label': (?:say\([^)]+\)|primaryAction\.label|archiveLabel|label)/g)]
+  assert.equal(iconButtons.length, 6, 'leading action, target workspace picker, row binding menu, 退回, copy-progress undo and the archive toggle are icon actions')
+  assert.match(client, /anchor: withTooltip\(tooltip, button/)
+  assert.match(client, /anchor: withTooltip\(label, h\('button',\s*\{\s*type: 'button',\s*ref: triggerRef,\s*className: 'dsh-an-iconBtn dsh-an-insert'/)
   const buttonTitles = [...client.matchAll(/'aria-label': say\('[^']+'\),\n\s+title:/g)]
   assert.deepEqual(buttonTitles, [], 'aria-labelled buttons must not carry a second native title')
 })
@@ -693,9 +695,8 @@ test('row actions keep the link step, 退回, conditional undo and the copy-and-
   const start = client.indexOf("{ className: 'dsh-an-actions' }")
   assert.ok(start > 0, 'row actions missing')
   const actions = client.slice(start)
-  assert.match(client.slice(0, start), /archived \? null : withTooltip\(insertLabel/)
-  assert.match(actions, /main && !archived && retryArchive && withTooltip\(insertLabel/)
-  const binding = actions.indexOf('bindingAction && withTooltip(bindingAction.label')
+  assert.match(client.slice(0, start), /h\('div', \{ className: 'dsh-an-leading' \}, renderLeading\(\)\)/)
+  const binding = actions.indexOf('bindingControl,')
   const recall = actions.indexOf("withTooltip(say('item.recall')")
   const undo = actions.indexOf("onUndoCopy && withTooltip(say('item.undoCopy')")
   const archive = actions.indexOf('withTooltip(archiveLabel')
@@ -703,7 +704,7 @@ test('row actions keep the link step, 退回, conditional undo and the copy-and-
   assert.match(actions, /className: 'dsh-an-iconBtn dsh-an-undoCopy'/)
   assert.match(actions, /className: 'dsh-an-iconBtn dsh-an-archive'/)
   assert.match(actions, /archiveIcon === 'unarchive' \? h\(IconUnarchive\) : archiveIcon === 'copy' \? h\(IconCopy\) : h\(IconArchive\)/)
-  assert.doesNotMatch(client, /h\(Menu|MenuItemButton|dsh-an-more|item\.(?:more|copy)\b/, 'the row 更多 menu and separate copy button are gone')
+  assert.doesNotMatch(client, /MenuItemButton|dsh-an-more|item\.(?:more|copy)\b/, 'the row 更多 menu and separate copy button are gone')
   assert.doesNotMatch(actions, /item\.(?:edit|delete)|dsh-an-iconBtnDanger/, 'inline edit and delete are gone')
 })
 
@@ -836,14 +837,14 @@ test('the composer adds on Enter and preserves Shift+Enter and IME', () => {
   }
 })
 
-test('only popover rows lead with Insert and both surfaces support direct dragging', () => {
+test('both surfaces lead with the primary action and support direct dragging', () => {
   const row = read('src/client/ui/TodoRow.ts')
   const css = readCss()
   assert.doesNotMatch(row, /role: 'checkbox'|aria-checked|onToggle\b/, 'there is no manual completion any more')
   assert.doesNotMatch(css, /dsh-an-check|dsh-an-rowFoot|dsh-an-itemBody/, 'the checkbox and footer styles are gone')
   assert.doesNotMatch(read('src/client/ui/useNoteActions.ts'), /done: !candidate\.done/, 'nothing toggles a note back and forth')
-  assert.match(row, /!main && h\('div', \{ className: 'dsh-an-leading' \}, archived \? null : withTooltip\(insertLabel/)
-  assert.match(row, /'aria-keyshortcuts': onReorderKey \? 'ArrowUp ArrowDown' : undefined/)
+  assert.match(row, /h\('div', \{ className: 'dsh-an-leading' \}, renderLeading\(\)\)/)
+  assert.match(row, /'aria-keyshortcuts': 'ArrowUp ArrowDown'/)
   const popover = read('src/client/ui/MemoPopover.ts')
   assert.match(popover, /dragProps: manualOrder && !item\.done \? reorder\.dragProps\(item\.id\) : undefined/)
   assert.match(css, /\.dsh-an-row\[data-sortable\]\{cursor:grab\}/)
@@ -870,8 +871,8 @@ test('rows are bare lines whose age gives way to the actions', () => {
   const rules = cssRules()
   const meta = rules.find(rule => rule.selector === '.dsh-an-meta' && rule.media.includes('hover:hover'))
   assert.ok(meta && /opacity:1/.test(meta.body), 'pointer devices show the age at rest')
-  const swap = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta')
-  const reveal = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions')
+  const swap = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta,.dsh-an-row:has([aria-expanded="true"]) .dsh-an-meta')
+  const reveal = rules.find(rule => rule.selector === '.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions,.dsh-an-row:has([aria-expanded="true"]) .dsh-an-actions')
   assert.ok(swap && /opacity:0/.test(swap.body), 'hover and visible keyboard focus hide the age behind the actions')
   assert.ok(reveal && /opacity:1;pointer-events:auto/.test(reveal.body), 'keyboard users can still see and use the actions')
   assert.doesNotMatch(css, /data-menu-open|\.dsh-an-more/, 'no row menu styles remain')

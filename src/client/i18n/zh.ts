@@ -51,6 +51,7 @@ export const zh = {
   "toast.insertFailed": "当前对话草稿无法接收内容，便笺仍在待续",
   "toast.archiveFailed": "内容已进会话草稿，归档失败。点「重试归档」可补存",
   "toast.insertedWithAttachments": "已填入并归档，上传状态见会话附件栏",
+  "toast.insertedWithRecall": "已在新会话中引用原会话并填入",
   "toast.insertPartial": "会话草稿已部分接收，请先撤销该次改动再重试",
   "toast.archived": "已归档",
   "toast.copiedArchived": "已复制并归档",

@@ -573,8 +573,12 @@ test('the built bundle boots, applies, and seats its slots', async t => {
 
 test('workspace notes share a list and global actions preserve ownership', async t => {
   const workspaceStarts = []
+  const sessionStarts = []
   let finishWorkspaceOpen
   const uiWorkspace = {
+    openSession(id) {
+      sessionStarts.push(id)
+    },
     openWorkspace(id, beforeOpen) {
       workspaceStarts.push(id)
       finishWorkspaceOpen?.()
@@ -587,13 +591,30 @@ test('workspace notes share a list and global actions preserve ownership', async
       })
     },
   }
+  const sessionListSnapshot = {
+    phase: 'ready',
+    byId: {
+      'session-1': { displayTitle: 'Talk 1' },
+      'session-2': { displayTitle: 'Talk 2' },
+      'session-3': { displayTitle: 'Talk 3' },
+      'session-4': { blank: true },
+      'session-5': { displayTitle: 'Talk 5' },
+    },
+  }
+  const sessions = {
+    scope: () => undefined,
+    list: {
+      getSnapshot: () => sessionListSnapshot,
+      subscribe: () => () => {},
+    },
+  }
   const { window, document, React, ReactDOMClient, act, loaded, ctx, registered, dispose } = await loadBundleForTest(t, {
     html: '<!doctype html><html><body>' +
       '<div class="_headerUtilities"></div>' +
       '<div data-conversation-session="session-1"><textarea data-composer-input></textarea></div>' +
       '<div data-conversation-session="session-2"><textarea data-composer-input></textarea></div>' +
     '</body></html>',
-    services: { uiWorkspace },
+    services: { uiWorkspace, sessions },
     prepare: win => {
       // The second workspace already copied one legacy note at an earlier upgrade.
       // Its original session still has that note and a newer, distinct item.
@@ -799,10 +820,11 @@ test('workspace notes share a list and global actions preserve ownership', async
     const ids = duplicateRows.map(row => row.dataset.rowId)
     assert.equal(new Set(ids).size, 2, 'equal raw IDs in different workspaces get distinct row IDs')
     assert.ok(ids.every(id => id && id !== 'seed-2'))
-    const currentJump = popover.querySelector('button[aria-label="当前工作区：共享工作区"]')
-    const otherJump = popover.querySelector('button[aria-label="在 另一工作区 打开新会话"]')
-    assert.equal(currentJump.getAttribute('aria-current'), 'location')
-    assert.equal(currentJump.querySelector('.dsh-an-workspaceGlyph').textContent, '•')
+    const currentStatic = popover.querySelector('.dsh-an-workspaceStatic')
+    const otherJump = popover.querySelector('button[aria-label="只看 另一工作区 的便笺"]')
+    assert.ok(currentStatic)
+    assert.equal(currentStatic.getAttribute('aria-current'), 'location')
+    assert.equal(currentStatic.textContent, '• 共享工作区')
     assert.equal(otherJump.getAttribute('aria-current'), null)
     assert.equal(otherJump.querySelector('.dsh-an-workspaceGlyph').textContent, '↗')
     const workspaceLine = otherJump.closest('.dsh-an-rowWorkspace')
@@ -812,13 +834,13 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.ok(body.matches('.dsh-an-rowBody'), 'the workspace link follows the draggable note content')
     assert.ok(body.querySelector('.dsh-an-text'))
     assert.ok(body.previousElementSibling.querySelector('.dsh-an-insert'))
-    await act(async () => { currentJump.querySelector('.dsh-an-workspaceName').click() })
-    assert.deepEqual(workspaceStarts, ['ws-1'], 'clicking the current workspace starts a session there')
+    await act(async () => { currentStatic.querySelector('.dsh-an-workspaceName').click() })
+    assert.deepEqual(workspaceStarts, [], 'clicking the static current workspace never starts a session')
     assert.ok(document.querySelector('.dsh-an-popover') === popover)
     await act(async () => { otherName.click() })
-    assert.deepEqual(workspaceStarts, ['ws-1', 'ws-2'], 'clicking the workspace name starts a session in the target')
-    await act(async () => { otherJump.querySelector('.dsh-an-workspaceGlyph').click() })
-    assert.deepEqual(workspaceStarts, ['ws-1', 'ws-2', 'ws-2'], 'the glyph activates the same button')
+    assert.deepEqual(workspaceStarts, [], 'clicking another workspace filters instead of creating a session')
+    assert.equal(popover.querySelector('.dsh-an-scopeWorkspace').getAttribute('data-visiting'), 'true')
+    await act(async () => { popover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(window.localStorage.getItem('dsh.sideby-note.scope-mode'), 'global')
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 40)) })
     assert.equal(header.querySelector('.dsh-an-headerCount').textContent, '2',
@@ -871,9 +893,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(workspace.items.filter(item => item.text === '会话一的事项').length, 1)
   })
 
-  await t.test('工作区范围新增便笺落在共享清单', async () => {
-    // An explicitly shared note created in session-1 belongs to its workspace.
-    await act(async () => { popover.querySelector('form .dsh-an-sessionBinding').click() })
+  await t.test('工作区范围新增便笺默认仅归属工作区', async () => {
     await typeInto(inputOf(popover), '新增的共享事项')
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
     const afterAdd = JSON.parse(window.localStorage.getItem('dsh.sideby-note.workspaces'))
@@ -1017,8 +1037,8 @@ test('workspace notes share a list and global actions preserve ownership', async
     await act(async () => { secondPopover.querySelector('[data-scope-mode="global"]').click() })
     assert.equal(secondInput.value, '第二个会话的草稿', 'the draft follows the workspace across conversations')
     await act(async () => { secondPopover.querySelector('.dsh-an-addBtn').click() })
-    assert.equal(workspaceItems().find(item => item.text === '第二个会话的草稿')?.linkedSessionId, 'session-1',
-      'the shared draft keeps the link set when typing started, even when saved in session-2')
+    assert.equal(workspaceItems().find(item => item.text === '第二个会话的草稿')?.linkedSessionId, undefined,
+      'manual drafts default to workspace-only even across session switches')
     assert.deepEqual(browserWorkspaceItems(window, 'ws-2'), otherBefore)
     assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.sideby-note')).sessions, {})
     assert.deepEqual(JSON.parse(window.localStorage.getItem('dsh.sideby-note.drafts')), { version: 1 },
@@ -1042,11 +1062,16 @@ test('workspace notes share a list and global actions preserve ownership', async
 
     await act(async () => { secondPopover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click() })
     await chooseOrder(act, secondPopover, 'done', 'workspace')
+    assert.deepEqual([...secondPopover.querySelectorAll('.dsh-an-doneRows .dsh-an-groupHead')].map(node => node.textContent),
+      ['• 共享工作区1', '另一工作区1'])
+    assert.ok(secondPopover.querySelector('.dsh-an-doneRows .dsh-an-groupBtn[aria-label="只看 另一工作区 的便笺"]'))
     assert.deepEqual([...secondPopover.querySelectorAll('.dsh-an-rowArchived .dsh-an-text')].map(node => node.textContent),
       ['新增的共享事项', otherText], 'the current workspace archive appears before a newer archive from another workspace')
+    assert.ok(!rowByText(otherText).querySelector('.dsh-an-workspaceJump'), 'grouped rows omit redundant workspace tags')
+    await chooseOrder(act, secondPopover, 'done', 'time')
     const archivedRow = rowByText(otherText)
-    assert.ok(archivedRow.querySelector('button[aria-label="在 另一工作区 打开新会话"]'))
-    assert.ok(archivedRow.querySelector('.dsh-an-insert') == null)
+    assert.ok(archivedRow.querySelector('button[aria-label="只看 另一工作区 的便笺"]'))
+    assert.ok(!archivedRow.querySelector('.dsh-an-insert'))
     await act(async () => { secondPopover.querySelector('.dsh-an-clear').click() })
     assert.match(secondPopover.querySelector('.dsh-an-clearConfirm').textContent, /清空所有工作区中这 2 条归档便笺/)
     await act(async () => { secondPopover.querySelector('.dsh-an-clearConfirmActions button').click() })
@@ -1072,12 +1097,14 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.ok(browserWorkspaceItems(window, 'ws-2').every(item => !item.done), 'global clear reaches other workspaces')
   })
 
-  await t.test('面板内跳转工作区时保持面板打开', async t => {
-    const openTarget = { id: 'seed-2', text: '目标工作区的待续便笺', done: false, createdAt: 8, updatedAt: 8 }
-    const archivedTarget = { id: 'archive-jump', text: '共享工作区的归档便笺', done: true, createdAt: 9, updatedAt: 9, completedAt: 9 }
+  await t.test('面板内跳转绑定会话时保持面板打开', async t => {
+    const openTarget = { id: 'seed-2', text: '目标工作区的待续便笺', done: false, createdAt: 8, updatedAt: 8, linkedSessionId: 'session-3' }
+    const archivedTarget = { id: 'archive-jump', text: '共享工作区的归档便笺', done: true, createdAt: 9, updatedAt: 9, completedAt: 9, linkedSessionId: 'session-1' }
     const store = JSON.parse(window.localStorage.getItem(WORKSPACE_KEY))
     store.workspaces['ws-2'].items.push(openTarget)
     store.workspaces['ws-1'].items.push(archivedTarget)
+    const sameWsNote = store.workspaces['ws-1'].items.find(item => item.text === '第二个会话的草稿')
+    sameWsNote.linkedSessionId = 'session-5'
     await act(async () => {
       window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(store))
       window.dispatchEvent(new window.StorageEvent('storage', { key: WORKSPACE_KEY }))
@@ -1118,11 +1145,13 @@ test('workspace notes share a list and global actions preserve ownership', async
     })
     list.scrollTop = 32
     const targetRow = rowByText(openTarget.text)
-    const jump = targetRow.querySelector('button[aria-label="在 另一工作区 打开新会话"]')
+    const jump = targetRow.querySelector('.dsh-an-leading .dsh-an-jump')
+    assert.equal(jump.getAttribute('aria-label'), '打开绑定的会话 — Talk 3')
     await act(async () => {
       jump.focus()
       jump.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 0 }))
     })
+    assert.equal(sessionStarts.at(-1), 'session-3')
     assert.ok(document.querySelector('.dsh-an-popover') === secondPopover)
     assert.equal(fieldBeforeJump.value, originalDraft)
     assert.deepEqual(highlightedRows(), [])
@@ -1134,27 +1163,25 @@ test('workspace notes share a list and global actions preserve ownership', async
       pointer(draggedText, 'pointerdown', 0)
       pointer(draggedText, 'pointermove', 60)
     })
-    assert.equal(openList().dataset.dragging, 'true', 'a drag can start while the workspace opens')
+    assert.equal(openList().dataset.dragging, 'true', 'a drag can start while the session opens')
 
     const utilities = document.querySelector('._headerUtilities')
-    const useBlankSessions = selector => selector({ byId: { 'session-4': { blank: true } } })
+    const useBlankSessions = selector => selector({ byId: { 'session-3': { blank: false }, 'session-4': { blank: true } } })
     await act(async () => {
-      finishWorkspaceOpen('session-4')
       utilities.remove()
-      secondRoot.render(React.createElement(capture, { sessionId: 'session-4', useWorkspaces, useSessions: useBlankSessions }))
+      secondRoot.render(React.createElement(capture, { sessionId: 'session-3', useWorkspaces, useSessions: useBlankSessions }))
     })
     assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'the same panel stays open while the header is absent')
     assert.ok(secondPopover.querySelector('.dsh-an-listArea') === list)
     assert.equal(list.scrollTop, 252, 'the note is centered in the space left after the draft grows')
     assert.equal(inputOf(secondPopover).value, originalDraft,
-      'the global draft follows the panel across the workspace jump')
+      'the global draft follows the panel across the session jump')
     assert.ok(document.activeElement === targetRow, 'keyboard activation moves focus to the revealed note')
     assert.equal(document.getElementById(inputOf(secondPopover).getAttribute('aria-describedby'))?.textContent,
       '记到 共享工作区', 'the draft keeps the destination from when typing started')
-    assert.equal(jump.getAttribute('aria-current'), 'location')
-    assert.equal(openList().firstElementChild.querySelector('.dsh-an-workspaceJump').getAttribute('aria-current'), 'location',
-      'the target workspace moves to the front as soon as the panel follows the jump')
-    assert.ok(openList().firstElementChild !== targetRow, 'the selected note is not the first note in the workspace')
+    assert.equal(openList().firstElementChild.dataset.groupWorkspace, 'ws-2',
+      'the target workspace group moves to the front as soon as the panel follows the jump')
+    assert.equal(openList().firstElementChild.querySelector('.dsh-an-groupName')?.textContent, '• 另一工作区')
     assert.deepEqual(highlightedRows(), [targetRow], 'only the clicked note is outlined, even with a duplicate ID in another workspace')
     await act(async () => { pointer(draggedText, 'pointerup', 60) })
     assert.deepEqual(workspaceItems(), itemsBeforeJump, 'the old drop position must not reorder the workspace after the jump')
@@ -1190,13 +1217,12 @@ test('workspace notes share a list and global actions preserve ownership', async
     const archivedToggle = secondPopover.querySelector('.dsh-an-doneHead .dsh-an-doneToggle')
     await act(async () => { archivedToggle.click() })
     await act(async () => {
-      rowByText(archivedTarget.text).querySelector('.dsh-an-workspaceJump').click()
+      rowByText(archivedTarget.text).querySelector('.dsh-an-sessionJump').click()
       archivedToggle.click()
     })
     assert.equal(archivedToggle.getAttribute('aria-expanded'), 'false')
-    assert.equal(workspaceStarts.at(-1), 'ws-1')
+    assert.equal(sessionStarts.at(-1), 'session-1')
     await act(async () => {
-      finishWorkspaceOpen('session-1')
       corner.replaceWith(utilities)
       secondRoot.render(React.createElement(capture, { sessionId: 'session-1', useWorkspaces: confirmedWorkspaces }))
     })
@@ -1204,21 +1230,18 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(list.scrollTop, 616, 'a tall note starts just below the sticky archive header')
     assert.deepEqual(highlightedRows(), [rowByText(archivedTarget.text)])
 
-    const sameWorkspaceJump = secondPopover.querySelector('button[aria-label="当前工作区：共享工作区"]')
-    const sameWorkspaceRow = sameWorkspaceJump.closest('.dsh-an-row')
-    assert.ok(sameWorkspaceRow !== rowByText(archivedTarget.text))
-    await act(async () => { sameWorkspaceJump.querySelector('.dsh-an-workspaceGlyph').click() })
-    assert.equal(workspaceStarts.at(-1), 'ws-1')
+    const sameWorkspaceRow = rowByText('第二个会话的草稿')
+    await act(async () => { sameWorkspaceRow.querySelector('.dsh-an-leading .dsh-an-jump').click() })
+    assert.equal(sessionStarts.at(-1), 'session-5')
     await act(async () => {
-      finishWorkspaceOpen('session-5')
       secondRoot.render(React.createElement(capture, { sessionId: 'session-5', useWorkspaces: confirmedWorkspaces }))
     })
-    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'a new session in the same workspace keeps the panel open')
+    assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'another session in the same workspace keeps the panel open')
     assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
     assert.deepEqual(highlightedRows(), [sameWorkspaceRow])
 
-    await act(async () => { secondPopover.querySelector('button[aria-label="在 另一工作区 打开新会话"]').click() })
-    assert.equal(workspaceStarts.at(-1), 'ws-2')
+    await act(async () => { targetRow.querySelector('.dsh-an-leading .dsh-an-jump').click() })
+    assert.equal(sessionStarts.at(-1), 'session-3')
     const sessionEntry = document.createElement('button')
     document.body.append(sessionEntry)
     t.after(() => sessionEntry.remove())
@@ -1231,7 +1254,6 @@ test('workspace notes share a list and global actions preserve ownership', async
         await new Promise(resolve => window.setTimeout(resolve, 0))
       })
     }
-    finishWorkspaceOpen()
     await selectSession('session-4')
     assert.ok(document.querySelector('.dsh-an-popover') === secondPopover, 'keyboard activation of a different session keeps the same panel open')
     assert.equal(document.querySelector('.dsh-an-headerBtn').getAttribute('aria-expanded'), 'true')
@@ -1242,7 +1264,7 @@ test('workspace notes share a list and global actions preserve ownership', async
     assert.equal(inputOf(secondPopover).value, '目标工作区的新草稿')
 
     await selectSession('session-4', 1)
-    assert.ok(document.querySelector('.dsh-an-popover') == null, 'clicking a session outside the panel dismisses it')
+    assert.ok(!document.querySelector('.dsh-an-popover'), 'clicking a session outside the panel dismisses it')
     assert.ok(document.activeElement === sessionEntry)
     const entry = document.querySelector('.dsh-an-headerBtn')
     assert.equal(entry.getAttribute('aria-expanded'), 'false')
@@ -1330,23 +1352,26 @@ test('a blank new session opens a usable notes panel from the header corner', as
     await act(async () => { button.click() })
     popover = document.querySelector('.dsh-an-popover')
     assert.ok(popover, 'the corner entry opens the panel')
-    const composerBinding = popover.querySelector('form .dsh-an-sessionBinding')
+    const composerDest = popover.querySelector('form .dsh-an-destBtn')
     const rowBinding = popover.querySelector('.dsh-an-row .dsh-an-sessionBinding')
-    assert.equal(composerBinding.disabled, false)
-    assert.equal(composerBinding.dataset.binding, 'workspace')
+    assert.equal(composerDest.disabled, false)
+    assert.equal(composerDest.dataset.binding, 'workspace')
     assert.equal(rowBinding.disabled, false)
-    assert.equal(rowBinding.dataset.bindingAction, 'none')
-    const composerTools = [...composerBinding.parentElement.children]
-    const attachButton = composerTools.find(node => node.classList.contains('dsh-an-attachBtn')
-      && !node.classList.contains('dsh-an-sessionBinding'))
+    assert.equal(rowBinding.dataset.binding, 'workspace')
+    const composerTools = [...composerDest.closest('.dsh-an-composerTools').children]
+    const destPicker = composerDest.closest('.dsh-an-destPicker')
+    const attachButton = composerTools.find(node => node.classList.contains('dsh-an-attachBtn'))
     assert.ok(attachButton, 'the composer keeps its attachment button')
-    assert.ok(composerTools.indexOf(composerBinding) < composerTools.indexOf(attachButton),
-      'the session link button precedes the attachment button')
-    // Blank workspace composer cycles workspace <-> none (never binds the blank session).
-    await act(async () => { composerBinding.click() })
-    assert.equal(composerBinding.dataset.binding, 'none')
-    await act(async () => { composerBinding.click() })
-    assert.equal(composerBinding.dataset.binding, 'workspace')
+    assert.ok(composerTools.indexOf(destPicker) < composerTools.indexOf(attachButton),
+      'the destination pill precedes the attachment button')
+    // Blank workspace composer switches between workspace and none (never offers session).
+    await act(async () => { composerDest.click() })
+    assert.ok(!popover.querySelector('[role="menuitem"][data-menu-id="session"]'))
+    await act(async () => { popover.querySelector('[role="menuitem"][data-menu-id="none"]').click() })
+    assert.equal(composerDest.dataset.binding, 'none')
+    await act(async () => { composerDest.click() })
+    await act(async () => { popover.querySelector('[role="menuitem"][data-menu-id="ws:ws-new"]').click() })
+    assert.equal(composerDest.dataset.binding, 'workspace')
     assert.ok(browserWorkspaceItems(window, 'ws-new').every(item => item.linkedSessionId === undefined))
     scopeButtons = () => [...popover.querySelectorAll('.dsh-an-scopeBtn')]
     assert.deepEqual(scopeButtons().map(node => node.dataset.scopeMode), ['global', 'workspace'])
@@ -1380,29 +1405,31 @@ test('a blank new session opens a usable notes panel from the header corner', as
     const rows = () => [...popover.querySelectorAll('.dsh-an-row')]
     const rowFor = text => rows().find(row => row.querySelector('.dsh-an-text').textContent === text)
     const unlinkRow = rowFor('新会话前的事项').querySelector('.dsh-an-sessionBinding')
-    assert.equal(unlinkRow.getAttribute('aria-label'), '改为仅绑定工作区')
+    assert.equal(unlinkRow.dataset.binding, 'session')
     assert.equal(unlinkRow.disabled, false)
     unlinkRow.focus()
     await act(async () => { unlinkRow.click() })
+    await act(async () => { popover.querySelector('[role="menuitem"][data-menu-id="ws:ws-new"]').click() })
     await act(async () => { await new Promise(resolve => window.requestAnimationFrame(resolve)) })
     const unlinkedRow = browserWorkspaceItems(window, 'ws-new').find(item => item.id === 'seed-new')
     assert.equal(unlinkedRow.linkedSessionId, undefined)
     assert.equal(unlinkedRow.text, '新会话前的事项')
     assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').disabled, false)
-    assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').dataset.bindingAction, 'none')
+    assert.equal(rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding').dataset.binding, 'workspace')
     assert.ok(document.activeElement === rowFor(unlinkedRow.text).querySelector('.dsh-an-sessionBinding'))
 
     const recalledRow = rowFor('新会话里记一条')
     await pressRowButton(act, recalledRow, '退回')
     assert.equal(input.value, '新会话里记一条')
-    assert.equal(composerBinding.dataset.binding, 'session')
-    assert.equal(composerBinding.disabled, false)
-    composerBinding.focus()
-    await act(async () => { composerBinding.click() })
-    assert.ok(document.activeElement === composerBinding)
+    assert.equal(composerDest.dataset.binding, 'session')
+    assert.equal(composerDest.disabled, false)
+    composerDest.focus()
+    await act(async () => { composerDest.click() })
+    await act(async () => { popover.querySelector('[role="menuitem"][data-menu-id="ws:ws-new"]').click() })
+    assert.ok(document.activeElement === composerDest)
     assert.equal(input.value, '新会话里记一条')
-    assert.equal(composerBinding.dataset.binding, 'workspace')
-    assert.equal(composerBinding.disabled, false)
+    assert.equal(composerDest.dataset.binding, 'workspace')
+    assert.equal(composerDest.disabled, false)
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
     assert.ok(browserWorkspaceItems(window, 'ws-new').some(item => item.text === '新会话里记一条' && item.linkedSessionId === undefined),
       'the recalled draft saves without its previous link')
@@ -1422,11 +1449,14 @@ test('a blank new session opens a usable notes panel from the header corner', as
     assert.ok(document.querySelector('.dsh-an-popover'), 'the open panel survives the first turn')
     button = document.querySelector('._headerUtilities > .dsh-an-headerBtn')
     assert.ok(button, 'the entry moves into the conversation utilities row once the session starts')
-    assert.ok(document.querySelector('._headerCorner > .dsh-an-headerBtn') == null)
+    assert.ok(!document.querySelector('._headerCorner > .dsh-an-headerBtn'))
     assert.equal(button.dataset.anchor, 'utilities')
-    const composerBinding = popover.querySelector('form .dsh-an-sessionBinding')
-    assert.equal(composerBinding.disabled, false)
-    assert.equal(composerBinding.dataset.binding, 'session')
+    const composerDest = popover.querySelector('form .dsh-an-destBtn')
+    assert.equal(composerDest.disabled, false)
+    assert.equal(composerDest.dataset.binding, 'workspace', 'manual drafts default to workspace-only after the first turn')
+    await act(async () => { composerDest.click() })
+    assert.ok(popover.querySelector('[role="menuitem"][data-menu-id="session"]'), 'session link option is available after the first turn')
+    await act(async () => { composerDest.click() })
     assert.equal(popover.querySelector('.dsh-an-row .dsh-an-sessionBinding').disabled, false)
     assert.deepEqual(scopeButtons().map(node => node.dataset.scopeMode), ['global', 'workspace'])
     assert.equal(scopeButtons()[1].querySelector('.dsh-an-scopeName').textContent, '新会话工作区')
@@ -1436,8 +1466,8 @@ test('a blank new session opens a usable notes panel from the header corner', as
       input.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
     await act(async () => { popover.querySelector('.dsh-an-addBtn').click() })
-    assert.ok(browserWorkspaceItems(window, 'ws-new').some(item => item.text === '会话开始后的事项' && item.linkedSessionId === 'session-new'),
-      'notes still go to the workspace after the first turn')
+    assert.ok(browserWorkspaceItems(window, 'ws-new').some(item => item.text === '会话开始后的事项' && item.linkedSessionId === undefined),
+      'manual notes still go to the workspace without session lock after the first turn')
     assert.equal(JSON.parse(window.localStorage.getItem('dsh.sideby-note')).sessions['session-new'], undefined)
   })
 
@@ -1774,31 +1804,31 @@ test('录入区内按钮聚焦时按 Enter 直接提交草稿，菜单与录入�
 
   let popover = await app.open()
   let field = popover.querySelector('.dsh-an-input')
-  const bindingBtn = popover.querySelector('form .dsh-an-sessionBinding')
-  const attachBtn = popover.querySelector('form .dsh-an-attachBtn:not(.dsh-an-sessionBinding)')
+  const destBtn = popover.querySelector('form .dsh-an-destBtn')
+  const attachBtn = popover.querySelector('form .dsh-an-attachBtn')
   const addBtn = popover.querySelector('form .dsh-an-addBtn')
-  assert.equal(mouseDown(bindingBtn).defaultPrevented, true, 'clicking binding button keeps textarea focus')
+  assert.equal(mouseDown(destBtn).defaultPrevented, true, 'clicking destination pill keeps textarea focus')
   assert.equal(mouseDown(attachBtn).defaultPrevented, true, 'clicking attach button keeps textarea focus')
 
-  assert.equal(bindingBtn.dataset.binding, 'session')
+  assert.equal(destBtn.dataset.binding, 'workspace')
   await typeInto(field, '按钮聚焦回车提交')
   assert.equal(mouseDown(addBtn).defaultPrevented, true, 'clicking submit button keeps textarea focus')
   let event
   await act(async () => {
-    bindingBtn.focus()
-    event = press(bindingBtn, 'Enter')
+    destBtn.focus()
+    event = press(destBtn, 'Enter')
   })
   assert.equal(event.defaultPrevented, true, 'Enter on a composer button must not activate it')
-  assert.equal(bindingBtn.dataset.binding, 'session', 'binding level stays unchanged')
+  assert.equal(destBtn.dataset.binding, 'workspace', 'binding level stays unchanged')
   assert.equal(field.value, '')
   assert.equal(browserWorkspaceItems(window, 'ws-1')[0].text, '按钮聚焦回车提交')
 
   await act(async () => {
-    bindingBtn.focus()
-    assert.equal(press(bindingBtn, 'Enter').defaultPrevented, true, 'empty Enter still suppresses button activation')
-    assert.equal(press(bindingBtn, 'Enter', { shiftKey: true }).defaultPrevented, true, 'Shift+Enter on a button does not activate it')
+    destBtn.focus()
+    assert.equal(press(destBtn, 'Enter').defaultPrevented, true, 'empty Enter still suppresses button activation')
+    assert.equal(press(destBtn, 'Enter', { shiftKey: true }).defaultPrevented, true, 'Shift+Enter on a button does not activate it')
   })
-  assert.equal(bindingBtn.dataset.binding, 'session')
+  assert.equal(destBtn.dataset.binding, 'workspace')
   assert.equal(browserWorkspaceItems(window, 'ws-1').length, 1)
 
   await typeInto(field, '范围按钮不提交')
@@ -1827,7 +1857,7 @@ test('录入区内按钮聚焦时按 Enter 直接提交草稿，菜单与录入�
     }
     const pinnedPopover = await pinnedApp.open()
     const pinnedField = pinnedPopover.querySelector('.dsh-an-input')
-    const pickerBtn = pinnedPopover.querySelector('form .dsh-an-draftPicker .dsh-an-pickerBtn')
+    const pickerBtn = pinnedPopover.querySelector('form .dsh-an-destBtn')
     try {
       await run({ app: pinnedApp, popover: pinnedPopover, field: pinnedField, pickerBtn, press: pressPinned })
     } finally {

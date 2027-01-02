@@ -1,10 +1,9 @@
-/** The add form: one growing textarea and its submit button. */
+/** The add form: one growing textarea, a persistent destination pill, and actions. */
 import React from 'react'
 import type { FileDragService } from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import type { BindingLevel } from '../domain/binding'
 import { AttachmentList } from './AttachmentList'
 import { AttachmentMenuContext } from './attachmentMenu'
-import { BindingGlyph, Glyph, Tooltip, icon, withTooltip } from './primitives'
+import { Glyph, icon, withTooltip } from './primitives'
 import { VoiceControls } from './voice'
 import type { VoiceView } from '@miorin/dsh-voice-dictation/react'
 
@@ -16,15 +15,7 @@ interface ComposerFormProps {
   placeholder: string
   destination?: string
   destinationPending: boolean
-  draftPicker?: React.ReactNode
-  noteBinding?: {
-    level: BindingLevel
-    label: string
-    actionLabel?: string
-    tooltip: string
-    disabled: boolean
-    onCycle: React.MouseEventHandler<HTMLButtonElement>
-  }
+  destinationPicker?: React.ReactNode
   attachments: React.ComponentProps<typeof AttachmentList>['attachments']
   attachmentItems: React.ComponentProps<typeof AttachmentList>['attachmentItems']
   renderFactorySlot?: React.ComponentProps<typeof AttachmentList>['renderFactorySlot']
@@ -59,10 +50,11 @@ const keepFocus = (event: React.MouseEvent) => event.preventDefault()
 
 export function ComposerForm(props: ComposerFormProps) {
   const {
-    say, draft, placeholder, destination, destinationPending, noteBinding, attachments, attachmentItems, renderFactorySlot,
-    readFileDrag, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, canUpload, storageInUse,
+    say, draft, placeholder, destination, destinationPending, destinationPicker, attachments, attachmentItems, renderFactorySlot,
+    readFileDrag, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, canUpload,
     inputRef, onDraftChange, onCompositionStart, onCompositionEnd, onKeyDown, onSubmit,
     onFiles, onRemove, onRemoveUpload, onRetryUpload, onReadFailed, onUnavailable, onBusy, voice,
+    storageInUse,
   } = props
   const attachmentMenus = React.useContext(AttachmentMenuContext)
   const pickerRef = React.useRef<HTMLInputElement>(null)
@@ -183,18 +175,7 @@ export function ComposerForm(props: ComposerFormProps) {
       },
     }),
     h('div', { className: 'dsh-an-composerTools' },
-    !voice?.expanded && props.draftPicker,
-    !voice?.expanded && noteBinding && withTooltip(noteBinding.tooltip, h('button', {
-      type: 'button',
-      className: 'dsh-an-attachBtn dsh-an-sessionBinding',
-      'aria-label': noteBinding.label,
-      'aria-description': noteBinding.actionLabel,
-      'data-binding': noteBinding.level,
-      title: Tooltip ? undefined : noteBinding.tooltip,
-      disabled: noteBinding.disabled || busy || draftLocked || destinationPending || storageInUse,
-      onMouseDown: keepFocus,
-      onClick: noteBinding.onCycle,
-    }, h(BindingGlyph, { size: 16, level: noteBinding.level }))),
+    !voice?.expanded && destinationPicker,
     !voice?.expanded && withTooltip(attachLabel, h('button', {
       type: 'button',
       ref: attachRef,

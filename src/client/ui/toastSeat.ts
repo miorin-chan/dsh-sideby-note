@@ -11,6 +11,7 @@ const TOAST_COPY = {
   copiedAttachment: { key: 'toast.copiedAttachment', tone: 'success' },
   inserted: { key: 'toast.inserted', tone: 'success' },
   insertedWithAttachments: { key: 'toast.insertedWithAttachments', tone: 'success' },
+  insertedWithRecall: { key: 'toast.insertedWithRecall', tone: 'success' },
   insertPartial: { key: 'toast.insertPartial' },
   archived: { key: 'toast.archived', tone: 'success' },
   copiedArchived: { key: 'toast.copiedArchived', tone: 'success' },

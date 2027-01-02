@@ -35,7 +35,7 @@ import { NS, PANEL_ID, PANEL_NS, SESSION_STORAGE_KEY, STORAGE_MODE_KEY, WORKSPAC
 import { DICT, fill, makeSay, type Dictionaries, type LocaleLike, type StartupKey } from './i18n'
 import { probeHostFileClipboard, resetHostFileClipboard } from './domain/clipboard'
 import { hasVisibleSessionEditor } from './domain/editor'
-import { bindWorkspace, sessionReadyFor, syncWorkspaceCatalog, workspaceById, workspaceForSession, type NoteWorkspace } from './scope'
+import { bindWorkspace, recentContextWorkspace, sessionReadyFor, syncWorkspaceCatalog, workspaceById, workspaceForAnySession, workspaceForSession, type NoteWorkspace } from './scope'
 import { bootStorage, retryStorage } from './storage/boot'
 import { clearAllCopyProgress } from './storage/copyProgress'
 import { checkWorkspace } from './storage/host-client'
@@ -215,7 +215,17 @@ export function apply(ctx: PluginContext): void {
     const scope = sessions?.scope(sessionId as Parameters<ISessions['scope']>[0])
     const conversation: IConversation | undefined = scope?.get('conversation')
     if (!scope || !conversation?.input) return undefined
-    return conversation.input.for(scope)
+    const input = conversation.input.for(scope)
+    return {
+      state: input.state,
+      removeAttachment: (id: Parameters<typeof input.removeAttachment>[0]) => input.removeAttachment(id),
+      addReferences: (refs: Parameters<typeof input.addReferences>[0]) => input.addReferences(refs),
+      canInsertReferences: () => input.canInsertReferences(),
+      draftSnapshot: (input as { draftSnapshot?: { quotes?: readonly { length: number }[] } }).draftSnapshot,
+      bail: (event: 'slash/input-insert-text', payload: { text: string; span: { start: number; end: number; draftRev: number } }) =>
+        scope.bail(event as never, payload as never),
+      focus: () => input.focus(),
+    }
   }
   const getComposerInput = (sessionId: string) => sessionId === activeSessionId ? getSessionInput(sessionId) : undefined
   const readFileDrag: FileDragService['read'] = transfer => {
@@ -395,14 +405,36 @@ export function apply(ctx: PluginContext): void {
 
   // A read-only link must never fall through to the main panel's draft insertion.
   let viewerAvailable = false
+  let readViewingArchiveId = (): string | null => null
   ctx.inject?.([ARCHIVE_VIEWER_SERVICE], (scope: Pick<Context, 'effect' | 'get'>) => {
-    if (!getArchiveOpener(scope)) return
+    const opener = getArchiveOpener(scope)
+    if (!opener) return
+    const viewing = (opener as { viewing?: { getSnapshot?: () => string | null; subscribe?: (listener: () => void) => () => void } }).viewing
     scope.effect(() => {
       viewerAvailable = true
+      const stopViewing = typeof viewing?.subscribe === 'function' ? viewing.subscribe(() => notifyTodoChange()) : undefined
+      if (typeof viewing?.getSnapshot === 'function') {
+        readViewingArchiveId = () => {
+          try { return viewing.getSnapshot?.() ?? null } catch { return null }
+        }
+      }
       notifyTodoChange()
-      return () => { viewerAvailable = false; notifyTodoChange() }
+      return () => {
+        viewerAvailable = false
+        stopViewing?.()
+        readViewingArchiveId = () => null
+        notifyTodoChange()
+      }
     })
   })
+  const readContextWorkspace = (): NoteWorkspace | null => {
+    if (readActivePanelId() !== null) {
+      const archiveId = readViewingArchiveId()
+      const archiveWorkspace = archiveId ? workspaceForAnySession(archiveId) : null
+      if (archiveWorkspace) return archiveWorkspace
+    }
+    return recentContextWorkspace()
+  }
   const archiveLink = (sessionId: string) => {
     const id = sessionId as SessionIdOf
     const eligible = () => {
@@ -435,16 +467,17 @@ export function apply(ctx: PluginContext): void {
       : navigateSession(target.sessionId)
     if (!id || signal.aborted) return
     mainInsert.sessionId = id
+    const win = window
     return new Promise<string | undefined>(resolve => {
       let frame = 0
       const finish = (result?: string) => {
-        window.clearTimeout(timeout)
-        window.cancelAnimationFrame(frame)
+        win.clearTimeout(timeout)
+        win.cancelAnimationFrame(frame)
         signal.removeEventListener('abort', cancel)
         resolve(result)
       }
       const cancel = () => finish()
-      const timeout = window.setTimeout(() => {
+      const timeout = win.setTimeout(() => {
         finish()
         toastSeat.show('insertFailed')
       }, 5000)
@@ -452,10 +485,10 @@ export function apply(ctx: PluginContext): void {
         const current = visibleSession()
         if (current && current !== id) return finish()
         if (current === id && hasVisibleSessionEditor(id)) return finish(id)
-        frame = window.requestAnimationFrame(check)
+        frame = win.requestAnimationFrame(check)
       }
       signal.addEventListener('abort', cancel, { once: true })
-      frame = window.requestAnimationFrame(check)
+      frame = win.requestAnimationFrame(check)
     })
   }
 
@@ -593,6 +626,7 @@ export function apply(ctx: PluginContext): void {
         sessionId: panel.sessionId,
         say,
         locale,
+        contextWorkspace: panel.sessionId ? undefined : readContextWorkspace(),
         closing,
         noteToReveal: panel.noteToReveal,
         getComposerInput,
@@ -603,10 +637,10 @@ export function apply(ctx: PluginContext): void {
         placement: panel.placement,
         focusComposerOnMount: panel.focusComposerOnMount,
         onClose: closeMemoPopover,
-        onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateWorkspace(note.workspaceId, note) } : undefined,
         onOpenSession: openNoteSession,
         archiveLink,
         useSessionAccess,
+        openInsertTarget,
         sessionIssue,
         getActiveSessionId: () => activeSessionId,
         sessionTitle: id => Object.hasOwn(sessions?.byId ?? {}, id)
@@ -937,7 +971,6 @@ export function apply(ctx: PluginContext): void {
       anchorRef: mainAnchorRef,
       placement: 'main',
       focusComposerOnMount: false,
-      onOpenWorkspace: getWorkspaceNavigation() ? note => { void navigateWorkspace(note.workspaceId) } : undefined,
       onOpenSession: sessionId => { navigateSession(sessionId) },
       archiveLink,
       useSessionAccess: props.useSessionAccess,

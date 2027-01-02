@@ -1,10 +1,17 @@
 import type { DraftAttachmentId, InputState, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { encodeSessionReferenceUri, formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference/grammar'
 import { readAttachment, type NoteAttachment } from './attachments.ts'
 import { findEditor, frozen, SESSION_MARKER } from './editor.ts'
+
+type SessionId = Parameters<typeof encodeSessionReferenceUri>[0]
 
 export interface ComposerInputSource {
   state: Pick<SessionInput['state'], 'getSnapshot'>
   removeAttachment?: SessionInput['removeAttachment']
+  addReferences?: SessionInput['addReferences']
+  canInsertReferences?: SessionInput['canInsertReferences']
+  draftSnapshot?: { readonly quotes?: readonly { readonly length: number }[] }
+  bail?: (event: 'slash/input-insert-text', payload: { text: string; span: { start: number; end: number; draftRev: number } }) => unknown
   focus?: SessionInput['focus']
 }
 export type ComposerInputForSession = (sessionId: string) => ComposerInputSource | undefined
@@ -119,17 +126,22 @@ async function pasteText(
   return undefined
 }
 
-/** Transfer saved originals through the addressed composer's native intake. */
+/** Transfer saved originals and optional session-recall chip through the addressed composer's native intake. */
 export async function appendToConversation(
   sessionId: string,
-  note: { text: string; attachments?: readonly NoteAttachment[]; linkedSessionId?: string },
+  note: {
+    text: string
+    attachments?: readonly NoteAttachment[]
+    linkedSessionId?: string
+    sessionReference?: { sessionId: string; label: string }
+  },
   getInput: ComposerInputForSession,
   signal: AbortSignal,
   bindingIsCurrent: () => boolean = () => true,
 ): Promise<ForwardResult> {
   if (signal.aborted) return { status: 'cancelled' }
   if ((note.linkedSessionId && note.linkedSessionId !== sessionId) || !bindingIsCurrent()) return { status: 'sessionMismatch' }
-  const requireSessionMarker = Boolean(note.linkedSessionId)
+  const requireSessionMarker = Boolean(note.linkedSessionId || note.sessionReference)
   const editor = findEditor(sessionId, requireSessionMarker)
   if (!editor) return { status: 'insertFailed' }
   const resolveInput = () => {
@@ -139,12 +151,14 @@ export async function appendToConversation(
   if (input === null) return { status: 'insertFailed' }
   const lexical = editor.getAttribute('data-lexical-editor') === 'true'
   const attachments = note.attachments ?? []
+  const sessionRef = note.sessionReference
   const text = note.text.trim()
   const projectedText = lexical ? text.replace(REFERENCE_PLACEHOLDER, '')
     : editor instanceof HTMLTextAreaElement ? text.replace(/\r\n?/gu, '\n') : text
   if (text && !projectedText.trim()) return { status: 'insertFailed' }
   if (attachments.length && (!input || !editor.closest(SESSION_MARKER))) return { status: 'attachmentInsertFailed' }
-  if ((lexical && !input) || (!text && !attachments.length) || frozen(input?.state.getSnapshot().phase)) {
+  if (sessionRef && (!input || typeof input.addReferences !== 'function')) return { status: 'insertFailed' }
+  if ((lexical && !input) || (!text && !attachments.length && !sessionRef) || frozen(input?.state.getSnapshot().phase)) {
     return { status: 'insertFailed' }
   }
 
@@ -230,13 +244,51 @@ export async function appendToConversation(
         return fail(signal.aborted ? 'cancelled' : 'attachmentInsertFailed')
       }
     }
+    if (sessionRef) {
+      const unavailable = blocked()
+      if (unavailable) return fail(unavailable)
+      const current = snapshot()
+      const suffix = `](${encodeSessionReferenceUri(sessionRef.sessionId as SessionId)})`
+      const alreadyPresent = (current.occurrences ?? []).some(item =>
+        item.source === 'reference' && item.appearance === 'session' && item.ref.endsWith(suffix))
+      if (!alreadyPresent) {
+        if (!input?.addReferences || input.canInsertReferences?.() === false) return fail('insertFailed')
+        // Collapse the caret to the end so the native chip intake appends without replacing existing text.
+        // Pattern adapted from dsh-session-mention/src/client/mention.ts (MIT).
+        const draftText = current.draft
+        if (draftText && typeof input.bail === 'function' && current.draftRev !== undefined) {
+          const quotes = input.draftSnapshot?.quotes ?? []
+          const occurrences = current.occurrences ?? []
+          const end = [...occurrences, ...quotes].reduce((at, chip) => at - chip.length + 1, draftText.length)
+            - (current.claim ? current.claim.token.trimEnd().length - 1 : 0)
+          if (!input.bail('slash/input-insert-text', { text: '', span: { start: end, end, draftRev: current.draftRev } })) {
+            return fail('insertFailed')
+          }
+        } else if (draftText) {
+          if (!placeCaretAtEnd(editor)) return fail('insertFailed')
+        }
+        const label = sessionRef.label.trim() || sessionRef.sessionId
+        const ref = formatSessionReferenceMention({ sessionId: sessionRef.sessionId as SessionId, label })
+        if (!input.addReferences([{ source: 'reference', ref, label, appearance: 'session', clipboardText: ref }])) {
+          return fail('insertFailed')
+        }
+        await Promise.resolve()
+        const afterChip = snapshot()
+        const chipInserted = (afterChip.occurrences ?? []).some(item =>
+          item.source === 'reference' && item.appearance === 'session' && item.ref.endsWith(suffix))
+        if (!chipInserted || !sameIds(afterChip.attachmentIds, expectedIds)) {
+          return fail(signal.aborted ? 'cancelled' : 'insertFailed')
+        }
+      }
+    }
     if (text) {
-      const separator = before.draft.trim() && !before.draft.endsWith('\n') ? '\n' : ''
+      const base = sessionRef ? snapshot() : before
+      const separator = base.draft.trim() && !base.draft.endsWith('\n') ? '\n' : ''
       const checkTarget = () => {
         const unavailable = blocked()
         if (unavailable) return unavailable
         const current = snapshot()
-        if (!sameDraft(before, current) || !sameIds(current.attachmentIds, expectedIds)) return 'insertFailed'
+        if (!sameDraft(base, current) || !sameIds(current.attachmentIds, expectedIds)) return 'insertFailed'
         return undefined
       }
       // DSH rc.5 initializes with HISTORY_MERGE_TAG, including an empty draft.
@@ -245,7 +297,7 @@ export async function appendToConversation(
       try { failure = await pasteText(editor, separator + text, lexical, checkTarget) } catch { failure = 'insertFailed' }
       const after = snapshot()
       if (failure) return fail(failure)
-      if (after.draft !== before.draft + separator + projectedText || !sameReferences(before, after)
+      if (after.draft !== base.draft + separator + projectedText || !sameReferences(base, after)
         || !sameIds(after.attachmentIds, expectedIds)) return fail(signal.aborted ? 'cancelled' : 'insertFailed')
     }
     return { status: 'inserted' }

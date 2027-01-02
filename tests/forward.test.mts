@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
+import { encodeSessionReferenceUri, formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference/grammar'
 import { appendToConversation, type ComposerInputSource } from '../src/client/domain/forward.ts'
 import type { DraftAttachmentId, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
@@ -342,4 +343,133 @@ test('different notes can target the same stable draft without interleaving past
     { status: 'inserted' }, { status: 'inserted' },
   ])
   assert.equal(chat.state.getSnapshot().draft, 'one\ntwo')
+})
+
+test('sessionReference inserts the cross-session recall chip after files and before text', async t => {
+  const chat = mount(t, '前言')
+  const bailCalls: unknown[] = []
+  const refCalls: unknown[] = []
+  const chipRef = formatSessionReferenceMention({ sessionId: 'archived-1' as Parameters<typeof encodeSessionReferenceUri>[0], label: '原讨论' })
+  onPaste(chat.editor, transfer => {
+    if (transfer.files.length) {
+      chat.update({ attachmentIds: ['existing', 'file-1', 'file-2'].map(id) })
+    } else {
+      assert.equal(transfer.text, '\n继续推进')
+      const base = chat.state.getSnapshot().draft
+      queueMicrotask(() => chat.updateDraft(base + transfer.text))
+    }
+  })
+  const input: ComposerInputSource = {
+    state: chat.state,
+    removeAttachment: chat.getInput().removeAttachment,
+    canInsertReferences: () => true,
+    bail: (event, payload) => {
+      bailCalls.push([event, payload])
+      return true
+    },
+    addReferences: refs => {
+      refCalls.push(...refs)
+      const [entry] = refs
+      const nextDraft = `${chat.state.getSnapshot().draft}\uE100`
+      chat.update({
+        draft: nextDraft,
+        draftRev: chat.state.getSnapshot().draftRev + 1,
+        occurrences: [{
+          occurrenceId: 9,
+          source: entry.source,
+          ref: entry.ref,
+          label: entry.label,
+          appearance: entry.appearance,
+          offset: 2,
+          length: 1,
+          clipboardText: entry.clipboardText,
+        }],
+      })
+      chat.editor.textContent = nextDraft
+      return true
+    },
+  }
+  const result = await chat.forward(
+    { text: '继续推进', attachments: originals, sessionReference: { sessionId: 'archived-1', label: '原讨论' } },
+    () => input,
+  )
+  assert.deepEqual(result, { status: 'inserted' })
+  assert.deepEqual(bailCalls, [['slash/input-insert-text', { text: '', span: { start: 2, end: 2, draftRev: 0 } }]])
+  assert.deepEqual(refCalls, [{
+    source: 'reference',
+    ref: chipRef,
+    label: '原讨论',
+    appearance: 'session',
+    clipboardText: chipRef,
+  }])
+  assert.equal(chat.state.getSnapshot().draft, '前言\uE100\n继续推进')
+  assert.deepEqual(chat.state.getSnapshot().attachmentIds, ['existing', 'file-1', 'file-2'])
+  assert.equal(chat.state.getSnapshot().occurrences[0].appearance, 'session')
+  assert.equal(chat.state.getSnapshot().occurrences[0].ref, chipRef)
+})
+
+test('sessionReference skips adding a duplicate chip when the draft already references that session', async t => {
+  const chat = mount(t, '\uE100')
+  const chipRef = formatSessionReferenceMention({ sessionId: 'archived-1' as Parameters<typeof encodeSessionReferenceUri>[0], label: '原讨论' })
+  const existingChip = {
+    occurrenceId: 4,
+    source: 'reference' as const,
+    ref: chipRef,
+    label: '原讨论',
+    appearance: 'session' as const,
+    offset: 0,
+    length: 1,
+    clipboardText: chipRef,
+  }
+  chat.update({ occurrences: [existingChip] })
+  let addCalls = 0
+  onPaste(chat.editor, transfer => {
+    if (transfer.files.length) chat.update({ attachmentIds: ['existing', 'file-1', 'file-2'].map(id) })
+    else {
+      assert.equal(transfer.text, '\n补充')
+      const base = chat.state.getSnapshot().draft
+      queueMicrotask(() => chat.updateDraft(base + transfer.text))
+    }
+  })
+  const input: ComposerInputSource = {
+    state: chat.state,
+    removeAttachment: chat.getInput().removeAttachment,
+    addReferences: () => { addCalls += 1; return true },
+  }
+  const result = await chat.forward(
+    { text: '补充', attachments: originals, sessionReference: { sessionId: 'archived-1', label: '原讨论' } },
+    () => input,
+  )
+  assert.deepEqual(result, { status: 'inserted' })
+  assert.equal(addCalls, 0)
+  assert.equal(chat.state.getSnapshot().draft, '\uE100\n补充')
+  assert.deepEqual(chat.state.getSnapshot().attachmentIds, ['existing', 'file-1', 'file-2'])
+})
+
+test('sessionReference rejects unavailable or uncommitted chip intake and rolls back new attachments', async t => {
+  for (const mode of ['missing', 'blocked', 'returns-false', 'uncommitted'] as const) {
+    await t.test(mode, async t => {
+      const chat = mount(t, '')
+      onPaste(chat.editor, transfer => {
+        if (transfer.files.length) chat.update({ attachmentIds: ['existing', 'new-1', 'new-2'].map(id) })
+        else assert.fail('text must not paste when session reference fails')
+      })
+      const input: ComposerInputSource = {
+        state: chat.state,
+        removeAttachment: chat.getInput().removeAttachment,
+        ...(mode === 'missing' ? {} : {
+          canInsertReferences: () => mode !== 'blocked',
+          addReferences: () => mode === 'uncommitted',
+        }),
+      }
+      const result = await chat.forward(
+        { text: '正文', attachments: originals, sessionReference: { sessionId: 'archived-1', label: '原讨论' } },
+        () => input,
+      )
+      assert.deepEqual(result, { status: 'insertFailed' })
+      assert.deepEqual(chat.removed, mode === 'missing' ? [] : ['new-1', 'new-2'])
+      assert.deepEqual(chat.state.getSnapshot().attachmentIds, ['existing'])
+      assert.equal(chat.state.getSnapshot().draft, '')
+    })
+  }
 })

@@ -33,8 +33,20 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-pickerBtn svg{flex:none;transform:rotate(90deg)}
 .dsh-an-pickerBtn[aria-expanded="true"]{background:var(--an-active);color:var(--dsw-alias-label-primary)}
 .dsh-an-pickerBtn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-label-primary));outline-offset:1px}
-.dsh-an-composerTools .dsh-an-draftPicker{min-width:0;margin-inline-end:auto}
-.dsh-an-draftPicker .dsh-an-pickerBtn{width:auto;min-width:0;max-width:100%;height:28px;white-space:nowrap;border-radius:var(--dsw-radius-sm)}
+.dsh-an-scopeBtn[data-visiting="true"][aria-pressed="true"]{color:var(--dsw-alias-brand-primary)}
+.dsh-an-composerTools .dsh-an-destPicker{flex:0 1 auto;min-width:0;max-width:65%;margin-inline-end:auto}
+.dsh-an-destBtn{display:inline-flex;align-items:center;gap:var(--an-space-1);box-sizing:border-box;height:28px;min-width:0;max-width:100%;padding:0 var(--an-space-2);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--an-radius-pill);corner-shape:round;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--an-fs-caption);line-height:16px;font-weight:500;cursor:pointer;transition:var(--an-transition)}
+.dsh-an-destBtn:disabled{cursor:not-allowed;opacity:.55}
+.dsh-an-destBtn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-label-primary));outline-offset:1px}
+.dsh-an-destBtn[data-binding="session"]:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-border-l3)}
+.dsh-an-destBtn[data-binding="workspace"]:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l2)}
+.dsh-an-destText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-an-destChevron{display:grid;place-items:center;flex:none;transform:rotate(90deg);color:var(--dsw-alias-label-secondary)}
+.dsh-an-pickerMenu.dsh-an-pickerMenu{min-width:min(220px,calc(100vw - 24px))}
+.dsh-an-menuRowLabel{display:flex;align-items:center;justify-content:space-between;gap:var(--an-space-2);width:100%;min-width:0}
+.dsh-an-menuRowName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-an-menuRowCount{flex:none;color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:16px;font-weight:400;font-variant-numeric:tabular-nums}
+.dsh-an-rowBindingPicker,.dsh-an-insertPicker{display:inline-flex;flex:none}
 .dsh-an-popHead:has(.dsh-an-scopePicker){container-type:inline-size}
 @container (max-width:300px){
 .dsh-an-popTitleLine:has(.dsh-an-scopePicker){gap:var(--an-space-1)}
@@ -75,11 +87,11 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-rowBody{min-width:0}
 .dsh-an-rowContext{grid-area:2/2;min-width:0;margin-top:2px;display:flex;align-items:center;gap:var(--an-space-1);color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:var(--an-lh-row)}
 .dsh-an-contextDivider{flex:none;color:var(--dsw-alias-label-secondary)}
-.dsh-an-workspaceJump,.dsh-an-sessionJump,.dsh-an-sessionLabel{display:flex;align-items:center;gap:var(--an-space-1);min-width:0;max-width:100%}
+.dsh-an-workspaceJump,.dsh-an-workspaceStatic,.dsh-an-sessionJump,.dsh-an-sessionLabel{display:flex;align-items:center;gap:var(--an-space-1);min-width:0;max-width:100%}
 .dsh-an-workspaceJump,.dsh-an-sessionJump{min-height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:var(--an-transition)}
+.dsh-an-workspaceStatic{min-height:24px;color:var(--dsw-alias-label-secondary)}
 .dsh-an-foldToggle:focus-visible,.dsh-an-workspaceJump:focus-visible,.dsh-an-sessionJump:focus-visible,.dsh-an-sessionBinding:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}
-.dsh-an-workspaceJump[aria-current]{cursor:default}
-.dsh-an-workspaceJump:not([aria-current]):active,.dsh-an-sessionJump:active{color:var(--dsw-alias-label-primary);background:var(--an-active)}
+.dsh-an-workspaceJump:active,.dsh-an-sessionJump:active{color:var(--dsw-alias-label-primary);background:var(--an-active)}
 .dsh-an-workspaceGlyph{flex:none}
 .dsh-an-workspaceName,.dsh-an-contextName{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-an-input{display:block;align-self:center;width:100%;min-width:0;box-sizing:border-box;min-height:var(--an-lh-row);max-height:120px;padding:0;border:0;outline:0;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--an-fs-row);line-height:var(--an-lh-row);resize:none;overflow-y:auto;overflow-x:hidden}
@@ -115,10 +127,16 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-clearConfirmActions{display:flex;align-items:center;flex:none;gap:var(--an-space-1)}
 .dsh-an-doneRows{margin-top:var(--an-space-2)}
 .dsh-an-rows{list-style:none;display:flex;flex-direction:column;gap:2px;margin:0;padding:0}
-/* The leading column keeps both sections aligned with the section label. */
+.dsh-an-groupHead{display:flex;align-items:center;min-width:0;padding:var(--an-space-1) var(--an-space-1) 0}
+.dsh-an-groupHead:not(:first-child){margin-top:var(--an-space-2)}
+.dsh-an-groupTitle,.dsh-an-groupBtn{display:inline-flex;align-items:center;gap:var(--an-space-1);min-width:0;max-width:100%;height:24px;padding:0 var(--an-space-1);border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--an-fs-caption);line-height:16px;font-weight:500}
+.dsh-an-groupBtn{cursor:pointer;transition:var(--an-transition)}
+.dsh-an-groupBtn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-label-primary));outline-offset:1px}
+.dsh-an-groupIcon{display:grid;place-items:center;flex:none;width:14px;height:14px}
+.dsh-an-groupName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-an-groupCount{flex:none;color:var(--dsw-alias-label-secondary);font-size:var(--an-fs-caption);line-height:16px;font-weight:400;font-variant-numeric:tabular-nums}
+/* The leading column keeps both surfaces and both sections aligned with the section label. */
 .dsh-an-row{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:start;column-gap:var(--an-space-1);padding:var(--an-space-1);border-radius:var(--dsw-radius-sm);transition:var(--an-transition)}
-.dsh-an-mainStage .dsh-an-row{grid-template-columns:minmax(0,1fr) auto}
-.dsh-an-mainStage .dsh-an-rowContext{grid-area:2/1/3/-1}
 .dsh-an-row:focus-visible,.dsh-an-row[data-jump-highlight]{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
 
 /* ── 6 一行便笺 · 左侧填入，正文 13/20，尾格静置显示时间、悬停换成操作 ── */
@@ -204,14 +222,16 @@ html[data-platform="darwin"] .dsh-an-mainColumn{padding-top:calc(var(--an-space-
 .dsh-an-meta{opacity:1}
 .dsh-an-actions{opacity:0;pointer-events:none}
 /* A clicked button retains focus, but only visible keyboard focus should keep actions revealed. */
-.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions{opacity:1;pointer-events:auto}
-.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta{opacity:0}
+.dsh-an-row:hover .dsh-an-actions,.dsh-an-row:has(:focus-visible) .dsh-an-actions,.dsh-an-row:has([aria-expanded="true"]) .dsh-an-actions{opacity:1;pointer-events:auto}
+.dsh-an-row:hover .dsh-an-meta,.dsh-an-row:has(:focus-visible) .dsh-an-meta,.dsh-an-row:has([aria-expanded="true"]) .dsh-an-meta{opacity:0}
 /* Rows with active progressive copy state keep their undo and next copy/archive controls visible. */
 .dsh-an-row[data-consuming="true"] .dsh-an-actions{opacity:1;pointer-events:auto}
 .dsh-an-row[data-consuming="true"] .dsh-an-meta{opacity:0}
 .dsh-an-iconBtn:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
 .dsh-an-foldToggle:hover{color:var(--dsw-alias-label-primary)}
-.dsh-an-workspaceJump:not([aria-current]):hover .dsh-an-workspaceName,.dsh-an-sessionJump:hover .dsh-an-contextName{text-decoration:underline;text-underline-offset:2px}
+.dsh-an-workspaceJump:hover .dsh-an-workspaceName,.dsh-an-sessionJump:hover .dsh-an-contextName{text-decoration:underline;text-underline-offset:2px}
+.dsh-an-groupBtn:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
+.dsh-an-destBtn:hover:not(:disabled){background:var(--an-hover);color:var(--dsw-alias-label-primary)}
 .dsh-an-popClose:hover{background:var(--an-hover);color:var(--dsw-alias-label-primary)}
 .dsh-an-scope[role="group"]:hover{background-color:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 70%,var(--dsw-alias-interactive-bg-hover-solid))}
 .dsh-an-scopeBtn:hover{color:var(--dsw-alias-label-primary)}

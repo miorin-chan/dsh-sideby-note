@@ -1411,14 +1411,16 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.ok(stage.querySelector('.dsh-an-resizeHandle') == null, 'global panel has no floating resize handle')
 
   await app.act(async () => stage.querySelector('.dsh-an-scopePicker button').click())
-  await app.act(async () => [...stage.querySelectorAll('[role="menuitem"]')].find(row => row.textContent === 'Beta').click())
+  const betaMenuItem = stage.querySelector('[role="menuitem"][data-menu-id="ws-b"]')
+  assert.equal(betaMenuItem.querySelector('.dsh-an-menuRowCount')?.textContent, '1')
+  await app.act(async () => betaMenuItem.click())
   assert.equal(stage.querySelectorAll('.dsh-an-row').length, 1)
-  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '关于Beta...')
-  assert.equal(stage.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), '写入 Beta 的新会话草稿并归档')
+  assert.equal(stage.querySelector('.dsh-an-input').placeholder, '随手记一条')
+  assert.equal(stage.querySelector('.dsh-an-leading .dsh-an-insert').getAttribute('aria-label'), '写入绑定会话的草稿并归档')
   assert.deepEqual(openedWorkspaces, [])
-  stage.querySelector('[data-scope-mode="global"]').focus()
   await app.act(async () => stage.querySelector('[data-scope-mode="global"]').click())
-  assert.ok(app.document.activeElement === stage.querySelector('.dsh-an-scopePicker button'))
+  assert.equal(stage.querySelector('[data-scope-mode="global"]').getAttribute('aria-pressed'), 'true')
+  assert.equal(stage.querySelector('.dsh-an-scopeWorkspace .dsh-an-scopeName')?.textContent, 'Beta', 'second segment remains mounted after returning to Global')
   assert.equal(stage.querySelector('.dsh-an-input').placeholder, '随手记一条')
 
   // Escape does not dismiss the Global Panel.
@@ -1429,27 +1431,30 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   })
   assert.equal(Boolean(mainHost.querySelector('.dsh-an-mainStage')), true)
 
-  // Open notes use the destination links instead of a disabled leading action.
+  // Open notes carry their write action in the leading column; context labels only navigate or filter.
   const rows = [...stage.querySelectorAll('.dsh-an-row')]
   assert.equal(rows.length, 3)
-  assert.ok((stage.querySelector('.dsh-an-leading, .dsh-an-insert')) == null)
-  assert.equal(stage.querySelectorAll('.dsh-an-rowContext [data-test-icon="insert"]').length, 5)
-  assert.equal(stage.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), '写入 Alpha 的新会话草稿并归档')
+  assert.equal(stage.querySelectorAll('.dsh-an-leading .dsh-an-insert').length, 3)
+  assert.equal(stage.querySelectorAll('.dsh-an-rowContext [data-test-icon="insert"]').length, 0)
+  assert.equal(rowByText(stage, '绑定在当前会话的便笺').querySelector('.dsh-an-leading .dsh-an-insert').getAttribute('aria-label'), '写入绑定会话的草稿并归档')
+  assert.equal(rowByText(stage, '工作区 Alpha 第二条').querySelector('.dsh-an-leading .dsh-an-insert').getAttribute('aria-label'), '写入 Alpha 的新会话草稿并归档')
 
-  // Clicking a session link for activeSessionId ('session-1') still navigates back to that conversation.
+  // Clicking a session link for activeSessionId ('session-1') only navigates to that conversation.
   const sessionJumpButtons = [...stage.querySelectorAll('.dsh-an-sessionJump')]
   assert.equal(sessionJumpButtons.length, 2, 'every linked session is clickable on the Global Panel')
-  assert.match(sessionJumpButtons[0].getAttribute('aria-label'), /写入绑定会话的草稿并归档.*当前会话 Alpha/)
+  assert.match(sessionJumpButtons[0].getAttribute('aria-label'), /打开绑定的会话.*当前会话 Alpha/)
   await app.act(async () => { sessionJumpButtons[0].click() })
   assert.deepEqual(openedSessions, ['session-1'])
   await app.settle()
-  assert.equal(app.document.querySelector('[data-composer-input]').value, '', 'never write while main is still mounted')
+  assert.equal(app.document.querySelector('[data-composer-input]').value, '', 'session link never writes draft')
 
-  // Clicking a workspace jump opens that workspace.
+  // Clicking a workspace label filters the list without creating a session.
   const wsJump = [...stage.querySelectorAll('.dsh-an-workspaceJump')].find(btn => btn.textContent.includes('Beta'))
   assert.ok(wsJump)
   await app.act(async () => { wsJump.click() })
-  assert.deepEqual(openedWorkspaces, ['ws-b'])
+  assert.deepEqual(openedWorkspaces, [])
+  assert.equal(stage.querySelectorAll('.dsh-an-row').length, 1)
+  await app.act(async () => stage.querySelector('[data-scope-mode="global"]').click())
 
   // Typing in the Global Panel persists the single global draft and updates the trailing count on submit.
   const mainInput = stage.querySelector('.dsh-an-input')
@@ -1464,7 +1469,9 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   })
   assert.equal(sidebarHost.querySelector('#trail-wide > span[aria-hidden="true"]')?.textContent, '4')
 
-  assert.ok((rowByText(stage, '全局面板新草稿').querySelector('.dsh-an-rowContext button')) == null)
+  const unassignedRow = rowByText(stage, '全局面板新草稿')
+  assert.ok((unassignedRow.querySelector('.dsh-an-rowContext button')) == null || unassignedRow.querySelector('.dsh-an-rowContext .dsh-an-workspaceJump'))
+  assert.equal(unassignedRow.querySelector('.dsh-an-leading .dsh-an-insert').getAttribute('aria-label'), '选择工作区并新建会话填入')
 
   // Recalling a workspace note preserves its original workspace on re-submit.
   const alphaRow = [...stage.querySelectorAll('.dsh-an-row')].find(row => row.textContent.includes('工作区 Alpha 第二条'))
@@ -1476,14 +1483,14 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   const storedWorkspaces = JSON.parse(app.window.localStorage.getItem('dsh.sideby-note.workspaces')).workspaces
   assert.ok(storedWorkspaces['ws-a'].items.some(item => item.text === '工作区 Alpha 第二条'))
 
-  // Manual archive copies and archives inline and keeps ordinary navigation on archived rows.
+  // Manual archive copies and archives inline and keeps pure filter navigation on archived rows.
   const stageCopied = []
   Object.defineProperty(app.window.navigator, 'clipboard', {
     configurable: true,
     value: { writeText: async text => { stageCopied.push(text) } },
   })
   const resubmitted = [...stage.querySelectorAll('.dsh-an-row')].find(row => textOf(row) === '工作区 Alpha 第二条')
-  assert.ok(resubmitted.querySelector('.dsh-an-workspaceJump [data-test-icon="insert"]'))
+  assert.ok(resubmitted.querySelector('.dsh-an-leading .dsh-an-insert'))
   await pressRowButton(app.act, resubmitted, '复制并归档')
   assert.deepEqual(stageCopied, ['工作区 Alpha 第二条'])
   const archivedInStage = JSON.parse(app.window.localStorage.getItem('dsh.sideby-note.workspaces'))
@@ -1491,8 +1498,8 @@ test('左侧栏全局面板入口、行尾待续计数与主列全局页面协�
   assert.equal(archivedInStage.done, true, 'archiving from the global view writes the note\'s own workspace')
   if (!stage.querySelector('.dsh-an-rowArchived')) await app.act(async () => stage.querySelector('.dsh-an-doneHead .dsh-an-doneToggle').click())
   const archivedRow = rowByText(stage, '工作区 Alpha 第二条')
-  assert.ok((archivedRow.querySelector('[data-test-icon="insert"]')) == null)
-  assert.match(archivedRow.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), /打开新会话/)
+  assert.ok(!archivedRow.querySelector('.dsh-an-leading .dsh-an-insert'))
+  assert.equal(archivedRow.querySelector('.dsh-an-workspaceJump').getAttribute('aria-label'), '只看 Alpha 的便笺')
 
   await app.act(async () => {
     mainRoot.unmount()
@@ -1520,7 +1527,7 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
           window.localStorage.setItem('dsh.sideby-note.section-order', JSON.stringify({ open: 'manual' }))
           window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ version: 1, workspaces: {
             'ws-1': { workspaceId: 'ws-1', updatedAt: 2, items: [
-              note('a', '原文', 2, { linkedSessionId: 'session-1' }), note('b', '另一条', 1),
+              note('a', '原文', 2, scenario === 'session' ? { linkedSessionId: 'session-1' } : {}), note('b', '另一条', 1),
             ] },
           } }))
         },
@@ -1532,17 +1539,16 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
       const host = app.document.createElement('div')
       app.document.body.appendChild(host)
       const root = app.ReactDOMClient.createRoot(host)
+      t.after(() => app.act(async () => root.unmount()))
       const main = app.registered.find(entry => entry.meta.name === 'main').component
       await app.act(async () => root.render(app.React.createElement(main, workspaceProps())))
       const row = rowByText(host, '原文')
-      const session = row.querySelector('.dsh-an-sessionJump')
-      const workspace = row.querySelector('.dsh-an-workspaceJump')
-      const selected = scenario === 'session' ? session : workspace
+      const selected = row.querySelector('.dsh-an-leading .dsh-an-insert')
       if (scenario === 'session') {
-        session.focus()
-        await app.act(async () => session.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+        selected.focus()
+        await app.act(async () => selected.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
         assert.equal(readNotes()[1].id, 'a')
-        assert.ok(app.document.activeElement === session)
+        assert.ok(app.document.activeElement === selected)
         assert.deepEqual(calls, [])
       }
       await app.act(async () => { selected.click(); selected.click() })
@@ -1573,7 +1579,7 @@ test('全局页仅向所选链接打开的可见草稿写入一次，离开面�
       await app.settle(70)
       assert.equal(chat.value, scenario === 'session' ? '已有草稿\n原文' : '已有草稿')
       assert.equal(other.value, ['workspace', 'retry'].includes(scenario) ? '新会话草稿\n原文' : '新会话草稿')
-      assert.equal(original().linkedSessionId, 'session-1')
+      assert.equal(original().linkedSessionId, scenario === 'session' ? 'session-1' : undefined)
       assert.equal(original().done, ['session', 'workspace'].includes(scenario))
       if (scenario === 'retry') {
         storage.setItem = save

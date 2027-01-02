@@ -53,6 +53,7 @@ export const en: Record<MessageKey, string> = {
   "toast.insertFailed": "The chat draft couldn’t accept the content. The note is still open.",
   "toast.archiveFailed": "Inserted into the chat draft. Use Retry archive to finish saving.",
   "toast.insertedWithAttachments": "Inserted and archived. See the chat attachments for upload status.",
+  "toast.insertedWithRecall": "Started a new chat with the archived session reference and inserted the note",
   "toast.insertPartial": "The chat draft received part of the note. Undo those changes before retrying.",
   "toast.archived": "Archived",
   "toast.copiedArchived": "Copied and archived",

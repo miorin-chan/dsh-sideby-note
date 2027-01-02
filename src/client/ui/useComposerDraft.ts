@@ -3,7 +3,6 @@ import React from 'react'
 import {
   bindingContextOf,
   draftStorageForBinding,
-  nextBinding,
   resolveDraftBinding,
   type NoteBinding,
 } from '../domain/binding'
@@ -132,12 +131,8 @@ export function useComposerDraft({
     setDraft(next)
   }
   const currentContext = () => bindingContextOf(workspaceId, getBindableSessionId?.())
-  // Pin workspace-only drafts as explicitly unlinked, even if the panel later
-  // returns to a conversation before the draft is submitted.
-  const initialLink = (owner: string | undefined) => owner && owner === workspaceId ? currentContext().sessionId ?? null : undefined
   const bindingContext = currentContext()
   const binding = resolveDraftBinding(draft, bindingContext)
-  const nextBindingTarget = binding ? nextBinding(binding, bindingContext) : null
   const attachmentItems = uploadView?.items ?? attachedItems(draft.attachments)
   const hasUnresolvedAttachments = uploadView !== undefined
   const addFiles = (files: readonly File[]) => {
@@ -148,7 +143,7 @@ export function useComposerDraft({
     }
     const saved = readDraft()
     const owner = saved.workspaceId ?? workspaceId ?? undefined
-    const link = saved.linkedSessionId === undefined ? initialLink(owner) : saved.linkedSessionId
+    const link = saved.linkedSessionId
     if (owner !== saved.workspaceId || link !== saved.linkedSessionId) {
       acceptDraftUploadBinding(owner, link)
       if (!saveDraft(saved.add, undefined, owner, link)) report('saveFailed')
@@ -313,20 +308,16 @@ export function useComposerDraft({
     return target
   }
 
-  const cycleBinding = (): NoteBinding | null => {
-    const ctx = currentContext()
-    const current = resolveDraftBinding(draftRef.current, ctx)
-    return applyBinding(current ? nextBinding(current, ctx) : null)
-  }
-
-  const changeWorkspace = (workspaceId: string) => {
+  const selectBinding = (target: NoteBinding): NoteBinding | null => {
     const saved = readDraft()
     const current = draftRef.current
     if (saved.add !== current.add || !sameDraftLocation(saved, current) || !sameAttachments(saved.attachments, current.attachments)) {
       report('attachmentDraftChanged')
-      return
+      return null
     }
-    if (applyBinding({ level: 'workspace', workspaceId, sessionId: undefined }) && addRef.current) focusOnDesktop(addRef.current)
+    const applied = applyBinding(target)
+    if (applied && addRef.current) focusOnDesktop(addRef.current)
+    return applied
   }
 
   /** Persist one draft value through the same path as typing and recall. */
@@ -343,7 +334,7 @@ export function useComposerDraft({
       : undefined
     const storedOwner = (keepsDraft || !hadContent) ? owner : undefined
     const linkedSessionId = keepsDraft
-      ? (saved.linkedSessionId === undefined ? initialLink(owner) : saved.linkedSessionId)
+      ? saved.linkedSessionId
       : !hadContent ? saved.linkedSessionId : undefined
     const next = { add: value, attachments: saved.attachments, workspaceId: owner, linkedSessionId }
     showDraft(next)
@@ -407,9 +398,9 @@ export function useComposerDraft({
   }
 
   return {
-    draft, binding, nextBindingTarget, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
+    draft, binding, draftLocked, isSubmitting, isRecalling, hasUnresolvedAttachments, attachmentItems,
     getDraftText: () => draftRef.current.add,
     addRef, composing, isComposing, onCompositionStart, onCompositionEnd,
-    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, cycleBinding, changeWorkspace, onDraftChange, onDraftKeyDown,
+    add, recall, insertDraftText, addFiles, removeAttachment, retryUpload, removeUpload, selectBinding, onDraftChange, onDraftKeyDown,
   }
 }

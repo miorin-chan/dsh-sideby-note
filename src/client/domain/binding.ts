@@ -1,4 +1,4 @@
-/** Three-state note binding model: session -> workspace -> none. */
+/** Three-state note binding model: workspace (default) / session (explicit) / none. */
 import type { PanelKey } from '../i18n/panel/zh'
 import { UNASSIGNED_WORKSPACE } from '../scope'
 import { normalizeLinkedSessionId } from './id'
@@ -15,14 +15,14 @@ export interface BindingContext {
   workspaceId: string | null
   /** True while workspace membership has not resolved yet. */
   pending: boolean
-  /** Active session ID when started and bindable; undefined for blank sessions. */
+  /** Active session ID when started and bindable; undefined for blank or non-conversation views. */
   sessionId: string | undefined
 }
 
 export interface DraftBindingPatch {
   /** Explicit workspace override, or null to clear the override and follow the active workspace. */
   workspaceId: string | null
-  /** Explicit session ID, null to unlink, or 'reset' to follow the active session. */
+  /** Explicit session ID, null to unlink, or 'reset' to clear overrides back to the workspace-only default. */
   linkedSessionId: string | null | 'reset'
 }
 
@@ -43,42 +43,19 @@ export function classifyBinding(workspaceId: string, linkedSessionId?: string | 
   return { level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined }
 }
 
-/** Resolve the effective binding of a composer draft in the current context. */
+/**
+ * Resolve the effective binding of a composer draft in the current context.
+ * Manual drafts default to workspace-only (or unassigned when no workspace exists);
+ * a session link is present only when explicitly chosen or preserved by recall.
+ */
 export function resolveDraftBinding(
   draft: { workspaceId?: string; linkedSessionId?: string | null },
   ctx: BindingContext,
 ): NoteBinding | null {
   const owner = draft.workspaceId ?? (ctx.pending ? null : ctx.workspaceId ?? UNASSIGNED_WORKSPACE)
   if (!owner) return null
-  const linkedSessionId = draft.linkedSessionId === undefined
-    ? (owner === (ctx.workspaceId ?? UNASSIGNED_WORKSPACE) ? ctx.sessionId : undefined)
-    : draft.linkedSessionId ?? undefined
+  const linkedSessionId = draft.linkedSessionId ? normalizeLinkedSessionId(draft.linkedSessionId) : undefined
   return classifyBinding(owner, linkedSessionId)
-}
-
-/**
- * Advance one step in the binding cycle: session -> workspace -> none -> session.
- * Levels unavailable in the current context (blank or standalone sessions) are skipped.
- */
-export function nextBinding(current: NoteBinding, ctx: BindingContext): NoteBinding | null {
-  switch (current.level) {
-    case 'session':
-      if (current.workspaceId !== UNASSIGNED_WORKSPACE) {
-        return { level: 'workspace', workspaceId: current.workspaceId, sessionId: undefined }
-      }
-      return { level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined }
-    case 'workspace':
-      return { level: 'none', workspaceId: UNASSIGNED_WORKSPACE, sessionId: undefined }
-    case 'none':
-      if (ctx.pending) return null
-      if (ctx.sessionId) {
-        return { level: 'session', workspaceId: ctx.workspaceId ?? UNASSIGNED_WORKSPACE, sessionId: ctx.sessionId }
-      }
-      if (ctx.workspaceId) {
-        return { level: 'workspace', workspaceId: ctx.workspaceId, sessionId: undefined }
-      }
-      return null
-  }
 }
 
 /** Map a target binding to the minimal composer draft override fields. */
@@ -89,27 +66,27 @@ export function draftStorageForBinding(
 ): DraftBindingPatch {
   const defaultOwner = ctx.workspaceId ?? UNASSIGNED_WORKSPACE
   // A draft with content remembers its destination across context switches;
-  // an empty draft only stores overrides and follows the current context.
+  // an empty draft keeps only explicit overrides and follows the current context.
   const workspaceId = hasContent
     ? target.workspaceId
     : target.workspaceId === defaultOwner ? null : target.workspaceId
   if (target.level === 'session') {
     return {
       workspaceId,
-      linkedSessionId: hasContent ? target.sessionId : 'reset',
+      linkedSessionId: target.sessionId,
     }
   }
   if (target.level === 'workspace') {
-    const matchesBlankDefault = !ctx.sessionId && !hasContent && workspaceId === null
+    const matchesDefault = !hasContent && target.workspaceId === defaultOwner
     return {
       workspaceId,
-      linkedSessionId: matchesBlankDefault ? 'reset' : null,
+      linkedSessionId: matchesDefault ? 'reset' : null,
     }
   }
-  const matchesBlankStandaloneDefault = !ctx.sessionId && !ctx.workspaceId && !hasContent && workspaceId === null
+  const matchesStandaloneDefault = !hasContent && defaultOwner === UNASSIGNED_WORKSPACE
   return {
     workspaceId,
-    linkedSessionId: matchesBlankStandaloneDefault ? 'reset' : null,
+    linkedSessionId: matchesStandaloneDefault ? 'reset' : null,
   }
 }
 
@@ -119,27 +96,23 @@ export function bindingStateKey(level: BindingLevel): PanelKey {
   return 'binding.none'
 }
 
-export function bindingActionKey(current: NoteBinding, next: NoteBinding): PanelKey {
-  if (next.level === 'session') return 'binding.toSession'
-  if (next.level === 'workspace') {
-    return current.level === 'session' ? 'binding.toWorkspaceOnly' : 'binding.toWorkspace'
-  }
-  return 'binding.toNone'
-}
-
-/** Format the composer button's accessible label, next-action description and tooltip. */
-export function describeComposerBinding(
+/** Format compact pill text and accessible label for the current draft destination or row binding. */
+export function describeDestination(
   current: NoteBinding,
-  next: NoteBinding | null,
-  targetName: string | undefined,
-  say: (key: PanelKey) => string,
-): { label: string; actionLabel?: string; tooltip: string } {
-  const base = say(bindingStateKey(current.level))
-  const label = current.level !== 'none' && targetName ? `${base} · ${targetName}` : base
-  const actionLabel = next ? say(bindingActionKey(current, next)) : undefined
-  return {
-    label,
-    actionLabel,
-    tooltip: actionLabel ? `${label} · ${actionLabel}` : label,
+  workspaceName: string | undefined,
+  sessionName: string | undefined,
+  say: (key: PanelKey, vars?: Record<string, string>) => string,
+): { text: string; label: string } {
+  if (current.level === 'none') {
+    const unassigned = say('scope.unassigned')
+    return { text: unassigned, label: `${say('binding.none')} · ${unassigned}` }
   }
+  if (current.level === 'workspace') {
+    const name = workspaceName || current.workspaceId
+    return { text: name, label: `${say('binding.workspace')} · ${name}` }
+  }
+  const hasRealWorkspace = current.workspaceId !== UNASSIGNED_WORKSPACE
+  const sessionLabel = sessionName || say('session.linked')
+  const text = hasRealWorkspace && workspaceName ? `${workspaceName} · ${sessionLabel}` : sessionLabel
+  return { text, label: `${say('binding.session')} · ${text}` }
 }

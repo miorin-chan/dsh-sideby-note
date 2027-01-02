@@ -1,33 +1,40 @@
 /**
- * Insert into the visible conversation from the popover, or choose a target in the main panel.
+ * One note row shared by the floating popover and the main global view.
  *
- * The link step, 退回, conditional copy-progress undo and the archive toggle stay one click away:
- * open notes take out text and attachments progressively before archiving the intact record.
+ * The leading column carries the primary action (insert, jump to an active linked chat,
+ * start a new chat recalling an archived session, pick a workspace, or retry archive).
+ * Labels beneath the note only filter or navigate.
  */
 import React from 'react'
 import type { PropsRuntime, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
 import { ARCHIVE_FOLLOW, ARCHIVE_READ } from '@miorin/dsh-session-list/archive'
 import type { NoteAttachment } from '../domain/attachments'
-import type { BindingLevel } from '../domain/binding'
 import { metaLabel, rowAge } from '../domain/items'
 import { AttachmentList } from './AttachmentList'
 import { NoteText } from './NoteText'
 import {
-  BindingGlyph, Glyph, IconArchive, IconCopy, IconInsert, IconRewind, IconUnarchive, IconUndo,
+  BindingGlyph, Glyph, IconArchive, IconCopy, IconInsert, IconJump, IconRewind, IconUnarchive, IconUndo,
   Tooltip, withTooltip,
 } from './primitives'
+import { TargetWorkspacePicker } from './WorkspacePicker'
 import type { WorkspaceNote } from './useSessionMemoStore'
 
 const h = React.createElement
-
-export type WriteLink = 'workspace' | 'session'
 
 export interface ArchiveActionView {
   readonly label: string
   readonly icon: 'copy' | 'archive' | 'unarchive'
   readonly pending?: boolean
 }
+
+export type PrimaryAction =
+  | { kind: 'retryArchive'; label: string; pending: boolean; onRun: (trigger: HTMLButtonElement) => void }
+  | { kind: 'insert'; label: string; pending: boolean; onRun: (trigger: HTMLButtonElement) => void }
+  | { kind: 'jump'; label: string; onRun: (trigger: HTMLButtonElement) => void }
+  | { kind: 'recallArchived'; label: string; pending: boolean; onRun: (trigger: HTMLButtonElement) => void }
+  | { kind: 'pickWorkspace'; label: string; pending: boolean; onPick: (workspaceId: string, trigger: HTMLButtonElement) => void }
+  | { kind: 'disabled'; label: string; reason: string }
 
 interface ArchiveTarget {
   id: SessionIdOf
@@ -51,26 +58,18 @@ function ArchiveLink({ target, hint, text }: { target: ArchiveTarget; hint: stri
 interface TodoRowProps {
   item: WorkspaceNote
   archived: boolean
-  insertPending: boolean
-  pendingLink?: WriteLink
-  main: boolean
-  retryArchive: boolean
+  primaryAction?: PrimaryAction
   workspaceName?: string
   removedWorkspaceId?: string
   isCurrentWorkspace: boolean
-  onOpenWorkspace?: React.MouseEventHandler<HTMLButtonElement>
+  onFilterWorkspace?: React.MouseEventHandler<HTMLButtonElement>
   sessionLink?: { current: boolean; onOpen?: React.MouseEventHandler<HTMLButtonElement>; title?: string; unavailable?: string; archive?: ArchiveTarget }
-  bindingAction?: {
-    actionLevel: BindingLevel
-    label: string
-    onCycle: (hadFocus: boolean) => Promise<boolean | undefined>
-  }
+  bindingControl?: React.ReactNode
   rowRef?: React.Ref<HTMLLIElement>
   highlighted?: boolean
   say: (key: string, vars?: Record<string, string>) => string
   renderFactorySlot?: React.ComponentProps<typeof AttachmentList>['renderFactorySlot']
   localeId: string
-  onInsert: (item: WorkspaceNote, trigger: HTMLButtonElement, target?: WriteLink) => void | Promise<void>
   onRecall: (item: WorkspaceNote) => void | Promise<void>
   onUndoCopy?: (item: WorkspaceNote, trigger: HTMLButtonElement) => void
   onToggleArchive: (item: WorkspaceNote, trigger: HTMLButtonElement) => void | Promise<void>
@@ -83,51 +82,82 @@ interface TodoRowProps {
 
 export function TodoRow(props: TodoRowProps) {
   const {
-    item, archived, insertPending, main, retryArchive, workspaceName, isCurrentWorkspace, onOpenWorkspace,
-    sessionLink, bindingAction, rowRef, highlighted,
-    say, renderFactorySlot, localeId, onInsert, onRecall, onUndoCopy, onToggleArchive, dragProps, onReorderKey,
+    item, archived, primaryAction, workspaceName, isCurrentWorkspace, onFilterWorkspace,
+    sessionLink, bindingControl, rowRef, highlighted,
+    say, renderFactorySlot, localeId, onRecall, onUndoCopy, onToggleArchive, dragProps, onReorderKey,
   } = props
   const attachments = props.visibleAttachments ?? item.attachments ?? []
   const text = props.visibleText ?? item.text
   const hasText = Boolean(text)
   const archivePending = Boolean(props.archiveAction?.pending)
-  const actionBusy = insertPending || archivePending
-  const insertLabel = say(retryArchive ? 'item.retryArchive' : 'item.insert')
-  const linkedElsewhere = Boolean(!retryArchive && sessionLink && !sessionLink.current)
-  const insertDisabled = actionBusy || linkedElsewhere
-  const insertHint = linkedElsewhere ? sessionLink?.unavailable ?? say('toast.sessionMismatch') : undefined
-  const insertDescription = [insertHint, onReorderKey && say('item.reorder')].filter(Boolean).join(' ') || undefined
-  const writeLinks = main && !archived && !retryArchive
-  const reorder = onReorderKey && {
+  const primaryPending = Boolean(primaryAction && 'pending' in primaryAction && primaryAction.pending)
+  const actionBusy = primaryPending || archivePending
+  const reorderDesc = onReorderKey ? say('item.reorder') : undefined
+  const reorderProps = onReorderKey ? {
     'aria-keyshortcuts': 'ArrowUp ArrowDown',
-    'aria-description': say('item.reorder'),
     onKeyDown: onReorderKey,
+  } : undefined
+
+  const renderLeading = () => {
+    if (archived || !primaryAction) return null
+    if (primaryAction.kind === 'pickWorkspace') {
+      return h(TargetWorkspacePicker, {
+        say,
+        label: primaryAction.label,
+        pending: primaryAction.pending,
+        disabled: actionBusy && !primaryAction.pending,
+        onPick: primaryAction.onPick,
+        icon: h(IconInsert),
+      })
+    }
+    const isDisabled = primaryAction.kind === 'disabled' || (actionBusy && !primaryPending)
+    const tip = primaryAction.kind === 'disabled'
+      ? `${primaryAction.label} — ${primaryAction.reason}`
+      : primaryAction.label
+    const description = [
+      primaryAction.kind === 'disabled' ? primaryAction.reason : undefined,
+      reorderDesc,
+    ].filter(Boolean).join(' ') || undefined
+    const glyph = primaryAction.kind === 'retryArchive'
+      ? h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14 })
+      : primaryAction.kind === 'jump'
+        ? h(IconJump)
+        : h(IconInsert)
+    return withTooltip(tip, h(
+      'button',
+      {
+        type: 'button',
+        className: primaryAction.kind === 'jump' ? 'dsh-an-iconBtn dsh-an-jump' : 'dsh-an-iconBtn dsh-an-insert',
+        'aria-label': primaryAction.label,
+        'aria-description': description,
+        'aria-busy': primaryPending || undefined,
+        'aria-disabled': isDisabled || undefined,
+        'data-loading': primaryPending ? 'true' : undefined,
+        ...reorderProps,
+        onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+          if (primaryAction.kind === 'disabled' || actionBusy) return
+          primaryAction.onRun(event.currentTarget)
+        },
+      },
+      glyph,
+    ))
   }
-  const targetProps = (target: WriteLink, open?: React.MouseEventHandler<HTMLButtonElement>) => writeLinks ? {
-    ...reorder,
-    'aria-disabled': actionBusy || undefined,
-    'aria-busy': props.pendingLink === target || undefined,
-    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (!actionBusy) void onInsert(item, event.currentTarget, target)
-    },
-  } : { onClick: open }
-  const writeGlyph = (target: WriteLink) => h('span', {
-    className: 'dsh-an-sessionGlyph', 'aria-hidden': true,
-    'data-loading': props.pendingLink === target ? 'true' : undefined,
-  }, h(IconInsert))
-  const openSessionLabel = sessionLink?.onOpen && !sessionLink.current ? say(writeLinks ? 'item.writeSession' : 'session.open') : undefined
+
+  const openSessionLabel = sessionLink?.onOpen && !sessionLink.current ? say('session.open') : undefined
   const sessionTitle = sessionLink?.title
   const openSessionHint = openSessionLabel && sessionTitle ? `${openSessionLabel} — ${sessionTitle}` : openSessionLabel
   const sessionText = sessionLink?.unavailable ? [sessionLink.unavailable, sessionTitle].filter(Boolean).join(' · ')
-    : sessionLink?.current ? say('session.current') : sessionTitle || (!writeLinks && openSessionLabel) || say('session.linked')
+    : sessionLink?.current ? say('session.current') : sessionTitle || openSessionLabel || say('session.linked')
   const sessionGlyph = () => h(BindingGlyph, { size: 14, level: 'session' })
-  const workspaceLabel = onOpenWorkspace
-    ? say(writeLinks ? 'item.writeWorkspace' : isCurrentWorkspace ? 'item.currentWorkspace' : 'item.openWorkspace', { workspace: workspaceName })
+
+  const workspaceFilterLabel = onFilterWorkspace && workspaceName
+    ? say('scope.filterBy', { workspace: workspaceName })
     : undefined
   const workspaceText = h('span', {
     className: 'dsh-an-workspaceName',
-    title: workspaceLabel ? undefined : [workspaceName, props.removedWorkspaceId].filter(Boolean).join(' · '),
-  }, workspaceName, props.removedWorkspaceId && ` · ${props.removedWorkspaceId.slice(-6)}`)
+    title: workspaceFilterLabel ? undefined : [workspaceName, props.removedWorkspaceId].filter(Boolean).join(' · '),
+  }, isCurrentWorkspace && !workspaceFilterLabel ? `• ${workspaceName}` : workspaceName, props.removedWorkspaceId && ` · ${props.removedWorkspaceId.slice(-6)}`)
+
   const archiveLabel = props.archiveAction?.label
     ?? say(archived ? 'item.unarchive' : hasText ? 'item.copyArchive' : 'item.archive')
   const archiveIcon = props.archiveAction?.icon ?? (archived ? 'unarchive' : 'archive')
@@ -144,40 +174,22 @@ export function TodoRow(props: TodoRowProps) {
       'data-sortable': dragProps ? 'true' : undefined,
       ...dragProps,
     },
-    !main && h('div', { className: 'dsh-an-leading' }, archived ? null : withTooltip(insertLabel + (insertHint ? ` — ${insertHint}` : ''), h(
-      'button',
-      {
-        type: 'button',
-        className: 'dsh-an-iconBtn dsh-an-insert',
-        'aria-label': insertLabel,
-        'aria-description': insertDescription,
-        'aria-keyshortcuts': onReorderKey ? 'ArrowUp ArrowDown' : undefined,
-        'aria-busy': insertPending || undefined,
-        'aria-disabled': insertDisabled || undefined,
-        'data-loading': insertPending ? 'true' : undefined,
-        onKeyDown: onReorderKey,
-        onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-          if (!insertDisabled) void onInsert(item, event.currentTarget)
-        },
-      },
-      retryArchive ? h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14 }) : h(IconInsert),
-    ))),
+    h('div', { className: 'dsh-an-leading' }, renderLeading()),
     h('div', { className: 'dsh-an-rowBody' },
       hasText ? h(NoteText, { text, say }) : null,
       h(AttachmentList, { attachments, say, renderFactorySlot }),
     ),
     (workspaceName || sessionLink) && h('div', { className: workspaceName ? 'dsh-an-rowContext dsh-an-rowWorkspace' : 'dsh-an-rowContext' },
-      workspaceName && (workspaceLabel ? withTooltip(workspaceLabel, h('button', {
+      workspaceName && (workspaceFilterLabel ? withTooltip(workspaceFilterLabel, h('button', {
         type: 'button',
         className: 'dsh-an-workspaceJump',
-        'aria-label': workspaceLabel,
-        'aria-current': isCurrentWorkspace ? 'location' : undefined,
-        title: Tooltip ? undefined : workspaceLabel,
-        ...targetProps('workspace', onOpenWorkspace),
+        'aria-label': workspaceFilterLabel,
+        title: Tooltip ? undefined : workspaceFilterLabel,
+        onClick: onFilterWorkspace,
       },
-      writeLinks ? writeGlyph('workspace') : h('span', { className: 'dsh-an-workspaceGlyph', 'aria-hidden': true }, isCurrentWorkspace ? '•' : '↗'),
+      h('span', { className: 'dsh-an-workspaceGlyph', 'aria-hidden': true }, '↗'),
       workspaceText,
-      )) : workspaceText),
+      )) : h('span', { className: 'dsh-an-workspaceStatic', 'aria-current': isCurrentWorkspace ? 'location' : undefined }, workspaceText)),
       workspaceName && sessionLink && h('span', { className: 'dsh-an-contextDivider', 'aria-hidden': true }, '/'),
       sessionLink?.archive ? h(ArchiveLink, {
         target: sessionLink.archive, text: sessionText, hint: say('session.viewArchive'),
@@ -186,9 +198,9 @@ export function TodoRow(props: TodoRowProps) {
         className: 'dsh-an-sessionJump',
         'aria-label': openSessionHint,
         title: Tooltip ? undefined : openSessionHint,
-        ...targetProps('session', sessionLink.onOpen),
+        onClick: sessionLink.onOpen,
       }, sessionGlyph(), h('span', { className: 'dsh-an-contextName' }, sessionText),
-      writeLinks ? writeGlyph('session') : h('span', { className: 'dsh-an-sessionGlyph', 'aria-hidden': true }, '↗')))
+      h('span', { className: 'dsh-an-sessionGlyph', 'aria-hidden': true }, '↗')))
         : h('span', { className: 'dsh-an-sessionLabel', title: sessionLink.unavailable ? sessionText : sessionTitle },
             sessionGlyph(), h('span', { className: 'dsh-an-contextName' }, sessionText))),
     ),
@@ -199,25 +211,7 @@ export function TodoRow(props: TodoRowProps) {
       h(
         'div',
         { className: 'dsh-an-actions' },
-        main && !archived && retryArchive && withTooltip(insertLabel, h('button', {
-          type: 'button',
-          className: 'dsh-an-iconBtn dsh-an-insert',
-          'aria-label': insertLabel,
-          disabled: actionBusy,
-          onClick: (event: React.MouseEvent<HTMLButtonElement>) => onInsert(item, event.currentTarget),
-        }, h(Glyph, { name: 'IconRefreshOutlineRegular', size: 14 }))),
-        bindingAction && withTooltip(bindingAction.label, h('button', {
-          type: 'button',
-          className: 'dsh-an-iconBtn dsh-an-sessionBinding',
-          'aria-label': bindingAction.label,
-          'data-binding-action': bindingAction.actionLevel,
-          disabled: actionBusy,
-          onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-            const trigger = event.currentTarget
-            const hadFocus = document.activeElement === trigger
-            void bindingAction.onCycle(hadFocus)
-          },
-        }, h(BindingGlyph, { size: 14, level: bindingAction.actionLevel }))),
+        bindingControl,
         // Rewind moves the note back to the panel's editor.
         withTooltip(say('item.recall'), h(
           'button',
@@ -225,7 +219,6 @@ export function TodoRow(props: TodoRowProps) {
             type: 'button',
             className: 'dsh-an-iconBtn dsh-an-rewind',
             'aria-label': say('item.recall'),
-            ...(main && (!writeLinks || (!onOpenWorkspace && !sessionLink?.onOpen)) ? reorder : undefined),
             'aria-disabled': actionBusy || undefined,
             onClick: () => { if (!actionBusy) void onRecall(item) },
           },

@@ -8,16 +8,16 @@ import { createSlashCommandSource, type SlashCommandOutcome } from '@miorin/dsh-
 import { NOTE_BUDGET, SUMMARY_INSTRUCTION_BUDGET, textWeight } from '../domain/budget'
 import { uid } from '../domain/id'
 import type { MessageKey } from '../i18n/zh'
-import { bindableSessionId, UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession } from '../scope'
+import { UNASSIGNED_WORKSPACE, workspaceCatalogReady, workspaceForSession } from '../scope'
 import { updateWorkspaceNotes } from '../storage/workspace'
 import { icon } from './primitives'
 import type { SummaryRequest } from './summaryRequest'
 
 interface NoteCommands {
   /** The composer of the session on screen. */
-  getComposerInput(sessionId: string): SessionInput | undefined
+  getComposerInput(sessionId: string): Pick<SessionInput, 'state'> | undefined
   /** The composer of any live session, including one the user has left. */
-  getSessionInput(sessionId: string): SessionInput | undefined
+  getSessionInput(sessionId: string): Pick<SessionInput, 'state'> | undefined
   readonly summary: SummaryRequest
   say(key: MessageKey, vars?: Record<string, string | number>): string
   showToast(text: string, tone: 'success' | null): void
@@ -42,7 +42,7 @@ interface DraftCommand {
   /** Why the command cannot run now, regardless of its content. */
   refuse(sessionId: string, input: InputState): MessageKey | undefined
   /** Settles with nothing once saved, otherwise with the notice key to show. */
-  submit(sessionId: string, input: SessionInput, text: string): Promise<MessageKey | undefined>
+  submit(sessionId: string, input: Pick<SessionInput, 'state'>, text: string): Promise<MessageKey | undefined>
 }
 
 /** A long payload waiting for the user to confirm it with another Enter. */
@@ -78,7 +78,6 @@ function saveCommand(): DraftCommand {
     },
     async submit(sessionId, input, text) {
       const workspaceId = workspaceForSession(sessionId)?.workspaceId ?? UNASSIGNED_WORKSPACE
-      const linkedSessionId = bindableSessionId(sessionId)
       // Retrying after editing keeps the id for the same failed payload in case
       // the host committed it before the response timed out.
       const previous = attempts.get(input.state)
@@ -89,7 +88,6 @@ function saveCommand(): DraftCommand {
         if (items.some(item => item.id === attempt.id)) return items
         return [{
           id: attempt.id, text, done: false, createdAt: attempt.writtenAt, updatedAt: attempt.writtenAt,
-          ...(linkedSessionId ? { linkedSessionId } : {}),
         }, ...items]
       }).catch(() => false)
       if (!saved) return 'composer.saveFailed'

@@ -53,6 +53,7 @@ export const de: Record<MessageKey, string> = {
   "toast.insertFailed": "Der Chatentwurf konnte den Inhalt nicht annehmen. Die Notiz bleibt offen.",
   "toast.archiveFailed": "In den Chatentwurf eingefügt. Wählen Sie „Erneut archivieren“, um das Speichern abzuschließen.",
   "toast.insertedWithAttachments": "Eingefügt und archiviert. Den Uploadstatus finden Sie bei den Chat-Anhängen.",
+  "toast.insertedWithRecall": "Neuer Chat mit Verweis auf die archivierte Sitzung gestartet und Notiz eingefügt",
   "toast.insertPartial": "Ein Teil der Notiz steht im Chatentwurf. Mache diese Änderungen vor dem nächsten Versuch rückgängig.",
   "toast.archived": "Archiviert",
   "toast.copiedArchived": "Kopiert und archiviert",
