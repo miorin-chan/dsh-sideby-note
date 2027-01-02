@@ -52,6 +52,6 @@ version or commit, source path, and symbol name, and keep the license and attrib
   then build and update the existing Sideby Note entry in the current profile.
   Reuse the existing bundle and installation source, and accept the result in the GUI in use.
   When the source is linked into the current profile, the backup must come before the build.
-- Run `pnpm install --frozen-lockfile` on checkout, and `npm run check` after changes.
-- Before a release, inspect the package with `npm pack --dry-run`; if the UI changed,
+- Run `pnpm install --frozen-lockfile` on checkout, and `pnpm run check` after changes.
+- Before a release, inspect the package with `pnpm pack --dry-run`; if the UI changed,
   first [retake the promotional screenshots](docs/README.md#重拍宣发截图).

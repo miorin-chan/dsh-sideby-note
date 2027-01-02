@@ -638,7 +638,7 @@ boot:
 | `src/client/ui/usePanelSettings.ts` | 偏好写宿主（乐观 + Toast） | 低 |
 | `src/client/ui/SettingsPanel.ts` | 关于区显示存储位置/模式；可选「导入旧便笺」 | 低（若做 D5） |
 | `src/client/i18n/*.ts`（8 种） | 新键：`storage.loading`、`storage.migrated`、`storage.keptLocal`、`storage.notSwitched`、`storage.hostError`、`storage.retry`；调整 `storage.failed` 文案 | 8 语言同步 |
-| `client/client.js` | `npm run build` 重新生成 | CI 校验 |
+| `client/client.js` | `pnpm run build` 重新生成 | CI 校验 |
 | `tests/host-store.test.mts` | 新增：spec/路由/store 单测（假 ctx + 假 domain） | 核心 |
 | `tests/bundle.test.mts` | 新增 host 模式套件；原 local 套件保留 | 中 |
 | `tests/contract.test.mts` | 更新存储相关断言；删除「不得存在 migrate.ts」旧断言；新增路由/领域/打包约束 | 中 |
@@ -731,7 +731,7 @@ boot:
 - 记录已知限制：多进程同写无锁（Desktop + CLI 共用 `$DSH_HOME`）；文件损坏时面板报错而不是自动重建。
 - `CHANGELOG` 1.2.0：**Breaking-ish**——存储位置从浏览器改为宿主；升级首次启动自动检查并迁移，
   不可用时留在浏览器并提示；切换成功后单向使用宿主（不提供运行时回退开关）。
-- 发布前跑 `npm run check` + Desktop/Web 手工验收（§9.4）。
+- 发布前跑 `pnpm run check` + Desktop/Web 手工验收（§9.4）。
 
 ---
 

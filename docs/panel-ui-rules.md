@@ -186,7 +186,7 @@
 
 ## 4. 测试守护
 
-`npm test` 中的 `tests/contract.test.mts` 与 `tests/bundle.test.mts` 守住本文件的规则。
+`pnpm test` 中的 `tests/contract.test.mts` 与 `tests/bundle.test.mts` 守住本文件的规则。
 契约测试守住：
 
 - 颜色 / 字号 / 间距 / 圆角 / 描边 / 浮层材质；

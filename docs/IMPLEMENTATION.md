@@ -112,7 +112,7 @@
 构建时内联的共享包 `@miorin/dsh-voice-dictation` 提供录音采集、WAV 和 Base64 编码、草稿插入与润色操作。
 `panel-chunk.ts` 调用其中的 `connectVoice(ctx)`，由它跟随语音服务、语音设置页和润色计划的挂载与卸载。
 源码通过 `link:../../packages/dsh-voice-dictation` 使用工作区版本。
-先在共享包执行 `npm run build`，再安装并构建便笺插件。
+先在共享包执行 `pnpm run build`，再安装并构建便笺插件。
 音频仅发送给 `remote.speech`。完整插入后，共享包通过 `miorin/dictation-refine/plan` 查询可选润色计划。
 仅计划中的文本回调接收听写片段。没有监听器时保留原文，便笺不持久化润色历史。
 
@@ -357,8 +357,8 @@ DSH 在同一进程中只允许一个使用者打开同一领域。
   `host/*.js`、`client/client.js`、`client/client.panel.js`），不包含 `.ts` / `.mts` 源码。
 - Node 按 `engines.node` 的版本范围直接执行 `.test.mts` 测试。
   `tsconfig.tools.json` 将 `scripts/build.mts` 与 `scripts/sync-types.mts` 编译为同目录 `.mjs`。
-- `npm run check` 串起类型检查、构建与测试、产物校验和 DSH 类型钉住校验。
-  `pnpm install --frozen-lockfile`、`npm test`、`npm pack` 与 `npm publish` 均会重建运行产物。
+- `pnpm run check` 串起类型检查、构建与测试、产物校验和 DSH 类型钉住校验。
+  `pnpm install --frozen-lockfile`、`pnpm test`、`pnpm pack` 与 `npm publish` 均会重建运行产物。
   CI 门禁见[测试工程](./testing.md#ci-门禁)。
 
 ### 面板按需加载
@@ -393,4 +393,4 @@ Toast、详情页设置，以及它们共用的存储。
 - 新增面板状态：优先放 `ui/use*.ts`；纯逻辑放 `domain/`，不要 import React。
 - 改样式：面板的规则在 `src/client/styles/panel.css`，面板之外和共用的规则在 `entry.css`，
   都遵守[面板 UI 规则](./panel-ui-rules.md)（语义别名、三档字号、0.5px 发丝线、hover 门控）。
-- 改完源码后运行 `npm run check` 验证类型、构建、测试与类型钉住，只提交源码变更（生成产物由 Git 忽略）。
+- 改完源码后运行 `pnpm run check` 验证类型、构建、测试与类型钉住，只提交源码变更（生成产物由 Git 忽略）。

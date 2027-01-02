@@ -6,7 +6,7 @@
 ## 测试分层
 
 Node 在 `engines.node` 支持的版本上直接执行 `tests/*.test.mts`。
-`npm test` 先构建 Host 与 Client，再运行全部测试：
+`pnpm test` 先构建 Host 与 Client，再运行全部测试：
 
 - **契约测试（`contract.test.mts`、`voice-contract.test.mts`）**：检查包清单、patch、宿主/浏览器边界、
   八语字典、设计令牌与样式规则。
@@ -21,10 +21,10 @@ Node 在 `engines.node` 支持的版本上直接执行 `tests/*.test.mts`。
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm test` | 构建并运行全部代码测试 |
-| `npm run check` | 先编译构建脚本，再依次运行类型检查、构建与测试、构建产物校验和 DSH 类型钉住校验 |
-| `npm run typecheck` | 检查 Client、Host 与构建脚本的类型，不生成文件 |
-| `npm run build` | 编译构建脚本并生成 Host 与 Client 产物 |
+| `pnpm test` | 构建并运行全部代码测试 |
+| `pnpm run check` | 先编译构建脚本，再依次运行类型检查、构建与测试、构建产物校验和 DSH 类型钉住校验 |
+| `pnpm run typecheck` | 检查 Client、Host 与构建脚本的类型，不生成文件 |
+| `pnpm run build` | 编译构建脚本并生成 Host 与 Client 产物 |
 
 ## 约定
 
@@ -37,11 +37,11 @@ Node 在 `engines.node` 支持的版本上直接执行 `tests/*.test.mts`。
 [CI 工作流](../.github/workflows/ci.yml)在推送到 `main` 和拉取请求时运行，使用 Ubuntu 与 Node 22、24 矩阵：
 
 1. 用 `pnpm install --frozen-lockfile` 安装依赖并构建产物。
-2. 连续两次 `npm pack` 比较打包结果，确认 Git 不追踪生成的 JavaScript，且包内包含全部运行文件、
+2. 连续两次 `pnpm pack` 比较打包结果，确认 Git 不追踪生成的 JavaScript，且包内包含全部运行文件、
    不含 `.ts` / `.mjs` / `.mts` 文件。
-3. 运行 `npm run typecheck`、`node scripts/build.mjs --check` 与 `node scripts/sync-types.mjs --check`（CI
-   未设置 `DSH_INSTALL_DIR` 时跳过类型版本比对）。
-4. 运行 `npm test` 重建并执行全部代码测试。
+3. 运行 `pnpm run typecheck`、`node scripts/build.mjs --check` 与 `node scripts/sync-types.mjs --check`
+   （CI 未设置 `DSH_INSTALL_DIR` 时跳过类型版本比对）。
+4. 运行 `pnpm test` 重建并执行全部代码测试。
 
 ## 已知边界
 

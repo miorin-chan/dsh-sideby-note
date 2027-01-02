@@ -37,14 +37,17 @@ jobs:
             exit 1
           fi
           pack_dir="$(mktemp -d)"
-          npm pack --json --pack-destination "$pack_dir" > "$pack_dir/first.json"
-          npm pack --json --pack-destination "$pack_dir" > "$pack_dir/second.json"
+          pnpm pack --json --pack-destination "$pack_dir" > "$pack_dir/first.json"
+          mv "$pack_dir/"*.tgz "$pack_dir/first.tgz"
+          pnpm pack --json --pack-destination "$pack_dir" > "$pack_dir/second.json"
+          mv "$pack_dir/"*.tgz "$pack_dir/second.tgz"
           cmp "$pack_dir/first.json" "$pack_dir/second.json"
+          cmp "$pack_dir/first.tgz" "$pack_dir/second.tgz"
           node --input-type=module - "$pack_dir/first.json" <<'NODE'
           import assert from 'node:assert/strict'
           import { readFileSync, readdirSync } from 'node:fs'
 
-          const [{ files }] = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+          const { files } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
           const hostModules = readdirSync('host')
             .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
             .map(file => `host/${file.slice(0, -3)}.js`)
@@ -56,7 +59,7 @@ jobs:
           NODE
 
       - name: Typecheck
-        run: npm run typecheck
+        run: pnpm run typecheck
 
       - name: Verify build and type pins
         run: |
@@ -64,4 +67,4 @@ jobs:
           node scripts/sync-types.mjs --check
 
       - name: Run code tests
-        run: npm test
+        run: pnpm test

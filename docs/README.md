@@ -13,6 +13,6 @@
 
 ## 重拍宣发截图
 
-截图场景在 [`scripts/shots.mts`](../scripts/shots.mts)，在仓库根目录运行 `npx @miorin/dsh-plugin-shots` 检查候选图，
+截图场景在 [`scripts/shots.mts`](../scripts/shots.mts)，在仓库根目录运行 `pnpm exec dsh-plugin-shots` 检查候选图，
 加 `--write` 原地更新 `docs/assets/screenshots/`。
 市场位图图标 `icon.png` 由 `docs/assets/storefront-icon.svg` 渲染为 180×180 像素。

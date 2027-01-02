@@ -52,8 +52,8 @@ printf 'Backup: %s\n' "$sideby_backup"
 
 ## 2. 构建并直接更新现有条目
 
-1. 备份完成后在现有源码目录运行 `npm run check`，生成 Host 和 Client 产物并通过自动化检查。
-   本地安装的文件可能与源码产物共享硬链接，所以备份要先于会重建产物的命令，包括 `pnpm install` 和 `npm test`。
+1. 备份完成后在现有源码目录运行 `pnpm run check`，生成 Host 和 Client 产物并通过自动化检查。
+   本地安装的文件可能与源码产物共享硬链接，所以备份要先于会重建产物的命令，包括 `pnpm install` 和 `pnpm test`。
 2. 对照现有安装的 `index.js`、`client/client.js` 和 `client/client.panel.js` 的 SHA-256。
    若两处产物已一致，现有条目已具备部署文件，继续确认运行中的 Host 和页面实际加载情况。
    若不一致，通过 DSH 插件管理按原来源更新现有条目。
